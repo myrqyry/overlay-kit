@@ -1,9 +1,11 @@
-import { createLiveServer } from './http';
+import {createStandaloneHost,readStandaloneKickConfig} from './standalone';
 const port = process.env.OVERLAY_PORT ? Number(process.env.OVERLAY_PORT) : 5219;
 if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid OVERLAY_PORT');
-const server = await createLiveServer({port,publicOrigin:process.env.OVERLAY_PUBLIC_ORIGIN});
+const server = await createStandaloneHost({port,publicOrigin:process.env.OVERLAY_PUBLIC_ORIGIN},readStandaloneKickConfig());
 console.log('Overlay Kit live server: '+server.address);
 console.log('Sources: '+server.address+'/chat.html, '+server.address+'/wall.html, '+server.address+'/avatars.html, '+server.address+'/events.html');
-const shutdown = () => {void server.close().then(()=>process.exit(0));};
+if(server.kickWebhookAddress)console.log('Kick webhook listener (loopback only): '+server.kickWebhookAddress+'/webhooks/kick');
+let stopping=false;
+const shutdown = () => {if(stopping)return;stopping=true;void server.close().then(()=>process.exit(0),()=>process.exit(1));};
 process.on('SIGINT',shutdown);
 process.on('SIGTERM',shutdown);

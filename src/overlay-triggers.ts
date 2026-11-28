@@ -19,7 +19,7 @@ export interface TriggerCue {
   key:string;
   durationMs:number;
 }
-const EVENTS=new Set(['follow','raid','subscription','gift-subscription','cheer','donation','reward-redemption']);
+const EVENTS=new Set(['follow','raid','subscription','gift-subscription','cheer','donation','reward-redemption','shoutout','ad-break','stream-online','stream-offline']);
 const EFFECTS=new Set<TriggerEffect>(['pulse','confetti','glitch','spotlight','rain','paper','phosphor','holo-foil','ink-wash','bounce']);
 const WALL_ONLY=new Set<TriggerEffect>(['holo-foil','ink-wash','bounce']);
 const CHAT_ONLY=new Set<TriggerEffect>(['paper','phosphor']);
@@ -50,11 +50,11 @@ export function parseTriggerRules(input:unknown,view:TriggerView):{rules:Trigger
     const line=lines[i]!.trim();
     if(!line||line.startsWith('#'))continue;
     if(rules.length===MAX_RULES){errors.push('Maximum '+MAX_RULES+' rules');break;}
-    const parts=/^(![a-z][a-z0-9_-]{0,23}|[a-z-]+)\s*->\s*([a-z-]+)(?:\s+@(mods|broadcaster|any))?(?:\s+(\d{1,2})s)?$/i.exec(line);
+    const parts=/^(![a-z][a-z0-9_-]{0,23}|reward-redemption:[A-Za-z0-9_-]{1,128}|[a-z-]+)\s*->\s*([a-z-]+)(?:\s+@(mods|broadcaster|any))?(?:\s+(\d{1,2})s)?$/i.exec(line);
     if(!parts){errors.push('Line '+(i+1)+': invalid syntax');continue;}
-    const key=parts[1]!.toLowerCase(),effect=parts[2]!.toLowerCase() as TriggerEffect;
+    const rawKey=parts[1]!,key=rawKey.toLowerCase().startsWith('reward-redemption:')?'reward-redemption:'+rawKey.slice('reward-redemption:'.length):rawKey.toLowerCase(),effect=parts[2]!.toLowerCase() as TriggerEffect;
     const kind=key.startsWith('!')?'command':'event';
-    if((kind==='event'&&!EVENTS.has(key))||!EFFECTS.has(effect)||
+    if((kind==='event'&&!EVENTS.has(key)&&!key.startsWith('reward-redemption:'))||!EFFECTS.has(effect)||
       (view==='chat'&&WALL_ONLY.has(effect))||(view==='wall'&&CHAT_ONLY.has(effect))||
       (kind==='event'&&parts[3]!==undefined)){
       errors.push('Line '+(i+1)+': unsupported event, effect, or permission');continue;
@@ -128,7 +128,8 @@ export function createTriggerDirector(
       if(disposed||signal?.schemaVersion!==1||signal.producer!=='chatbus'||
         !signal.source||signal.source.origin==='replay'||!signal.event||
         !Number.isSafeInteger(signal.event.occurredAtMs))return false;
-      const rule=rules.find(r=>r.kind==='event'&&r.key===signal.event.type);
+      const specific=signal.event.type==='reward-redemption'&&typeof signal.reward?.id==='string'?'reward-redemption:'+signal.reward.id:null;
+      const rule=(specific?rules.find(r=>r.kind==='event'&&r.key===specific):undefined)??rules.find(r=>r.kind==='event'&&r.key===signal.event.type);
       if(!rule)return false;
       const scope=sourceOfSignal(signal);
       // Chatbus event IDs are optional: use origin occurrence + actor as a
@@ -137,7 +138,7 @@ export function createTriggerDirector(
         JSON.stringify([signal.event.type,signal.event.occurredAtMs,
           (signal.actor?.id??signal.actor?.username??'').slice(0,100),
           signal.upstreamBatchId?.slice(0,100)??'']);
-      if(!remember('event:'+scope+':'+eventKey))return false;
+      if(!remember('event:'+scope+':'+signal.event.type+':'+eventKey))return false;
       return activate(rule,scope,rule.key+' · '+(signal.actor?.displayName??signal.actor?.username??'channel'));
     },
     active:()=>cue?{...cue}:null,
@@ -145,4 +146,18 @@ export function createTriggerDirector(
     clear(){end();seen.clear();seenOrder.length=0;lastFired.clear();},
     dispose(){disposed=true;end();seen.clear();seenOrder.length=0;lastFired.clear();},
   };
+}
+
+/** Append a validated reward selector, never replace or truncate existing rules. */
+export function appendRewardRule(input:string,id:string,effect:TriggerEffect,view:TriggerView):string|null{
+ if(!/^[A-Za-z0-9_-]{1,128}$/.test(id))return null;
+ const key='reward-redemption:'+id,existing=parseTriggerRules(input,view);
+ if(existing.errors.length||existing.rules.some(rule=>rule.key===key))return null;
+ const next=(input.trim()?input.trimEnd()+'\n':'')+key+' -> '+effect+' 5s';
+ if(next.length>2500)return null;
+ const parsed=parseTriggerRules(next,view);
+ return !parsed.errors.length&&parsed.rules.length===existing.rules.length+1?next:null;
+}
+export function rewardTriggerEffects(view:TriggerView):TriggerEffect[]{
+ return [...EFFECTS].filter(effect=>view==='chat'?!WALL_ONLY.has(effect):!CHAT_ONLY.has(effect));
 }

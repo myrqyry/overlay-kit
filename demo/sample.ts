@@ -50,3 +50,15 @@ export function sampleMessage(index: number, profiles:readonly PreviewAssetProfi
   fromSample.user.namePaint=selected?.paint??previewPaints[index%previewPaints.length];
   return fromSample;
 }
+
+
+/** Explicit local fixture for the optional metadata controls. */
+export function sampleMetadataMessage(index:number):DisplayMessage {
+  const message=sampleMessage(index);
+  return {
+    ...message,id:'metadata-'+message.id,sourceId:'preview:simulator',
+    reply:{parentDisplayName:'Mossy',parentMessageBody:'What did you think of the new overlay?'},
+    traits:{firstMessage:true,highlighted:true,messageType:'action',customRewardId:'preview-reward'},
+    parts:message.parts.map(part=>part.type==='emote'?{...part,bits:100}:part),
+  };
+}

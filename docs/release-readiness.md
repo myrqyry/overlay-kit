@@ -1,6 +1,6 @@
 # Distribution and release readiness
 
-Review date: 2026-11-26. This is an engineering and provenance review,
+Review date: 2026-11-28. This is an engineering and provenance review,
 not legal clearance or authorization to make a repository public.
 
 **Source-release licensing disposition:** all identified dependency-code
@@ -12,13 +12,14 @@ claim that every possible downstream deployment or redistribution is licensed.
 
 - Overlay Kit and the pinned Chatbus source snapshot both use the
   unmodified Elastic License 2.0. Chatbus upstream source, package manifest,
-  LICENSE and NOTICE are verified byte-for-byte against the public commit
-  `9abb1d76826c5f7ce6d5b7c4e8b1215a5242a537`. The upstream repository is
+  LICENSE and NOTICE are pinned to the upstream commit
+  `3154287af43c99b0153b8c455737ce5bfcbea59d`. The upstream repository is
   https://github.com/myrqyry/chatbus.
 - The installed production dependency inventory covers 70 package versions.
   Most are MIT, Apache-2.0, BSD or other permissive terms. The complete known
   license and copyright texts and the exact version identifiers are in
   [THIRD_PARTY_NOTICES.txt](../THIRD_PARTY_NOTICES.txt).
+- The Colorway data-only snapshot contains 167 palettes with original credits, generated from published upstream commit `505b3aba643aabc27bdac6da562af586d392c8c8`. The GPLv3 license and per-theme attribution are retained separately; no native Qt implementation or artwork is copied. See [palette provenance](../licenses/colorway/README.md).
 - GSAP 3.15.0 is under the [standard no-charge license](https://gsap.com/standard-license/),
   not an OSI license. Its FAQ explicitly distinguishes niche visual tools
   from animation builders competing with Webflow. Overlay Kit is a streaming

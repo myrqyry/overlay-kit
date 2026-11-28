@@ -29,7 +29,8 @@ try{
   }
   assert.ok(url.pathname.endsWith('/liveChat/messages'));
   polls++;
-  return r.fulfill({headers,body:JSON.stringify({nextPageToken:'next-'+polls,pollingIntervalMillis:100,items:[{id:'fixture-message-'+polls,snippet:{type:'textMessageEvent',publishedAt:new Date().toISOString(),displayMessage:'Test message'},authorDetails:{channelId:'viewer',displayName:'Fixture viewer'}}]})});
+  const activePollItem={id:'fixture-poll',snippet:{type:'pollEvent',publishedAt:'2026-11-28T00:00:00Z',pollDetails:{metadata:{status:'active',questionText:'Choose a path',options:[{optionText:polls%2?'Left':'North'},{optionText:'Right'}]}}}};
+  return r.fulfill({headers,body:JSON.stringify({nextPageToken:'next-'+polls,pollingIntervalMillis:100,activePollItem,items:[{id:'fixture-message-'+polls,snippet:{type:'textMessageEvent',publishedAt:new Date().toISOString(),displayMessage:'Test message'},authorDetails:{channelId:'viewer',displayName:'Fixture viewer'}}]})});
  });
  ctx.on('request',r=>{const u=new URL(r.url());if(u.origin===origin&&u.pathname.startsWith('/api/'))relay.push(u.pathname);assert.ok(!r.url().includes(key));});
  const editor=await ctx.newPage();editor.on('pageerror',e=>errors.push(e.message));
@@ -45,6 +46,16 @@ try{
  await editor.locator('.youtube-key-controls button[type=submit]').click();
  await editor.getByRole('button',{name:'Close accounts'}).click();
  await editor.waitForFunction((video)=>document.querySelector('#live-status')?.textContent?.includes('youtube '+video+': connected'),video);
+ await editor.locator('#edit-events').click();
+ await editor.locator('#search-options').fill('Poll widget');
+ await editor.locator('#opt-eventPoll').check({force:true});
+ await editor.locator('#edit-events').press('ArrowDown');
+ await editor.locator('#enable-events').check({force:true});
+ const eventView=editor.frameLocator('#events-preview');
+ await eventView.locator('.overlay-engagement-card[data-kind=poll]').getByText('Choose a path',{exact:true}).waitFor();
+ await eventView.locator('.overlay-engagement-card[data-kind=poll]').getByText('Left',{exact:true}).waitFor();
+ assert.equal(await eventView.locator('.overlay-engagement-card[data-kind=poll] progress').count(),0);
+ await eventView.locator('.overlay-engagement-card[data-kind=poll]').getByText('North',{exact:true}).waitFor({timeout:18000});
  await editor.locator('#edit-chat').click();
  await editor.frameLocator('#chat-preview').locator('.overlay-chat-message[data-message-id^="youtube:'+video+':"]').first().waitFor({timeout:18000,state:'attached'});
  assert.equal(lookups,1);assert.equal(polls,2);
@@ -60,5 +71,5 @@ try{
  await setup.getByRole('button',{name:'Forget key'}).click();
  const before=polls;await source.waitForTimeout(11000);assert.equal(polls,before);
  assert.deepEqual(errors,[]);assert.deepEqual(relay,[]);assert.deepEqual(missing,[]);
- console.log('PASS: fixture YouTube chat rendered, one editor poll stream shared by previews, independent source, key only in Google header, forget stops polling.');
+ console.log('PASS: fixture YouTube chat and poll initial/update rendered, one editor poll stream shared by previews, independent source, key only in Google header, forget stops polling.');
 }finally{await browser.close();}

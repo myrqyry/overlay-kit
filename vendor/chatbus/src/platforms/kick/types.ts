@@ -65,6 +65,27 @@ export interface KickLuckyGiftedSubscriptionsPayload {
   [key: string]: unknown;
 }
 
+/** Native Kicks purchase, distinct from a gifted subscription or monetary donation. */
+export interface KickNativeGiftPayload {
+  gift_transaction_id?: unknown;
+  sender?: unknown;
+  gift?: unknown;
+  message?: unknown;
+  created_at?: unknown;
+}
+
+/** Public native redemption notice; fields are validated before normalization. */
+export interface KickRewardRedeemedPayload {
+  reward_id?: unknown;
+  reward_title?: unknown;
+  reward?: unknown;
+  user_id?: unknown;
+  username?: unknown;
+  channel_id?: unknown;
+  user_input?: unknown;
+  redemption_id?: unknown;
+}
+
 export interface KickStreamHostPayload {
   chatroom_id?: number;
   optional_message?: string;
@@ -93,6 +114,7 @@ export interface KickUserUnbannedPayload {
 export interface KickPinnedMessagePayload {
   message?: KickChatMessagePayload;
   duration?: number;
+  pinnedBy?: {username?:string};
 }
 
 export interface KickPollUpdatePayload {
@@ -100,16 +122,21 @@ export interface KickPollUpdatePayload {
 }
 
 export interface KickPollDeletePayload {
-  poll_id?: string;
+  id?: string | number;
+  poll_id?: string | number;
 }
 
 export interface KickProtocolDataByType {
   ChatMessage: KickChatMessagePayload;
   Subscription: KickSubscriptionPayload;
   GiftedSubscriptions: KickGiftedSubscriptionsPayload;
+  KicksGifted: KickNativeGiftPayload;
+  RewardRedeemed: KickRewardRedeemedPayload;
   ChannelSubscription: KickChannelSubscriptionPayload;
   LuckyGiftedSubscriptions: KickLuckyGiftedSubscriptionsPayload;
   StreamHost: KickStreamHostPayload;
+  StreamerIsLive: {livestream?:unknown};
+  StopStreamBroadcast: {livestream?:unknown};
   MessageDeleted: KickMessageDeletedPayload;
   UserBanned: KickUserBannedPayload;
   UserUnbanned: KickUserUnbannedPayload;
@@ -161,6 +188,8 @@ export interface KickConnectOptions {
   /** Emit a bounded recent-chat snapshot before buffered realtime events. */
   emitInitialHistory?: boolean;
   initialHistoryLimit?: number;
+  /** Retry transient initial lookup failures until cancelled; permanent HTTP errors still reject. */
+  retryInitialLookup?: boolean;
   resolveChannel?: (channel: string, signal?: AbortSignal) => Promise<KickResolvedChannel>;
   socket?: Omit<KickSocketOptions, 'onOpen' | 'onMessage' | 'onClose' | 'onError' | 'onStateChange'>;
   onEvent: (event: ChatEvent) => void;

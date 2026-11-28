@@ -19,6 +19,7 @@ export const kickChatbusSource:LiveSource={
     void connectKickChat({
       channel:options.channel,
       getEmotes:options.getEmotes,
+      retryInitialLookup:true,
       emitInitialHistory:true,
       initialHistoryLimit:20,
       signal:controller.signal,

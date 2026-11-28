@@ -1,3 +1,4 @@
+import {createResizePool, type ResizePool} from './resize-pool';
 import { gsap } from 'gsap';
 
 /** Spring-connected emote field. Coordinates are cached, never read from DOM on a tick. */
@@ -60,7 +61,7 @@ const reducedMotion = () => typeof window.matchMedia === 'function'
 /** The only active loop is GSAP's ticker, enabled only for the field mode.
  * Canvas draws filaments behind artwork; layers and Chatbus identities stay untouched.
  */
-export function createConstellationField(root: HTMLElement) {
+export function createConstellationField(root: HTMLElement, pool: ResizePool = createResizePool()) {
   const tracked = new Map<string, Tracked>();
   const canvas = document.createElement('canvas');
   canvas.className = 'overlay-wall-constellation';
@@ -146,7 +147,7 @@ export function createConstellationField(root: HTMLElement) {
     ticking = true;
     gsap.ticker.add(ticker);
   };
-  let observer: ResizeObserver | null = null;
+  let stopResize: (() => void) | undefined;
 
   const setEnabled = (value: boolean) => {
     if (enabled === value) return;
@@ -155,15 +156,13 @@ export function createConstellationField(root: HTMLElement) {
       context = canvas.getContext('2d');
       root.prepend(canvas);
       resize();
-      if (!observer && typeof ResizeObserver !== 'undefined')
-        observer = new ResizeObserver(() => { if (enabled) { resize(); draw(points()); } });
-      observer?.observe(root);
+      stopResize = pool.subscribe([root], () => { if (enabled) { resize(); draw(points()); } });
       start();
       draw(points());
     } else {
       stop();
-      observer?.disconnect();
-      observer = null;
+      stopResize?.();
+      stopResize = undefined;
       canvas.remove();
       for (const { element, point } of tracked.values()) {
         gsap.set(element, { clearProps: 'x,y' });
@@ -213,7 +212,9 @@ export function createConstellationField(root: HTMLElement) {
     untrack(id: string) {
       const entry = tracked.get(id);
       if (!entry) return;
-      gsap.set(entry.element, { clearProps: 'x,y' });
+      // Disabled fields never own a sprite's transform. Waking GSAP here
+      // needlessly starts its global ticker on every ordinary wall eviction.
+      if (enabled) gsap.set(entry.element, { clearProps: 'x,y' });
       tracked.delete(id);
       if (!tracked.size) { stop(); draw([]); }
     },

@@ -33,7 +33,7 @@ try{
    return {boxes:ids.map(rect),viewport:document.documentElement.scrollWidth,mainChildren:[...document.querySelector('main').children].map(e=>e.id)};
   })()`);
   assert.equal(geometry.viewport,w);
-  assert.deepEqual(geometry.mainChildren,['preview-grid']);
+  assert.deepEqual(geometry.mainChildren,['preview-canvas-tools','preview-grid']);
   for(const r of geometry.boxes)assert.ok(r.x>=0&&r.right<=w!+1,'geometry '+w+' '+JSON.stringify(r));
   for(const id of ['#open-presets','#compare-previews','#open-accounts','#import-all-settings','#export-all-settings']){
    const r=await page.locator(id).boundingBox();assert.ok(r&&r.x>=0&&r.x+r.width<=w!+1,'header action '+id+' '+w);
@@ -51,7 +51,7 @@ try{
   const box=await dialog.boundingBox();assert.ok(box&&box.x>=0&&box.x+box.width<=w!&&box.y>=0&&box.y+box.height<=h!);
   await close();
   await page.locator('#compare-previews').click();
-  assert.equal(await page.locator('.preview-card:visible').count(),4);
+  assert.equal(await page.locator('.preview-card:visible').count(),2);
   await page.locator('#compare-previews').click();
   assert.equal(await page.locator('.preview-card:visible').count(),1);
   if(w!<=720){

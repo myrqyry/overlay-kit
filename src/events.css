@@ -134,3 +134,230 @@ body[data-view="events"] #overlay-root { display:block; }
 @keyframes event-out-dissolve {0% {opacity:1;filter:none;translate:0 0;scale:1} 60% {opacity:.5;filter:blur(5px);translate:0 -3px} 100% {opacity:0;filter:blur(15px);translate:0 -8px;scale:.96}}
 @keyframes event-out-split-flap {0% {opacity:1;rotate:x 0deg;scale:1} 30% {rotate:x 18deg} 100% {opacity:0;rotate:x 88deg;scale:1 .5}}
 @keyframes event-out-fold-collapse {0% {opacity:1;rotate:x 0deg;scale:1} 40% {rotate:x -23deg} 100% {opacity:0;rotate:x -94deg;scale:1 .22}}
+
+.overlay-event-quote {
+  margin-top:.6em;padding-block-start:.5em;
+  border-top:1px solid currentColor;
+  font-size:clamp(10px,3vmin,18px);font-weight:450;line-height:1.35;
+  opacity:.85;unicode-bidi:isolate;overflow-wrap:anywhere;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;
+}
+
+/* The native animation tracks the existing alert deadline; no interval/RAF. */
+.overlay-event-progress {
+  display:block;height:2px;margin-top:.55em;border-radius:2px;
+  background:var(--event-accent);transform-origin:left center;
+  animation: event-duration-progress linear both;
+}
+@keyframes event-duration-progress {from {transform:scaleX(1)} to {transform:scaleX(0)}}
+@media (prefers-reduced-motion:reduce) {.overlay-event-progress {animation:none!important;visibility:hidden;}}
+
+.overlay-hype-trains {position:absolute;left:0;right:0;top:0;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:clamp(4px,2vmin,18px);pointer-events:none;z-index:2;}
+.overlay-hype-trains[data-position=bottom]{top:auto;bottom:0;}
+.overlay-hype-train-card {width:min(320px,90%);padding:12px 16px;border:1px solid #bda5fa8c;border-radius:12px;background:#242032eb;color:#f4eeff;font:600 clamp(11px,2vmin,16px)/1.4 system-ui,sans-serif;box-shadow:0 5px 18px #14101f55;overflow-wrap:anywhere;}
+.overlay-hype-heading {font-size:.8em;letter-spacing:.08em;text-transform:uppercase;color:#d4bfff;}
+.overlay-hype-level {font-size:1.6em;font-weight:750;}
+.overlay-hype-detail {font-size:.85em;color:#e0d7f2;}
+.overlay-hype-train-card progress {display:block;width:100%;height:8px;margin-top:6px;accent-color:#bca2ff;border:0;border-radius:5px;overflow:hidden;}
+.overlay-hype-train-card progress::-webkit-progress-bar{background:#504563;border-radius:5px;}
+.overlay-hype-train-card progress::-webkit-progress-value{background:#bca2ff;border-radius:5px;transition:width .2s ease;}
+@media (prefers-reduced-motion:reduce){.overlay-hype-train-card progress::-webkit-progress-value{transition:none;}}
+
+/* Shared persistent widget lane: same-edge widgets stack instead of overlap. */
+.overlay-persistent-widgets{position:absolute;inset:0;display:flex;flex-direction:column;pointer-events:none;z-index:2;overflow:hidden;}
+.overlay-persistent-widgets::after{content:'';flex:1 1 0;order:1;}
+.overlay-persistent-widgets>aside{position:static;flex:0 0 auto;order:0;}
+.overlay-persistent-widgets>aside[data-position=bottom]{order:2;}
+.overlay-persistent-widgets>aside:empty{display:none;}
+.overlay-engagement{position:absolute;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:clamp(4px,2vmin,18px);pointer-events:none;}
+.overlay-engagement[data-position=top]{top:0;bottom:auto;}
+.overlay-engagement-card{width:min(320px,90%);padding:12px 16px;border:1px solid #bda5fa8c;border-radius:12px;background:#242032eb;color:#f4eeff;font:600 clamp(11px,2vmin,16px)/1.4 system-ui,sans-serif;box-shadow:0 5px 18px #14101f55;overflow-wrap:anywhere;}
+.engagement-heading{font-size:.75em;text-transform:uppercase;letter-spacing:.07em;color:#d4bfff;}
+.engagement-title{font-size:1.1em;font-weight:750;margin:3px 0 6px;}
+.engagement-choice{margin-top:5px;}
+.engagement-choice[data-winner=true]{color:#baf5c5;}
+.engagement-choice-label{font-size:.85em;}
+.overlay-engagement-card progress{display:block;width:100%;height:7px;margin:3px 0;accent-color:#bca2ff;border:0;border-radius:5px;overflow:hidden;}
+.overlay-engagement-card progress::-webkit-progress-bar{background:#504563;border-radius:5px;}
+.overlay-engagement-card progress::-webkit-progress-value{background:#bca2ff;border-radius:5px;}
+.engagement-choice[data-winner=true] progress::-webkit-progress-value{background:#baf5c5;}
+
+/* Card surfaces reuse existing Chat/Wall keyframes and local materials. */
+.overlay-event-material-host{display:contents;}
+.overlay-event-material{--chat-bg-alpha:.94;position:relative;isolation:isolate;}
+.overlay-events[data-shared-enter="true"] .overlay-event-alert:not([data-phase="exiting"]){animation-name:var(--event-entrance-name);animation-duration:var(--event-enter-duration,340ms);animation-timing-function:cubic-bezier(.18,.79,.22,1);animation-fill-mode:both;}
+.overlay-events[data-shared-exit="true"] .overlay-event-alert[data-phase="exiting"]{animation-name:var(--event-exit-name);animation-duration:var(--event-exit-duration,300ms);animation-timing-function:cubic-bezier(.42,0,.82,.48);animation-fill-mode:both;}
+/* Preserve existing event-specific stepped glitch easing. */
+.overlay-events[data-motion="glitch-split"] .overlay-event-alert:not([data-phase="exiting"]),.overlay-events[data-exit="glitch-split"] .overlay-event-alert[data-phase="exiting"]{animation-timing-function:steps(8,end);}
+/* Material-specific decoration and typography tokens. The original Chat
+   surfaces remain authoritative; these refinements are only for event cards.
+   All textures are static, local, and behind text. */
+[data-event-material] {
+  --material-fiber:url('./event-material-texture.svg');
+}
+[data-event-material="chat-paper"] {
+  --material-label:#685047;--material-track:#c9b9a4;--material-fill:#97614e;--material-win:#246046;
+}
+[data-event-material="phosphor"] {
+  --material-label:#a7cc86;--material-track:#263d29;--material-fill:#b7e08b;--material-win:#e9e7a7;
+}
+[data-event-material="paper"] {
+  --material-label:#536c53;--material-track:#bfb9a7;--material-fill:#607b5c;--material-win:#236441;
+}
+[data-event-material="cut-paper"] {
+  --material-label:#795044;--material-track:#c9af9a;--material-fill:#ae5945;--material-win:#236441;
+}
+[data-event-material="ink-wash"] {
+  --material-label:#bcdad4;--material-track:#304d4f;--material-fill:#8fc8bc;--material-win:#d7e9a7;
+}
+[data-event-material="holo-foil"] {
+  --material-label:#d8d2ff;--material-track:#3e3659;--material-fill:#ceacef;--material-win:#b6f6dd;
+}
+[data-event-material="chat-paper"] .overlay-event-material,
+[data-event-material="phosphor"] .overlay-event-material{text-shadow:none;}
+[data-event-material="chat-paper"] .overlay-event-material[data-message-background="theme"] {
+  background-image:var(--material-fiber),
+    linear-gradient(90deg,transparent 0 13px,#b8756d55 13px 14px,transparent 14px),
+    repeating-linear-gradient(0deg,transparent 0 22px,#a787741c 23px,transparent 24px),
+    linear-gradient(114deg,#fffaf0b3,#d5bfa744)!important;
+  padding-inline-start:max(20px,2.8vmin);
+  box-shadow:1px 2px 0 #48373055,3px 5px 0 -2px #bba58a,5px 8px 12px #16100e30!important;
+}
+[data-event-material="chat-paper"] :is(.overlay-event-heading,.overlay-hype-heading,.engagement-heading){
+  text-decoration:underline wavy #a67d695e;text-underline-offset:4px;text-decoration-thickness:1px;
+}
+[data-event-material="phosphor"] .overlay-event-material[data-message-background="theme"] {
+  background-image:
+    radial-gradient(ellipse at 48% 38%,#3a653d38,transparent 68%),
+    linear-gradient(140deg,#304f3540,#06130d75)!important;
+  box-shadow:inset 0 0 0 2px #071b14,inset 0 0 25px #8ccd5820,0 4px 14px #030d0759!important;
+}
+[data-event-material="phosphor"] .overlay-event-material::after {
+  z-index:-1;
+  background:repeating-linear-gradient(0deg,#020b0830 0 1px,transparent 1px 4px),
+    repeating-linear-gradient(90deg,#badf8107 0 1px,transparent 1px 3px)!important;
+}
+[data-event-material="phosphor"] :is(.overlay-event-heading,.overlay-hype-heading,.engagement-heading) {
+  font-family:'DejaVu Sans Mono',Consolas,monospace;text-shadow:0 0 7px #b7e08b45;
+}
+[data-event-material="phosphor"] :is(.overlay-event-message,.overlay-hype-level,.engagement-title) {
+  text-shadow:0 0 8px #a4e98038;
+}
+[data-event-material="paper"] :is(.overlay-hype-train-card,.overlay-engagement-card){background:#e9e4d7;color:#252e2b;border-color:#c4aa87;border-radius:5px;text-shadow:none;}
+[data-event-material="minimal"] :is(.overlay-hype-train-card,.overlay-engagement-card){background:transparent;border:0;box-shadow:none;text-shadow:0 2px 8px #000,0 1px 14px #000b;}
+
+.overlay-event-backing{display:none;position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;}
+[data-event-material="cut-paper"] .overlay-event-backing{display:block;filter:var(--wall-material-filter);}
+/* Cut paper: separate irregular die-cut sheets with real offset edge shadows.
+   Only the backing is clipped, so long or bidi text never gets cut. */
+[data-event-material="cut-paper"] .overlay-event-material{
+  background:transparent;color:#47332c;border:0;border-radius:0;box-shadow:none;text-shadow:none;
+  --paper-silhouette:polygon(0 4%,4% 1%,27% 2%,50% 0,72% 1.5%,96% 0,100% 5%,99% 39%,100% 72%,98.5% 98%,78% 99%,56% 98%,29% 100%,1% 98%,0 73%,1% 40%);
+}
+[data-event-material="cut-paper"] .overlay-event-backing::before,
+[data-event-material="cut-paper"] .overlay-event-backing::after{
+  content:'';position:absolute;pointer-events:none;clip-path:var(--paper-silhouette);
+}
+[data-event-material="cut-paper"] .overlay-event-backing::before{
+  inset:3px -3px -5px 3px;z-index:-2;background:#ac765b;transform:rotate(-1.1deg);
+}
+[data-event-material="cut-paper"] .overlay-event-backing::after{
+  inset:0;z-index:-1;background:var(--material-fiber),linear-gradient(148deg,#fff8df 0%,#f1dec3 62%,#e8cdb3 100%);
+}
+
+/* Ink wash: dark layered pigment pools, paper fibers, feathered boundaries.
+   A soft irregular backing retains Wall's actual ink-alpha filter. */
+[data-event-material="ink-wash"] .overlay-event-material{
+  background:transparent;box-shadow:none;border-color:transparent;color:#f0f4e9;text-shadow:0 1px 3px #071b22;
+}
+[data-event-material="ink-wash"] .overlay-event-material::before{
+  content:'';position:absolute;inset:-2px;z-index:-1;pointer-events:none;
+  border-radius:16% 8% 12% 9% / 10% 16% 8% 17%;
+  clip-path:polygon(0 11%,2% 5%,9% 2%,25% 3%,40% 0,58% 2%,72% 0,89% 3%,97% 2%,100% 13%,99% 35%,100% 56%,98% 82%,97% 96%,88% 99%,72% 97%,57% 100%,42% 98%,29% 100%,12% 97%,3% 99%,0 88%,1% 68%,0 50%,1% 28%);
+  background:var(--material-fiber),url('./event-pigment-texture.svg'),
+    radial-gradient(ellipse at 5% 18%,#567e7894,transparent 52%),
+    radial-gradient(ellipse at 100% 80%,#98636e78,transparent 55%),
+    radial-gradient(ellipse at 22% 100%,#3c6a6baa,transparent 46%),
+    linear-gradient(135deg,#1c3b40,#23343e 60%,#403344);
+  filter:var(--wall-material-filter);box-shadow:inset 0 0 10px #152e3d9c;
+}
+[data-event-material="ink-wash"] .overlay-event-material::after{
+  content:'';position:absolute;inset:3px;z-index:-1;pointer-events:none;
+  border:0;border-radius:inherit;
+  background:radial-gradient(ellipse at 20% 0%,#9dc7b527,transparent 45%),
+    radial-gradient(ellipse at 100% 100%,#6e43582f,transparent 50%);
+}
+
+/* Foil: anisotropic spectral reflection bands, fine etched grain and a
+   metallic rim. Wall's actual clipped spectral flecks supply microtexture,
+   at low opacity so they don't turn the reflective backing into cloudy noise. */
+[data-event-material="holo-foil"] .overlay-event-material{
+  background:
+    linear-gradient(128deg,#23243de8 0%,#34304cee 31%,#33414be8 52%,#3b2c4bea 79%,#24263fea) padding-box,
+    linear-gradient(125deg,#a8e3d9,#c5b4f4 26%,#f6c8b7 47%,#a5d4f1 65%,#db99e3 82%,#9ccdbd) border-box;
+  border:1px solid transparent;box-shadow:0 5px 18px #10112488,inset 0 1px 2px #ffffff2b;
+  color:#f6f2ff;text-shadow:0 1px 4px #141221;
+}
+[data-event-material="holo-foil"] .overlay-event-material::before{
+  content:'';position:absolute;inset:1px;z-index:-1;pointer-events:none;border-radius:inherit;
+  background:repeating-linear-gradient(123deg,#ffffff08 0 1px,transparent 1px 4px),
+    linear-gradient(122deg,transparent 6%,#8ce6e322 19%,#c0acff35 27%,transparent 39%,#fbd0a92e 48%,#b6eff42a 52%,transparent 63%,#d98edc30 77%,transparent 89%);
+}
+[data-event-material="holo-foil"] .overlay-event-material::after{
+  content:'';position:absolute;inset:1px;z-index:-1;pointer-events:none;border-radius:inherit;
+  background:linear-gradient(123deg,#43566980,#70527680,#31455a80);
+  filter:var(--wall-material-filter);opacity:.23;
+}
+/* Apply matching color systems to the information hierarchy and progress bars,
+   not only the background. Explicit alert accents retain their hue but are
+   mixed toward readable ink on light materials. */
+[data-event-material] :is(.overlay-hype-heading,.overlay-hype-detail,.engagement-heading){
+ color:var(--material-label,#d4bfff);
+}
+[data-event-material] .overlay-event-heading {color:var(--material-label,var(--event-accent));}
+[data-event-material] .overlay-event-progress{background:var(--material-fill,var(--event-accent));}
+:is([data-event-material="chat-paper"],[data-event-material="cut-paper"],[data-event-material="paper"]) .overlay-events[data-accent]:not([data-accent="theme"]) .overlay-event-heading{
+ color:color-mix(in srgb,var(--event-accent) 30%,#3a2d29);
+}
+[data-event-material] :is(.overlay-hype-train-card,.overlay-engagement-card) progress::-webkit-progress-bar{background:var(--material-track,#504563);}
+[data-event-material] :is(.overlay-hype-train-card,.overlay-engagement-card) progress::-webkit-progress-value{background:var(--material-fill,#bca2ff);}
+[data-event-material="holo-foil"] :is(.overlay-hype-train-card,.overlay-engagement-card) progress::-webkit-progress-value{
+ background:linear-gradient(90deg,#98ded2,#b5b1f2,#ecc0e5,#f3cda5);
+}
+[data-event-material] .engagement-choice[data-winner=true]{color:var(--material-win,#baf5c5);}
+[data-event-material] .engagement-choice[data-winner=true] progress::-webkit-progress-value{background:var(--material-win,#baf5c5);}
+:is(.overlay-hype-train-card,.overlay-engagement-card)[data-widget-motion]{animation-name:var(--widget-animation,none);animation-duration:var(--widget-duration,340ms);animation-delay:var(--widget-delay,0ms);animation-timing-function:cubic-bezier(.18,.79,.22,1);animation-fill-mode:both;}
+:is(.overlay-hype-train-card,.overlay-engagement-card)[data-widget-motion="completion"]{animation-fill-mode:forwards;animation-timing-function:cubic-bezier(.42,0,.82,.48);}
+@media(prefers-reduced-motion:reduce){:is(.overlay-hype-train-card,.overlay-engagement-card)[data-widget-motion]{animation:none!important;}}
+
+[data-colorway] .overlay-events[data-style="soft"] {
+ --event-accent:var(--cw-surface-accent);
+ --event-accent-border:var(--cw-border);
+ --event-accent-glow:color-mix(in srgb,var(--cw-primary) 16%,transparent);
+}
+[data-colorway] .overlay-events[data-style="soft"] .overlay-event-alert {
+ color:var(--cw-surface-text);background:linear-gradient(135deg,var(--cw-dock),var(--cw-base));border-color:var(--cw-border);text-shadow:none;
+}
+[data-colorway] .overlay-events[data-style="soft"][data-accent="mint"]{--event-accent:#a9ecc3;}
+[data-colorway] .overlay-events[data-style="soft"][data-accent="amber"]{--event-accent:#f4cf8a;}
+[data-colorway] .overlay-events[data-style="soft"][data-accent="rose"]{--event-accent:#f6a9bd;}
+[data-colorway] .overlay-events[data-style="soft"][data-accent="violet"]{--event-accent:#c9b4ff;}
+[data-colorway] .overlay-events[data-style="soft"][data-accent="monochrome"]{--event-accent:#e8e8e2;}
+[data-colorway][data-colorway-scheme="light"] .overlay-events[data-style="soft"][data-accent]:not([data-accent="theme"]) .overlay-event-heading{color:color-mix(in srgb,var(--event-accent) 35%,#242124);}
+[data-colorway] [data-event-material="soft"] :is(.overlay-hype-train-card,.overlay-engagement-card){
+ background:var(--cw-dock);color:var(--cw-surface-text);border-color:var(--cw-border);
+ box-shadow:0 5px 18px color-mix(in srgb,var(--cw-primary) 15%,transparent);
+}
+[data-colorway] .overlay-persistent-widgets[data-event-material="soft"]{
+ --material-label:var(--cw-surface-accent);--material-fill:var(--cw-primary);--material-track:var(--cw-input);--material-win:var(--cw-surface-accent);
+}
+
+.overlay-pin-card{width:min(440px,90%);border-inline-start-width:3px;}
+.overlay-pin-text{white-space:pre-wrap;font-weight:500;}
+.overlay-pin-by{font-size:.75em;opacity:.8;margin-top:6px;}
+
+.overlay-stream-card{width:min(300px,90%);}
+.overlay-stream-label{display:flex;align-items:center;gap:.5em;font-size:1.1em;font-weight:750;margin-top:4px;}
+.overlay-stream-label::before{content:'';width:.65em;height:.65em;border-radius:50%;background:currentColor;opacity:.45;}
+.overlay-stream-card[data-live=true] .overlay-stream-label::before{background:#4bd28b;opacity:1;}
+.overlay-stream-title{font-weight:500;font-size:.9em;margin-top:4px;}

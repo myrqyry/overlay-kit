@@ -23,6 +23,7 @@ export async function startDevHost(options:DevHostOptions={}):Promise<DevHost>{
   let vite:ViteDevServer|undefined;
   try{
     const proxy={
+      '/api/profiles':{target:live.address,changeOrigin:false},
       '/api/live':{target:live.address,changeOrigin:false},
       '/api/oauth':{target:live.address,changeOrigin:false},
       '/api/fonts':{target:live.address,changeOrigin:false},

@@ -63,3 +63,39 @@ describe('platform accounts independent of chat source selection',()=>{
  });
 
 });
+
+it('requests broadcaster scopes only when the separate Twitch event authorization action is clicked',async()=>{
+ const fetcher=vi.fn<typeof fetch>().mockImplementation(async(path,opts)=>{
+  if(path==='/api/oauth/status')return Response.json({mode:'local',configured:{twitch:true},connected:{twitch:true},twitchEvents:{enabled:false,scopes:[]}});
+  expect(JSON.parse(String(opts?.body))).toEqual({provider:'twitch',broadcasterEvents:true});
+  return Response.json({url:'https://example.invalid/authorize'});
+ });
+ const s=setup(fetcher);s.panel.setMode('local');await s.panel.refresh();
+ const button=Array.from(s.row('twitch').querySelectorAll('button')).find(b=>b.textContent==='Enable broadcaster events');
+ expect(button).toBeDefined();button!.click();
+ await vi.waitFor(()=>expect(s.navigate).toHaveBeenCalledWith('https://example.invalid/authorize'));
+});
+
+it('distinguishes verified Kick identity from event permission and allows retrying the identity lookup',async()=>{
+ let verified=false;
+ const fetcher=vi.fn<typeof fetch>().mockImplementation(async(path,opts)=>{
+  if(path==='/api/oauth/status')return Response.json({mode:'local',configured:{kick:true},connected:{kick:true},kickIdentity:verified?{state:'verified',channelName:'garden',eventsGranted:true}:{state:'unavailable',eventsGranted:true}});
+  expect(path).toBe('/api/oauth/kick/identity');expect(opts?.method).toBe('POST');
+  verified=true;return Response.json({kickIdentity:{state:'verified',channelName:'garden',eventsGranted:true}});
+ });
+ const s=setup(fetcher);s.panel.setMode('local');await s.panel.refresh();
+ expect(s.row('kick').textContent).toContain('Identity unavailable');
+ const retry=Array.from(s.row('kick').querySelectorAll('button')).find(b=>b.textContent==='Verify channel');
+ expect(retry).toBeDefined();retry!.click();
+ await vi.waitFor(()=>expect(s.row('kick').textContent).toContain('Verified channel: garden'));
+ expect(s.row('kick').textContent).toContain('Event permission granted');
+ expect(s.row('kick').textContent).not.toContain('Events connected');
+});
+
+it('shows registered Kick inventory without implying live delivery',async()=>{
+ const s=setup(vi.fn<typeof fetch>().mockResolvedValue(Response.json({mode:'local',configured:{kick:true},connected:{kick:true},kickIdentity:{state:'verified',channelName:'garden',eventsGranted:true},kickSubscriptions:{state:'partial',registered:['channel.followed'],missing:['kicks.gifted'],owned:0}})));
+ s.panel.setMode('local');await s.panel.refresh();
+ expect(s.row('kick').textContent).toContain('1 of 2 webhook types registered');
+ expect(s.row('kick').textContent).toContain('Delivery not verified');
+ expect(s.row('kick').textContent).not.toContain('Webhook delivery not enabled here');
+});

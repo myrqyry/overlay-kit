@@ -4,12 +4,20 @@ const EVENT_NAME_TO_TYPE: Record<string, keyof KickProtocolDataByType> = {
   'App\\Events\\ChatMessageEvent': 'ChatMessage',
   'App\\Events\\SubscriptionEvent': 'Subscription',
   'App\\Events\\GiftedSubscriptionsEvent': 'GiftedSubscriptions',
+  'GiftedSubscriptionsEvent': 'GiftedSubscriptions',
+  'KicksGifted': 'KicksGifted',
+  'App\\Events\\StreamerIsLive': 'StreamerIsLive',
+  'App\\Events\\StopStreamBroadcast': 'StopStreamBroadcast',
+  'RewardRedeemedEvent': 'RewardRedeemed',
+  'App\\Events\\RewardRedeemedEvent': 'RewardRedeemed',
   'App\\Events\\ChannelSubscriptionEvent': 'ChannelSubscription',
   'App\\Events\\LuckyUsersWhoGotGiftSubscriptionsEvent': 'LuckyGiftedSubscriptions',
   'App\\Events\\StreamHostEvent': 'StreamHost',
   'App\\Events\\MessageDeletedEvent': 'MessageDeleted',
   'App\\Events\\UserBannedEvent': 'UserBanned',
   'App\\Events\\UserUnbannedEvent': 'UserUnbanned',
+  'PinnedMessageCreatedEvent': 'PinnedMessageCreated',
+  'PinnedMessageDeletedEvent': 'PinnedMessageDeleted',
   'App\\Events\\PinnedMessageCreatedEvent': 'PinnedMessageCreated',
   'App\\Events\\PinnedMessageDeletedEvent': 'PinnedMessageDeleted',
   'App\\Events\\PollUpdateEvent': 'PollUpdate',
@@ -50,9 +58,10 @@ export function parseKickPusherFrame(frame: string): KickProtocolEvent | null {
   if (!isRecord(envelope) || typeof envelope.event !== 'string') return null;
 
   const type = EVENT_NAME_TO_TYPE[envelope.event];
-  if (!type) return null;
+  if (!Object.hasOwn(EVENT_NAME_TO_TYPE, envelope.event) || !type) return null;
 
   const rawData = typeof envelope.data === 'string' ? parseJson(envelope.data) : envelope.data;
+  if ((type==='PollDelete'||type==='PinnedMessageDeleted')&&Array.isArray(rawData)&&rawData.length===0)return {type,data:{}};
   if (!isRecord(rawData) || !isValidPayload(type, rawData)) return null;
 
   return { type, data: rawData } as KickProtocolEvent;

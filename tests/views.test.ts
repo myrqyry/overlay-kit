@@ -32,30 +32,30 @@ describe('shared scene with different overlay views', () => {
     expect(chatRoot.childElementCount).toBe(0);
   });
 
-  it('releases wall size observers on expiration, eviction, and dispose', () => {
-    const disconnect=vi.fn();
-    const observe=vi.fn();
-    const original=globalThis.ResizeObserver;
+  it('shares one wall observer across collision and containment and releases targets on eviction and disposal', () => {
+    const records:{targets:Set<Element>;disconnected:boolean}[]=[];
     class FakeResizeObserver {
-      observe=observe;
-      disconnect=disconnect;
-      unobserve=vi.fn();
+      record={targets:new Set<Element>(),disconnected:false};
+      constructor(){records.push(this.record);}
+      observe(target:Element){this.record.targets.add(target);}
+      unobserve(target:Element){this.record.targets.delete(target);}
+      disconnect(){this.record.targets.clear();this.record.disconnected=true;}
     }
     vi.stubGlobal('ResizeObserver',FakeResizeObserver);
     try {
       const root=document.createElement('div');
-      const wall=createEmoteWall(root,{maxActive:1});
+      const wall=createEmoteWall(root,{maxActive:1,motion:'collide'});
       wall.receive(message);
-      // Two entities created; the first evicted as maxActive=1.
-      expect(observe).toHaveBeenCalledTimes(4);
-      expect(disconnect).toHaveBeenCalledTimes(1);
+      expect(records).toHaveLength(1);
+      expect(records[0]!.targets).toEqual(new Set([root,root.firstElementChild]));
+      wall.configure({motion:'float'});
+      expect(records[0]!.targets).toEqual(new Set([root,root.firstElementChild]));
+      wall.clear();
+      expect(records[0]!.targets.size).toBe(0);
+      expect(records[0]!.disconnected).toBe(true);
       wall.dispose();
-      expect(disconnect).toHaveBeenCalledTimes(2);
       expect(root.childElementCount).toBe(0);
-    } finally {
-      vi.stubGlobal('ResizeObserver',original);
-      vi.unstubAllGlobals();
-    }
+    } finally {vi.unstubAllGlobals();}
   });
 
   it('accepts custom Stagehand-style renderers and disposes animations with each entity', () => {
@@ -154,6 +154,37 @@ describe('real appearance settings', () => {
     expect(item.style.getPropertyValue('--wall-period')).toBe('4.666666666666667s');
     expect(parseFloat(item.style.top)).toBeGreaterThanOrEqual(70);
     expect(parseFloat(item.style.top)).toBeLessThanOrEqual(95);
+    wall.dispose();
+  });
+});
+
+describe('wall per-message admission budgets',()=>{
+  it('caps repeated base emotes and total artwork without affecting other messages or moderation',()=>{
+    const root=document.createElement('div');
+    const wall=createEmoteWall(root,{maxActive:20,maxPerMessage:3,maxDuplicatesPerMessage:2,emojiService:'system'});
+    const emote=message.parts[1]!;
+    const second=message.parts[3]!;
+    const burst={...message,id:'burst',parts:[emote,emote,emote,second,{type:'text' as const,text:'😀😀'}]};
+    expect(wall.receive(burst)).toBe(3);
+    expect(wall.snapshot().map(item=>item.value.art.id)).toEqual(['k','k','m']);
+    const first= root.firstElementChild;
+    wall.configure({maxPerMessage:1,maxDuplicatesPerMessage:1});
+    expect(root.firstElementChild).toBe(first);
+    expect(wall.receive({...burst,id:'next'})).toBe(1);
+    wall.removeMessage('burst');
+    expect(wall.snapshot().map(item=>item.id)).toEqual(['next:emote:0']);
+    wall.configure({maxPerMessage:0,maxDuplicatesPerMessage:0});
+    expect(wall.receive({...burst,id:'unlimited'})).toBe(6);
+    wall.dispose();
+  });
+  it('shares duplicate caps across variants of the same base emote but not different providers',()=>{
+    const root=document.createElement('div');
+    const wall=createEmoteWall(root,{maxDuplicatesPerMessage:1});
+    const part=message.parts[1]!;
+    if(part.type!=='emote')throw Error('fixture');
+    expect(wall.receive({...message,parts:[
+      part,{...part,emote:{...part.emote,overlays:[]}},{...part,emote:{...part.emote,provider:'7tv'}},
+    ]})).toBe(2);
     wall.dispose();
   });
 });

@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import {resolve,join} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {createLiveServer} from '../../server/http';
+import type {LiveSource} from '../../server/hub';
+import {parseTwitchEventSubFrame,normalizeTwitchEventSubNotification,type ChatEvent} from '@myrqyry/chatbus';
+const root=resolve(import.meta.dirname,'../..');
+const {chromium}=await import(pathToFileURL(resolve(process.env.PLAYWRIGHT_ENTRY??resolve(root,'../neural-field-notes/node_modules/playwright/index.mjs'))).href);
+const dir=mkdtempSync(join(tmpdir(),'overlay-charity-relay-'));
+let emit:((e:ChatEvent)=>void)|undefined,sequence=0;
+const upstream:LiveSource={connect(opts){emit=opts.onEvent;opts.onStateChange?.('connected');return {close(){}};},emotes:async()=>({complete:true,emotes:{}})};
+const server=await createLiveServer({port:0,root:resolve(root,'dist-demo'),configPath:join(dir,'channels.json'),profilePath:join(dir,'profiles.json'),oauthFile:join(dir,'oauth.json'),source:upstream,cosmetics:()=>({resolve:async()=>null})});
+function send(type:string,event:Record<string,unknown>){
+ const env=parseTwitchEventSubFrame(JSON.stringify({metadata:{message_id:'delivery-'+sequence++,message_type:'notification',message_timestamp:new Date().toISOString(),subscription_type:type},payload:{event}}))!;
+ const normalized=normalizeTwitchEventSubNotification(env);assert.ok(normalized);emit!(normalized);
+}
+let browser;
+try{
+ browser=await chromium.launch({executablePath:process.env.BROWSER_BIN??'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
+ const errors:string[]=[];
+ const connect=await fetch(server.address+'/api/live/connect',{method:'POST',headers:{Origin:server.address,'Content-Type':'application/json'},body:JSON.stringify({platform:'twitch',channel:'garden'})});assert.ok(connect.ok);assert.ok(emit);
+ const channel={broadcaster_user_id:'1',broadcaster_user_login:'garden'};
+ const user={user_id:'2',user_login:'fox',user_name:'Fox'};
+ const poll={...channel,id:'poll',title:'Choose',choices:[{id:'a',title:'A',votes:4}],ends_at:new Date(Date.now()+60000).toISOString()};
+ send('channel.poll.progress',poll);
+ for(const [id,type] of [['g1','follower'],['g2','subscriber']])send('channel.goal.progress',{...channel,id,type,description:id,current_amount:5,target_amount:10});
+ send('channel.channel_points_custom_reward.add',{...channel,id:'Song-123',title:'Pick a song',cost:500,is_enabled:true});
+ send('channel.subscribe',{...channel,...user,is_gift:false,tier:'1000'});
+ const obs=await browser.newPage();obs.on('pageerror',(e:Error)=>errors.push(e.message));
+ const url=server.address+'/events.html?poll=1&goal=1&eventPalette=EarthBound&eventDuration=1&eventMotion=none&eventExit=none&eventShowQuote=1';
+ await obs.goto(url);await obs.getByText('Choose',{exact:true}).waitFor();await obs.getByText('g1',{exact:true}).waitFor();await obs.getByText('g2',{exact:true}).waitFor();
+ assert.equal(await obs.locator('.overlay-event-alert').count(),0);
+ send('channel.subscription.message',{...channel,...user,tier:'1000',cumulative_months:18,streak_months:4,duration_months:1,message:{text:'Hello',emotes:[]}});
+ await obs.locator('.overlay-event-message').getByText(/resubscribed.*18 months/).waitFor();
+ send('channel.cheer',{...channel,is_anonymous:true,bits:100,message:'Cheers'});
+ await obs.locator('.overlay-event-message').getByText(/anonymous viewer.*100/).waitFor();
+ send('channel.poll.end',{...poll,status:'completed',ended_at:new Date().toISOString()});
+ const again=await browser.newPage();again.on('pageerror',(e:Error)=>errors.push(e.message));await again.goto(url);
+ await again.getByText('g1',{exact:true}).waitFor();await again.getByText('g2',{exact:true}).waitFor();assert.equal(await again.getByText('Choose',{exact:true}).count(),0);assert.equal(await again.locator('.overlay-event-alert').count(),0);
+ const studio=await browser.newPage();studio.on('pageerror',(e:Error)=>errors.push(e.message));await studio.goto(server.address);await studio.locator('#edit-chat').click();await studio.locator('#search-options').fill('Commands and channel events');
+ await studio.locator('#reward-load-chat').click();await studio.locator('#reward-picker-chat option[value="Song-123"]').waitFor({state:'attached'});
+ await studio.locator('#reward-picker-chat').selectOption('Song-123');await studio.locator('#reward-effect-chat').selectOption('pulse');await studio.locator('#reward-add-chat').click();
+ assert.match(await studio.locator('#opt-chatTriggerRules').inputValue(),/reward-redemption:Song-123 -> pulse 5s/);
+ await studio.getByRole('button',{name:'Test channel event',exact:true}).filter({visible:true}).click();
+ await studio.frameLocator('#chat-preview').locator('.overlay-trigger-surface[data-effect="pulse"]').waitFor({state:'attached'});
+ send('channel.channel_points_custom_reward.remove',{...channel,id:'Song-123',title:'Pick a song',cost:500,is_enabled:false});
+ await studio.locator('#reward-load-chat').click();await studio.locator('#reward-picker-chat option[value="Song-123"]').waitFor({state:'detached'});
+ emit!({type:'broadcast-state-reset',platform:'twitch',channelName:'garden',channelId:'1',timestamp:Date.now(),origin:'replay'});
+ await again.getByText('g1',{exact:true}).waitFor({state:'detached'});await obs.getByText('g2',{exact:true}).waitFor({state:'detached'});
+ assert.deepEqual(errors,[]);
+ console.log({activeWidgetRecovery:true,simultaneousGoals:true,noHistoricalAlerts:true,resub:true,anonymousCheer:true,rewardPicker:true,rewardPreview:true,rewardRemoval:true,sessionReset:true});
+}finally{await browser?.close();await server.close();rmSync(dir,{recursive:true,force:true});}

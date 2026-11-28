@@ -172,3 +172,16 @@
   .overlay-trigger-scene[data-effect="ink-wash"]::before,
   .overlay-trigger-scene[data-effect="bounce"]::before{opacity:0}
 }
+
+/* An opted-in Colorway theme paints the cue, never the viewer artwork. */
+body[data-colorway] .overlay-trigger-label{background:var(--cw-dock);color:var(--cw-surface-text);border-color:var(--cw-border);text-shadow:none;}
+body[data-colorway] .overlay-trigger-particle[data-palette-role="primary"]{--particle-color:var(--cw-primary)!important;}
+body[data-colorway] .overlay-trigger-particle[data-palette-role="primary-light"]{--particle-color:var(--cw-primary-light)!important;}
+body[data-colorway] .overlay-trigger-particle[data-palette-role="success"]{--particle-color:var(--cw-success)!important;}
+body[data-colorway] .overlay-trigger-particle[data-palette-role="warning"]{--particle-color:var(--cw-warning)!important;}
+body[data-colorway] .overlay-trigger-particle[data-palette-role="danger"]{--particle-color:var(--cw-danger)!important;}
+body[data-colorway] .overlay-trigger-scene[data-effect="rain"] .overlay-trigger-particle{background:linear-gradient(180deg,transparent,var(--particle-color));}
+body[data-colorway] .overlay-trigger-scene[data-effect="pulse"]::before{border-color:color-mix(in srgb,var(--cw-primary) 65%,transparent);box-shadow:0 0 36px color-mix(in srgb,var(--cw-primary) 22%,transparent);}
+body[data-colorway] .overlay-trigger-scene[data-effect="pulse"]::after{border-color:color-mix(in srgb,var(--cw-primary-light) 50%,transparent);}
+body[data-colorway] #overlay-root[data-trigger-effect="pulse"] .overlay-wall-visual{filter:drop-shadow(0 0 8px color-mix(in srgb,var(--cw-primary) 48%,transparent));}
+body[data-colorway] #overlay-root[data-trigger-effect="pulse"] > .overlay-chat-message{outline-color:color-mix(in srgb,var(--cw-primary) 55%,transparent);}

@@ -67,3 +67,12 @@ describe('Overlay Kit option definitions and versioned preset contract', () => {
     }
   });
 });
+
+describe('display admission options',()=>{
+  it('keeps existing default URLs and independently round-trips opt-in filters and bounded wall caps',()=>{
+    const value=normalizeOptions({chatHideCommands:true,chatHideEmoteOnly:true,wallMaxPerMessage:999,wallMaxDuplicates:2});
+    expect(value.wallMaxPerMessage).toBe(20);
+    expect(readOptions('?'+writeOptions(value,'chat'),'chat')).toMatchObject({chatHideCommands:true,chatHideEmoteOnly:true,wallMaxPerMessage:0});
+    expect(readOptions('?'+writeOptions(value,'wall'),'wall')).toMatchObject({chatHideCommands:false,wallMaxPerMessage:20,wallMaxDuplicates:2});
+  });
+});

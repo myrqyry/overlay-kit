@@ -1,5 +1,6 @@
 import {describe,expect,it} from 'vitest';
-import {createUserAdmissionFilter,normalizeIgnoredUsers} from '../src/admission';
+import {createUserAdmissionFilter,normalizeIgnoredUsers,createChatDisplayFilter} from '../src/admission';
+import type {DisplayMessage} from '../src/chatbus';
 import type {OverlayLiveEvent} from '../src/live';
 
 const message=(username:string,name=username):OverlayLiveEvent=>({
@@ -29,5 +30,29 @@ describe('explicit username admission filter',()=>{
       type:'message',
       message:{id:'preview',timestamp:1,user:{name:'PreviewBot',badges:[]},parts:[]},
     })).toBe(false);
+  });
+});
+
+describe('presentation-only chat filtering',()=>{
+  const packet=(parts:DisplayMessage['parts'],traits?:DisplayMessage['traits']):DisplayMessage=>({
+    id:'test',timestamp:1,user:{name:'Viewer',badges:[]},parts,traits,
+  });
+  const art={id:'k',code:'Kappa',url:'/k.png',overlays:[],modifiers:[]};
+  it('hides actual leading commands but not exclamations, URLs, or later commands',()=>{
+    const filter=createChatDisplayFilter({hideCommands:true});
+    for(const text of ['!lurk','  !uptime please','!hype\nnow'])expect(filter.accept(packet([{type:'text',text}]))).toBe(false);
+    for(const text of ['!','! wow','!!','wow !lurk','https://a.test/!lurk'])expect(filter.accept(packet([{type:'text',text}]))).toBe(true);
+    expect(filter.accept(packet([{type:'emote',emote:art},{type:'text',text:'!lurk'}]))).toBe(true);
+  });
+  it('hides pure emote messages, preserves ordinary text, mentions, media and paid cheers',()=>{
+    const filter=createChatDisplayFilter({hideEmoteOnly:true});
+    const emote={type:'emote' as const,emote:art};
+    expect(filter.accept(packet([{type:'text',text:' '},emote,{type:'text',text:'\n'}]))).toBe(false);
+    expect(filter.accept(packet([emote,{type:'text',text:'hi'}],{emoteOnly:true}))).toBe(true);
+    expect(filter.accept(packet([{...emote,bits:100}]))).toBe(true);
+    expect(filter.accept(packet([{type:'mention',text:'@moss'},emote]))).toBe(true);
+    expect(filter.accept(packet([{type:'text',text:'😀'}]))).toBe(true);
+    expect(filter.accept(packet([]))).toBe(true);
+    expect(createChatDisplayFilter({}).accept(packet([emote]))).toBe(true);
   });
 });

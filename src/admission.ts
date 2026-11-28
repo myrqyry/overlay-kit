@@ -1,3 +1,4 @@
+import type {DisplayMessage} from './chatbus';
 import type {OverlayLiveEvent} from './live';
 
 const MAX_IGNORED_USERS=64;
@@ -36,5 +37,30 @@ export function createUserAdmissionFilter(value:unknown) {
       return !identity||!ignored.has(identity);
     },
     ignored:()=>new Set(ignored),
+  };
+}
+
+
+/** Display-only filters. The caller must dispatch authorized triggers first.
+ * Do not infer emote-only from provider traits when the actual parts disagree.
+ * Unicode emoji, media, mentions and paid cheers are deliberately preserved. */
+export function createChatDisplayFilter(options:{hideCommands?:boolean;hideEmoteOnly?:boolean}){
+  return {
+    accept(message:DisplayMessage):boolean{
+      const parts=message.parts;
+      if(options.hideCommands){
+        // Only a leading textual command, not an emote followed by a command.
+        let leading='';
+        for(const part of parts){
+          if(part.type!=='text')break;
+          leading+=part.text;
+          if(leading.trim().length>64)break;
+        }
+        if(/^\s*![a-z][a-z0-9_-]*(?:\s|$)/i.test(leading))return false;
+      }
+      if(options.hideEmoteOnly&&parts.some(part=>part.type==='emote')&&
+        parts.every(part=>part.type==='emote'?part.bits===undefined:part.type==='text'&&!part.text.trim()))return false;
+      return true;
+    },
   };
 }

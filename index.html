@@ -79,6 +79,7 @@
       </div>
       <span id="workspace-actions-hint" class="sr-only">Hover, or press Down arrow, for preview enable and copy link actions.</span>
       <div class="chrome-tools">
+        <button id="open-colorway" class="icon-button chrome-icon-button" type="button" aria-label="Colorway theme" title="Colorway theme" aria-haspopup="dialog" aria-controls="colorway-dialog"><span aria-hidden="true">◈</span></button>
         <button id="open-presets" class="header-presets" type="button" aria-label="Manage presets for selected overlay" title="Manage presets" aria-haspopup="dialog" aria-controls="presets-dialog"><span data-mingcute="load" aria-hidden="true"></span><span>Presets</span></button>
         <button id="compare-previews" class="icon-button chrome-icon-button" type="button" aria-pressed="false" aria-label="Compare previews" title="Compare four previews"><span data-mingcute="compare" aria-hidden="true"></span></button>
         <button id="show-settings" class="mobile-jump icon-button chrome-icon-button" type="button" aria-label="Open settings" title="Open settings"><span data-mingcute="settings" aria-hidden="true"></span></button>
@@ -111,11 +112,51 @@
         <div id="options-root" class="option-groups" aria-label="Overlay configuration"></div>
 
         <div class="inspector-footer">
+          <details id="source-profiles-panel" class="source-profiles-panel" hidden>
+            <summary>Live source profile</summary>
+            <p>Optional local host only. Publish this overlay's settings to a stable OBS URL. Subsequent committed edits sync while attached; the normal Copy link remains a snapshot.</p>
+            <label for="source-profile-name">Profile name</label>
+            <input id="source-profile-name" type="text" value="main" maxlength="48" pattern="[a-z0-9][a-z0-9-]*" autocomplete="off" placeholder="main">
+            <div class="source-profile-actions">
+              <button id="source-profile-publish" type="button">Publish &amp; sync</button>
+              <button id="source-profile-stop" type="button" disabled>Stop syncing</button>
+            </div>
+            <a id="source-profile-url" target="_blank" rel="noopener" hidden>Open stable source</a>
+            <button id="source-profile-copy" type="button" disabled>Copy stable link</button>
+            <small id="source-profile-status" role="status">Not attached</small>
+          </details>
           <span class="section-kicker">PREVIEW EVENTS</span>
           <div class="event-actions">
             <button id="send-sample" type="button" class="primary">Send emote + message <span aria-hidden="true">↗</span></button>
             <button id="send-burst" type="button">Send sample burst</button>
+            <button id="send-rich-reward" type="button" hidden>Test charity / rewards / Power-ups</button>
+            <button id="send-engagement" type="button" hidden>Test engagement &amp; charity</button>
+            <button id="send-hype" type="button" hidden>Test Hype Train</button>
+            <button id="send-metadata" type="button" hidden>Test chat metadata</button>
           </div>
+          <section id="event-playback-controls" class="event-playback-controls" hidden aria-label="Events preview playback">
+            <small id="event-playback-status" role="status">Preview unavailable</small>
+            <div class="event-playback-buttons">
+              <button id="event-pause" type="button" disabled>Pause</button>
+              <button id="event-skip" type="button" disabled>Skip</button>
+              <button id="event-replay" type="button" disabled>Replay last</button>
+            </div>
+            <small>Preview only · does not control live OBS sources.</small>
+          </section>
+          <details class="preview-simulator">
+            <summary>Traffic simulator</summary>
+            <p>Preview only. Does not send messages to live sources.</p>
+            <div class="simulator-controls">
+              <label for="sim-rate">Messages/sec</label>
+              <select id="sim-rate"><option value="5">5 · Quiet</option><option value="25">25 · Busy</option><option value="80">80 · Stress</option></select>
+              <label for="sim-duration">Duration</label>
+              <select id="sim-duration"><option value="5">5 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">60 seconds</option></select>
+              <label for="sim-content">Content</label>
+              <select id="sim-content"><option value="mixed">Mixed chat</option><option value="text">Text only</option><option value="emotes">Emote-heavy</option></select>
+            </div>
+            <button id="sim-toggle" type="button">Start simulation</button>
+            <small id="sim-status" role="status">Idle</small>
+          </details>
           <div class="sample-asset-library" aria-label="Preview cosmetic asset cache">
             <span id="sample-asset-status" role="status">Loading preview cosmetics…</span>
             <button id="clear-sample-assets" type="button" disabled title="Clear locally cached cosmetic asset URLs and styles. Chat messages and usernames are not saved; some public avatar URLs may identify an account.">Clear cached art</button>
@@ -134,22 +175,51 @@
       </aside>
 
       <main class="preview-space" id="workspace" role="tabpanel" aria-labelledby="edit-wall">
+        <div id="preview-canvas-tools" class="preview-canvas-tools" role="group" aria-label="Preview canvas settings">
+          <div class="preview-history" role="group" aria-label="Selected overlay edit history">
+            <button id="undo-edit" type="button" disabled title="Undo last overlay edit (Ctrl+Z)" aria-label="Undo last overlay edit">↶ Undo</button>
+            <button id="redo-edit" type="button" disabled title="Redo overlay edit (Ctrl+Shift+Z)" aria-label="Redo overlay edit">↷ Redo</button>
+          </div>
+          <label for="preview-size">Canvas</label>
+          <select id="preview-size" aria-label="Preview canvas size">
+            <option value="responsive">Fit panel (16:9)</option>
+            <option value="1920x1080">1080p · 1920 × 1080</option>
+            <option value="1280x720">720p · 1280 × 720</option>
+            <option value="1080x1920">Portrait · 1080 × 1920</option>
+            <option value="420x900">Chat sidebar · 420 × 900</option>
+            <option value="1920x180">Chat strip · 1920 × 180</option>
+            <option value="custom">Custom size</option>
+          </select>
+          <div id="preview-dimensions" class="preview-dimensions" hidden>
+            <input id="preview-width" type="number" min="64" max="4096" step="1" aria-label="OBS browser source width">
+            <span aria-hidden="true">×</span>
+            <input id="preview-height" type="number" min="64" max="4096" step="1" aria-label="OBS browser source height">
+            <button id="preview-apply-size" type="button">Apply</button>
+          </div>
+          <label for="preview-backdrop">Backdrop</label>
+          <select id="preview-backdrop" aria-label="Preview-only backdrop">
+            <option value="checker">Transparency</option><option value="dark">Dark</option>
+            <option value="light">Light</option><option value="busy">Busy scene</option>
+            <option value="green">Green screen</option>
+          </select>
+          <span id="preview-scale" class="preview-scale" role="status"></span>
+        </div>
         <div class="preview-grid" id="preview-grid" data-focus="wall" data-compare="false">
           <section class="preview-card" data-view="wall" data-enabled="true" data-active="true" aria-label="Emote wall preview">
             <span class="preview-card-label">Emote wall</span>
-            <div class="preview-viewport"><iframe id="wall-preview" title="Emote wall preview" src="about:blank"></iframe><div class="preview-disabled" hidden>Emote wall preview is disabled. Enable it from its workspace tab.</div></div>
+            <div class="preview-viewport"><div class="preview-canvas"><iframe id="wall-preview" title="Emote wall preview" src="about:blank"></iframe></div><div class="preview-disabled" hidden>Emote wall preview is disabled. Enable it from its workspace tab.</div></div>
           </section>
           <section class="preview-card" data-view="chat" data-enabled="true" data-active="false" aria-label="Chat overlay preview">
             <span class="preview-card-label">Chat overlay</span>
-            <div class="preview-viewport"><iframe id="chat-preview" title="Chat overlay preview" src="about:blank"></iframe><div class="preview-disabled" hidden>Chat preview is disabled. Enable it from its workspace tab.</div></div>
+            <div class="preview-viewport"><div class="preview-canvas"><iframe id="chat-preview" title="Chat overlay preview" src="about:blank"></iframe></div><div class="preview-disabled" hidden>Chat preview is disabled. Enable it from its workspace tab.</div></div>
           </section>
           <section class="preview-card" data-view="avatars" data-enabled="false" data-active="false" aria-label="Avatar world preview">
             <span class="preview-card-label">Avatar world</span>
-            <div class="preview-viewport"><iframe id="avatars-preview" title="Avatar world preview" src="about:blank" hidden></iframe><div class="preview-disabled">Avatars preview is disabled. Enable it from its workspace tab.</div></div>
+            <div class="preview-viewport"><div class="preview-canvas"><iframe id="avatars-preview" title="Avatar world preview" src="about:blank" hidden></iframe></div><div class="preview-disabled">Avatars preview is disabled. Enable it from its workspace tab.</div></div>
           </section>
           <section class="preview-card" data-view="events" data-enabled="false" data-active="false" aria-label="Events preview">
             <span class="preview-card-label">Events</span>
-            <div class="preview-viewport"><iframe id="events-preview" title="Events preview" src="about:blank" hidden></iframe><div class="preview-disabled">Events preview is disabled. Enable it from its workspace tab.</div></div>
+            <div class="preview-viewport"><div class="preview-canvas"><iframe id="events-preview" title="Events preview" src="about:blank" hidden></iframe></div><div class="preview-disabled">Events preview is disabled. Enable it from its workspace tab.</div></div>
           </section>
           <div id="preview-empty" class="preview-disabled" hidden>No previews enabled. Use the switches on the workspace tabs.</div>
         </div>
@@ -207,5 +277,14 @@
     <p id="accounts-feedback" role="status"></p>
   </dialog>
   <script type="module" src="/demo/studio.ts"></script>
+<dialog id="colorway-dialog" class="editor-dialog" aria-labelledby="colorway-title">
+  <h2 id="colorway-title">Colorway theme</h2>
+  <p>Control room appearance · inherited by overlays using the theme default.</p>
+  <label>Search themes<input type="search" placeholder="Find a Colorway…" aria-label="Search Colorway themes"></label>
+  <label>Theme<select aria-label="Studio Colorway theme" size="8"></select></label>
+  <strong data-colorway-label></strong><small data-colorway-credit></small><div data-colorway-swatches aria-hidden="true"></div>
+  <p>Actual palettes from <a href="https://github.com/myrqyry/colorway" target="_blank" rel="noopener">Colorway</a>. Each overlay can inherit this theme or choose its own palette.</p>
+  <button type="button" data-close-colorway>Close</button>
+</dialog>
 </body>
 </html>

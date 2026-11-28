@@ -64,6 +64,15 @@ describe('optional floating identity nameplate',()=>{
   expect(layer.style.backgroundImage).toContain('linear-gradient');
  });
 
+ it('clears a previously cut notch when the floating identity disappears',()=>{
+  const row=createChatMessageElement(sample('empty-notch'),{nameplateStyle:'floating',messageOutline:3});
+  const header=row.querySelector<HTMLElement>('.overlay-message-header')!;
+  const ring=row.querySelector<HTMLElement>('[data-message-paint-outline]')!;
+  ring.style.clipPath='polygon(0 0, 20px 0, 20px 5px, 120px 5px, 120px 0, 100% 0, 100% 100%, 0 100%)';
+  header.dataset.empty='true';row.dataset.nameplateEmpty='true';
+  syncFloatingNameplateNotch(row);
+  expect(ring.style.clipPath).toBe('');
+ });
  it('rounds both top-border cut ends with responsive caps, preserving the current gap',()=>{
   // A 3px stroke gets 1.5px-radius caps. Their furthest reach is the
   // original 14px / 175px clipping boundary; no new bubble width is added.
@@ -359,34 +368,37 @@ describe('optional floating identity nameplate',()=>{
   expect(ring.style.borderStyle).toBe('');
  });
 
- it('releases geometry observers on appearance replacement and row disposal',()=>{
-  const records:{observed:Element[];disconnected:boolean}[]=[];
+ it('shares one observer across floating rows and releases old geometry targets',()=>{
+  const records:{observed:Set<Element>;disconnected:boolean}[]=[];
   class FakeResizeObserver {
-    private record={observed:[] as Element[],disconnected:false};
+    private record={observed:new Set<Element>(),disconnected:false};
     constructor(_callback:ResizeObserverCallback){records.push(this.record)}
-    observe(target:Element){this.record.observed.push(target)}
-    disconnect(){this.record.disconnected=true}
-    unobserve(){}
+    observe(target:Element){this.record.observed.add(target)}
+    disconnect(){this.record.observed.clear();this.record.disconnected=true}
+    unobserve(target:Element){this.record.observed.delete(target)}
   }
   vi.stubGlobal('ResizeObserver',FakeResizeObserver);
   try{
     const root=document.createElement('div');
     const feed=createChatFeed(root,{nameplateStyle:'floating',messageOutline:2,ttlMs:120000});
-    feed.receive(sample('observe'));
-    // The feed also uses its own ResizeObserver for layout; only track the
-    // separately owned floating-header observers here.
-    const owned=()=>records.filter(r=>r.observed.some(node=>
-      node.classList.contains('overlay-message-header')));
-    expect(owned()).toHaveLength(1);
-    expect(owned()[0].observed).toHaveLength(2);
+    feed.receive(sample('observe'));feed.receive(sample('second'));
+    expect(records).toHaveLength(1);
+    const targets=records[0]!.observed;
+    expect(targets.size).toBe(5);
+    const oldHeaders=Array.from(root.querySelectorAll('.overlay-message-header'));
     feed.configure({nameplateStyle:'inline'});
     feed.refreshAppearance();
-    expect(owned()[0].disconnected).toBe(true);
+    expect(targets).toEqual(new Set([root]));
     feed.configure({nameplateStyle:'floating'});
     feed.refreshAppearance();
-    expect(owned()).toHaveLength(2);
+    expect(records).toHaveLength(1);
+    expect(targets.size).toBe(5);
+    expect(oldHeaders.every(h=>!targets.has(h))).toBe(true);
+    feed.removeMessage('observe');
+    expect(targets.size).toBe(3);
     feed.dispose();
-    expect(owned()[1].disconnected).toBe(true);
+    expect(targets.size).toBe(0);
+    expect(records[0]!.disconnected).toBe(true);
   }finally{vi.unstubAllGlobals()}
  });
 

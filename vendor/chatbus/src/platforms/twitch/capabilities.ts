@@ -1,5 +1,5 @@
 import type { ChatEventType } from '../../types/chat';
-import { TWITCH_SHARED_CHAT_SUBSCRIPTIONS } from './subscriptions';
+import { TWITCH_SHARED_CHAT_SUBSCRIPTIONS,TWITCH_ENGAGEMENT_SUBSCRIPTIONS,TWITCH_CHARITY_SUBSCRIPTIONS,TWITCH_POWER_SUBSCRIPTIONS,TWITCH_LIFECYCLE_SUBSCRIPTIONS,twitchSubscriptionScopeRequirements } from './subscriptions';
 
 export type TwitchCapabilityId =
   | 'chat'
@@ -9,7 +9,7 @@ export type TwitchCapabilityId =
   | 'hype-train'
   | 'followers'
   | 'rewards'
-  | 'moderation';
+  | 'moderation' | 'polls' | 'predictions' | 'goals' | 'charity' | 'automatic-rewards' | 'power-ups' | 'shoutouts' | 'ads' | 'subscriptions' | 'cheers' | 'reward-lifecycle';
 
 export type TwitchEventSubConditionKind = 'chat-user' | 'broadcaster' | 'moderator';
 
@@ -96,7 +96,39 @@ const hypeTrainSubscription = (
   normalizedEventTypes: ['hype-train'],
 });
 
+const engagementCapability=(id:'polls'|'predictions'|'goals',kind:'poll'|'prediction'|'goal'):TwitchCapabilityDefinition=>({
+  id,description:'Observe Twitch '+id+' lifecycle.',
+  subscriptions:TWITCH_ENGAGEMENT_SUBSCRIPTIONS.filter(type=>type.startsWith('channel.'+kind+'.')).map(type=>({
+    type,version:'1',condition:'broadcaster',scopeRequirements:twitchSubscriptionScopeRequirements([type]).map(anyOf=>({anyOf})),normalizedEventTypes:[kind],
+  })),
+});
 export const TWITCH_CAPABILITY_REGISTRY: Readonly<Record<TwitchCapabilityId, TwitchCapabilityDefinition>> = {
+  subscriptions:{id:'subscriptions',description:'Dedicated subscription lifecycle and gifts.',subscriptions:TWITCH_LIFECYCLE_SUBSCRIPTIONS.slice(0,4).map(type=>({
+    type,version:'1',condition:'broadcaster',scopeRequirements:[scope('channel:read:subscriptions')],
+    normalizedEventTypes:type==='channel.subscribe'?['subscription','subscription-received']:type==='channel.subscription.end'?['subscription-end']:type==='channel.subscription.gift'?['gift-subscription']:['subscription'],
+  }))},
+  cheers:{id:'cheers',description:'Dedicated cheer events, including anonymous cheers.',subscriptions:[{type:'channel.cheer',version:'1',condition:'broadcaster',scopeRequirements:[scope('bits:read')],normalizedEventTypes:['cheer']}]},
+  'reward-lifecycle':{id:'reward-lifecycle',description:'Reward catalog changes and redemption status updates.',subscriptions:TWITCH_LIFECYCLE_SUBSCRIPTIONS.slice(5).map(type=>({
+    type,version:'1',condition:'broadcaster',scopeRequirements:[scope('channel:read:redemptions','channel:manage:redemptions')],normalizedEventTypes:[type.endsWith('redemption.update')?'reward-update':'reward-catalog'],
+  }))},
+  shoutouts:{id:'shoutouts',description:'Observe incoming and outgoing shoutouts.',subscriptions:['channel.shoutout.receive','channel.shoutout.create'].map(type=>({
+    type,version:'1',condition:'moderator',scopeRequirements:[scope('moderator:read:shoutouts','moderator:manage:shoutouts')],normalizedEventTypes:['shoutout'],
+  }))},
+  ads:{id:'ads',description:'Observe ad break starts.',subscriptions:[{
+    type:'channel.ad_break.begin',version:'1',condition:'broadcaster',scopeRequirements:[scope('channel:read:ads')],normalizedEventTypes:['ad-break'],
+  }]},
+  charity:{id:'charity',description:'Observe Twitch charity campaign and donation events.',subscriptions:TWITCH_CHARITY_SUBSCRIPTIONS.map(type=>({
+    type,version:'1',condition:'broadcaster',scopeRequirements:[scope('channel:read:charity')],normalizedEventTypes:[type.endsWith('.donate')?'donation':'charity'],
+  }))},
+  'automatic-rewards':{id:'automatic-rewards',description:'Observe automatic Channel Points redemptions (version 2).',subscriptions:[{
+    type:TWITCH_POWER_SUBSCRIPTIONS[0]!,version:'2',condition:'broadcaster',scopeRequirements:[scope('channel:read:redemptions','channel:manage:redemptions')],normalizedEventTypes:['reward-redemption'],
+  }]},
+  'power-ups':{id:'power-ups',description:'Observe paid built-in Power-ups and custom Power-up redemptions.',subscriptions:TWITCH_POWER_SUBSCRIPTIONS.slice(1).map(type=>({
+    type,version:'1',condition:'broadcaster',scopeRequirements:[scope('bits:read')],normalizedEventTypes:['reward-redemption'],
+  }))},
+  polls:engagementCapability('polls','poll'),
+  predictions:engagementCapability('predictions','prediction'),
+  goals:engagementCapability('goals','goal'),
   chat: {
     id: 'chat',
     description: 'Read Twitch chat and the chat-native notices used by overlays.',

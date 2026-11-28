@@ -4,6 +4,7 @@ import {createAvatarWorld, type AvatarWorldOptions, type ViewerAvatar} from './a
 export interface AvatarSceneOptions extends AvatarWorldOptions {
   size?:number;
   showNames?:boolean;
+  palette?:{background:string;foreground:string;accent:string}|null;
 }
 const pixel=(ctx:CanvasRenderingContext2D,x:number,y:number,w:number,h:number,color:string)=>{
   ctx.fillStyle=color;ctx.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h));
@@ -39,9 +40,10 @@ export function createAvatarScene(root:HTMLElement,options:AvatarSceneOptions={}
   canvas.style.cssText='display:block;width:100%;height:100%;background:transparent;';
   root.append(canvas);
   const ctx=canvas.getContext('2d');
-  let raf=0,disposed=false,last=0,width=0,height=0,dpr=1;
+  let raf:number|undefined,last:number|undefined;
+  let disposed=false,width=0,height=0,dpr=1,painted=false;
   let size=options.size??54;
-  let showNames=options.showNames!==false;
+  let showNames=options.showNames!==false,palette=options.palette??null;
   function resize() {
     const w=Math.max(1,root.clientWidth),h=Math.max(1,root.clientHeight);
     const scale=Math.min(window.devicePixelRatio||1,2);
@@ -77,50 +79,75 @@ export function createAvatarScene(root:HTMLElement,options:AvatarSceneOptions={}
     const hand=actor.activity==='greet'?Math.sin(t*.014)*4:0;
     pixel(ctx,-25,-20,5,9,actor.color);pixel(ctx,20,-20-hand,5,9,actor.color);
     if(actor.activity==='rest'){
-      ctx.strokeStyle='#dae5ee';ctx.lineWidth=2;ctx.font='11px monospace';
-      ctx.fillStyle='#dae5ee';ctx.fillText('z',19,-41);
+      ctx.strokeStyle=palette?.accent??'#dae5ee';ctx.lineWidth=2;ctx.font='11px monospace';
+      ctx.fillStyle=palette?.accent??'#dae5ee';ctx.fillText('z',19,-41);
     }
     if(actor.thought){
       const label=actor.thought.slice(0,18);
       ctx.font='bold 10px system-ui';const w=Math.min(112,ctx.measureText(label).width+18);
       const bx=-w/2,by=-68;
-      ctx.fillStyle='rgba(23,30,37,.90)';ctx.beginPath();ctx.roundRect(bx,by,w,20,7);ctx.fill();
-      ctx.fillStyle='#f9ebde';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillStyle=palette?.background??'rgba(23,30,37,.90)';ctx.beginPath();ctx.roundRect(bx,by,w,20,7);ctx.fill();
+      ctx.fillStyle=palette?.foreground??'#f9ebde';ctx.textAlign='center';ctx.textBaseline='middle';
       ctx.fillText(label,0,by+10,w-8);
     }
     ctx.restore();
     if(drawNames){
       ctx.font='600 11px system-ui';ctx.textAlign='center';ctx.textBaseline='top';
+      if(palette){
+        const label=actor.name.slice(0,20),w=Math.min(width-2,placement.margin*2,ctx.measureText(label).width+10);
+        ctx.fillStyle=palette.background;ctx.beginPath();ctx.roundRect(x-w/2,ground+6,w,18,5);ctx.fill();
+        ctx.fillStyle=palette.foreground;ctx.fillText(label,x,ground+9,Math.max(1,w-6));return;
+      }
       ctx.shadowColor='rgba(0,0,0,.95)';ctx.shadowBlur=4;
       ctx.fillStyle='#f6f4ec';ctx.fillText(actor.name.slice(0,20),x,ground+9,Math.min(width-2,placement.margin*2));
       ctx.shadowBlur=0;
     }
   }
-  function frame(time:number) {
+  function stop(){
+    if(raf!==undefined)cancelAnimationFrame(raf);
+    raf=undefined;last=undefined;
+  }
+  function clearPixels(){
+    if(ctx&&painted){
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      ctx.clearRect(0,0,width,height);
+    }
+    painted=false;
+  }
+  function reconcile(){
     if(disposed)return;
+    if(!world.size){stop();clearPixels();return;}
+    if(document.hidden){stop();return;}
+    if(raf===undefined)raf=requestAnimationFrame(frame);
+  }
+  function frame(time:number) {
+    raf=undefined;
+    if(disposed||document.hidden||!world.size){reconcile();return;}
     resize();
-    if(last)world.step(Math.min(time-last,50));
+    if(last!==undefined)world.step(Math.min(time-last,50));
     last=time;
     if(ctx){
       ctx.setTransform(dpr,0,0,dpr,0,0);
       ctx.clearRect(0,0,width,height);
       for(const actor of world.snapshot())drawCreature(actor,time);
+      painted=true;
     }
-    raf=requestAnimationFrame(frame);
+    reconcile();
   }
-  raf=requestAnimationFrame(frame);
+  document.addEventListener('visibilitychange',reconcile);
   return {
-    receive(message:DisplayMessage){world.receive(message);},
+    receive(message:DisplayMessage){world.receive(message);reconcile();},
     removeMessage(messageId:string){world.removeMessage(messageId);},
-    removeUser(target:{sourceId?:string;userId?:string;username?:string}){world.removeUser(target);},
-    removeSource(sourceId:string){world.removeSource(sourceId);},
+    removeUser(target:{sourceId?:string;userId?:string;username?:string}){world.removeUser(target);reconcile();},
+    removeSource(sourceId:string){world.removeSource(sourceId);reconcile();},
     configure(patch:AvatarSceneOptions){
       if(patch.size!==undefined)size=patch.size;
       if(patch.showNames!==undefined)showNames=patch.showNames;
-      world.configure(patch);
+      if(patch.palette!==undefined)palette=patch.palette;
+      world.configure(patch);reconcile();
     },
-    clear(){world.clear();},
+    clear(){world.clear();reconcile();},
     snapshot:world.snapshot,
-    dispose(){if(disposed)return;disposed=true;cancelAnimationFrame(raf);world.dispose();canvas.remove();},
+    dispose(){if(disposed)return;disposed=true;stop();document.removeEventListener('visibilitychange',reconcile);world.dispose();canvas.remove();},
   };
 }

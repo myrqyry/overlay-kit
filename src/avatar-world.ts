@@ -129,6 +129,7 @@ export function createAvatarWorld(options:AvatarWorldOptions={}) {
   return {
     receive,
     step,
+    get size(){return actors.size;},
     snapshot:():ViewerAvatar[]=>[...actors.values()].map(({id,name,username,userId,sourceId,color,x,face,hop,activity,thought,thoughtId,thoughtUntil})=>
       ({id,name,username,userId,sourceId,color,x,face,hop,activity,thought,thoughtId,thoughtUntil})),
     removeMessage(id:string){ const viewer=seen.get(id);

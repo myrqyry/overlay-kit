@@ -1,3 +1,6 @@
+import {liveSourceKey} from '../src/live-platform';
+import {createSourceProfiles} from './source-profiles';
+import {profileKey,normalizeSourceProfile} from '../src/source-profiles';
 import {createKickBadgeCatalog,type KickBadgeCatalog} from '@myrqyry/chatbus';
 import {loadTwitchSourcePortrait} from './twitch-source-identity';
 /** Loopback-only overlay source host. One Chatbus connection fans out to
@@ -15,9 +18,17 @@ import { createUserCosmeticsResolver, type CosmeticResolver } from './cosmetics'
 import { createGoogleFontProxy } from './font-proxy';
 import { createLocalOAuth } from './oauth-local';
 import {readKickClientConfig,type KickOAuthClient} from './kick-client';
+import {resolveTwitchClientConfig} from './twitch-client';
 import { createYouTubeSource } from './hub';
 import { connectTwitchChat } from '@myrqyry/chatbus';
+import {createBroadcastStateCache} from './broadcast-state';
 import {createLiveReplayBuffer} from './live-replay';
+import {createKickCoordinatedSource} from './kick-coordinated-source';
+import type {KickTransportBinding} from '@myrqyry/chatbus';
+import {verifyKickAccountIdentity,type KickIdentityStatus} from './kick-account-identity';
+import {createKickSubscriptionHost} from './kick-subscription-host';
+import type {KickSubscriptionRegistry} from '@myrqyry/chatbus/server';
+import type {KickOfficialEventType} from '@myrqyry/chatbus';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const defaultRoot = resolve(here, '../dist-demo');
@@ -35,11 +46,11 @@ const sendJson = (res:ServerResponse,code:number, data:unknown) => {
   res.end(JSON.stringify(data));
 };
 const reject = (res:ServerResponse,code:number) => sendJson(res,code,{error: code === 403 ? 'Forbidden' : 'Not found'});
-async function readBody(req:IncomingMessage): Promise<unknown> {
+async function readBody(req:IncomingMessage,limit=4096): Promise<unknown> {
   let text = '';
   for await (const chunk of req) {
     text += String(chunk);
-    if (text.length > 4096) throw new Error('Request too large');
+    if (text.length > limit) throw new Error('Request too large');
   }
   try {return JSON.parse(text);}catch{throw new Error('Malformed JSON');}
 }
@@ -47,6 +58,11 @@ async function readBody(req:IncomingMessage): Promise<unknown> {
 export interface LiveServerOptions {
   port?:number;
   source?:LiveSource;
+  /** Host-verified identity mappings; official delivery remains opt-in. */
+  kickBindings?:readonly KickTransportBinding[];
+  /** Explicit opt-in by a host with an independently configured receiver.
+   * Never set based on an OAuth grant or a browser request alone. */
+  kickWebhookHost?:{registry:KickSubscriptionRegistry;ownershipFile:string;events:readonly KickOfficialEventType[];reconcileIntervalMs?:number};
   /** Optional shared Chatbus catalog factory for isolated hosts/tests. */
   kickBadgeCatalog?:()=>KickBadgeCatalog;
   badgeCatalog?:()=>TwitchBadgeCatalog;
@@ -54,6 +70,7 @@ export interface LiveServerOptions {
   root?:string;
   fontFetch?:typeof fetch;
   configPath?:string;
+  profilePath?:string;
   restore?:boolean;
   oauthFile?:string;
   oauthFetch?:typeof fetch;
@@ -69,10 +86,10 @@ export async function createLiveServer(options:LiveServerOptions = {}) {
   const oauth=createLocalOAuth({file:options.oauthFile??resolve(here,'../.oauth-accounts.json'),fetcher:options.oauthFetch,clients:{
     ...(kickClient?{kick:kickClient}:{}),
     youtube:{clientId:process.env.OVERLAY_YOUTUBE_CLIENT_ID??'',clientSecret:process.env.OVERLAY_YOUTUBE_CLIENT_SECRET},
-    twitch:{clientId:process.env.OVERLAY_TWITCH_CLIENT_ID??'',clientSecret:process.env.OVERLAY_TWITCH_CLIENT_SECRET},
+    twitch:resolveTwitchClientConfig(),
   }});
   // OAuth identity stays server-side; the websocket sees only projected chat.
-  const liveSource:LiveSource=options.source??{
+  const baseSource:LiveSource=options.source??{
     connect(input){
       if(input.platform!=='youtube'&&input.platform!=='twitch')return chatbusLiveSource.connect(input);
       let canceled=false;let active:{close():void}|undefined;
@@ -81,9 +98,10 @@ export async function createLiveServer(options:LiveServerOptions = {}) {
         if(canceled)return;
         if(provider==='twitch'){
           if(!token){active=chatbusLiveSource.connect(input);return;}
-          const connection=await connectTwitchChat({channel:input.channel,accessToken:token,
+          const connection=await connectTwitchChat({channel:input.channel,accessToken:token,broadcasterEvents:oauth.twitchEvents().enabled,hydrateBroadcasterState:true,
             getEmotes:input.getEmotes,onEvent:input.onEvent,onError:input.onError,
-            onStateChange:input.onStateChange});
+            onStateChange:input.onStateChange,
+            onSubscriptionStateChange:change=>{if(!canceled)input.onEventSubHealth?.({reason:change.reason,active:change.subscriptions.filter(sub=>sub.status==='enabled').map(sub=>sub.type)});}});
           if(canceled)connection.close();else active=connection;
           return;
         }
@@ -94,11 +112,62 @@ export async function createLiveServer(options:LiveServerOptions = {}) {
     },
     emotes:(channel,platform)=>chatbusLiveSource.emotes(channel,platform),
   };
+  const webhookHost=options.kickWebhookHost;
+  if(webhookHost&&(!kickClient||options.kickBindings?.length))throw Error('Kick webhook host requires app credentials and exclusive account binding');
+  const kickSubscriptions=webhookHost&&kickClient?createKickSubscriptionHost({client:kickClient,file:webhookHost.ownershipFile,registry:webhookHost.registry,events:webhookHost.events,fetcher:options.oauthFetch}):undefined;
+  const kickCoordinator=webhookHost||options.kickBindings?.length?createKickCoordinatedSource(baseSource,options.kickBindings??[]):undefined;
+  const liveSource=kickCoordinator?.source??baseSource;
+  let kickIdentity:KickTransportBinding|undefined;
+  let kickIdentityState:KickIdentityStatus['state']='unverified';
+  let identityGeneration=0,identityAbort:AbortController|undefined,identityClosed=false,verifiedRevision=-1;
+  let kickReconcileTimer:ReturnType<typeof setInterval>|undefined;
+  const identityStatus=():KickIdentityStatus=>{
+    const grant=oauth.kickGrant();
+    return !grant.connected?{state:'disconnected',eventsGranted:false}:{state:kickIdentityState,eventsGranted:grant.eventsGranted,...(kickIdentity?{channelName:kickIdentity.channelName}:{})};
+  };
+  const clearKickIdentity=(detach=true)=>{
+    identityGeneration++;identityAbort?.abort();identityAbort=undefined;kickIdentity=undefined;kickIdentityState='unverified';verifiedRevision=-1;
+    if(kickSubscriptions){kickCoordinator?.setAccountBinding(undefined);if(detach)void kickSubscriptions.attach(undefined,false);}
+  };
+  const refreshKickIdentity=async()=>{
+    if(identityClosed)return;
+    const grant=oauth.kickGrant();
+    if(!grant.connected||!grant.identityGranted||grant.revision!==verifiedRevision)clearKickIdentity();
+    else{identityGeneration++;identityAbort?.abort();}
+    const generation=identityGeneration;
+    if(!grant.connected||!grant.identityGranted)return;
+    const controller=new AbortController();identityAbort=controller;
+    try{
+      const token=await oauth.accessToken('kick');
+      if(!token||!oauth.kickGrant().identityGranted)throw Error('Kick account token unavailable');
+      const binding=await verifyKickAccountIdentity({accessToken:token,fetcher:options.oauthFetch,signal:controller.signal});
+      if(generation!==identityGeneration||grant.revision!==oauth.kickGrant().revision)return;
+      kickIdentity=binding;kickIdentityState='verified';verifiedRevision=grant.revision;
+      if(kickSubscriptions&&oauth.kickGrant().eventsGranted){
+        kickCoordinator?.setAccountBinding(binding);
+        await kickSubscriptions.attach(binding,true);
+      }else if(kickSubscriptions){kickCoordinator?.setAccountBinding(undefined);await kickSubscriptions.attach(undefined,false);}
+    }catch{
+      if(generation===identityGeneration){clearKickIdentity();kickIdentityState='unavailable';}
+    }finally{if(identityAbort===controller)identityAbort=undefined;}
+  };
   const configPath = options.configPath ?? defaultConfig;
+  const profiles=createSourceProfiles(options.restore===false?undefined:options.profilePath??resolve(here,'../.source-profiles.json'));
   const sockets = new Set<WebSocket>();
   const replay=createLiveReplayBuffer(50);
+  const broadcastState=createBroadcastStateCache();
   const broadcast = (packet:ServerPacket) => {
     if(packet.type==='event')replay.apply(packet.event);
+    if(packet.type==='status'){
+      const status=packet.status as typeof packet.status&{sources?:Array<typeof packet.status>};
+      broadcastState.retainSources(new Set((status.sources??[]).filter(s=>s.platform&&s.channel&&s.state!=='disconnected'&&s.state!=='error').map(s=>liveSourceKey(s.platform!,s.channel!))));
+      for(const source of status.sources??[]){
+        if((source.platform==='kick'||source.platform==='youtube')&&source.channel&&(source.state==='connecting'||source.state==='reconnecting')){
+          broadcastState.invalidateWidgets(liveSourceKey(source.platform,source.channel),true);
+        }
+      }
+    }
+    if(packet.type==='signal')broadcastState.receive(packet.signal);
     const data = JSON.stringify(packet);
     for (const ws of sockets) {
       if (ws.readyState !== WebSocket.OPEN) continue;
@@ -131,25 +200,48 @@ export async function createLiveServer(options:LiveServerOptions = {}) {
     const origin = req.headers.origin;
     const publicOrigin = options.publicOrigin?.replace(/\/$/, '');
     const sameOrigin = origin === address || Boolean(publicOrigin && origin === publicOrigin);
+    if(path==='/api/profiles'||path==='/api/profiles/stream'){
+      const host=req.headers.host;
+      if((host!==new URL(address).host&&(!publicOrigin||host!==new URL(publicOrigin).host))||(origin&&!sameOrigin)){reject(res,403);return;}
+      if(path==='/api/profiles'&&req.method==='POST'){
+        if(!sameOrigin||req.headers['content-type']?.split(';')[0]!=='application/json'){reject(res,403);return;}
+        try{
+          const profile=normalizeSourceProfile(await readBody(req,65536));
+          if(!profile){sendJson(res,400,{error:'Invalid source profile'});return;}
+          profiles.publish(profile);sendJson(res,200,profile);
+        }catch{sendJson(res,400,{error:'Could not save source profile'});}
+        return;
+      }
+      if(req.method!=='GET'){reject(res,405);return;}
+      const key=profileKey(reqUrl.searchParams.get('view'),reqUrl.searchParams.get('name'));
+      if(!key){sendJson(res,400,{error:'Invalid profile'});return;}
+      if(path.endsWith('/stream')){
+        if(!profiles.subscribe(key,res))sendJson(res,503,{error:'Profile stream limit reached'});
+        return;
+      }
+      const profile=profiles.get(key);
+      if(profile)sendJson(res,200,profile);else reject(res,404);
+      return;
+    }
     if(path.startsWith('/api/fonts/')){
       if(req.method!=='GET'){reject(res,405);return;}
       if(await fonts.handle(path,reqUrl.searchParams,res))return;
       reject(res,404);return;
     }
     if(path==='/api/oauth/status'&&req.method==='GET'){
-      sendJson(res,200,{connected:oauth.status(),configured:oauth.configured(),mode:'local'});return;
+      sendJson(res,200,{connected:oauth.status(),configured:oauth.configured(),mode:'local',twitchEvents:oauth.twitchEvents(),kickIdentity:identityStatus(),...(kickSubscriptions?{kickSubscriptions:kickSubscriptions.status()}:{})});return;
     }
     if(path==='/api/oauth/start'&&req.method==='POST'){
       if(!sameOrigin||req.headers['content-type']?.split(';')[0]!=='application/json'){reject(res,403);return;}
       try{
-        const body=await readBody(req) as {provider?:unknown};
+        const body=await readBody(req) as {provider?:unknown;broadcasterEvents?:unknown};
         if(body?.provider!=='youtube'&&body?.provider!=='twitch'&&body?.provider!=='kick')throw new Error('Unsupported OAuth provider');
-        // Kick app registration uses localhost for its exact callback; the UI
-        // remains on 127.0.0.1 because the loopback relay binds there.
-        const callbackOrigin=body.provider==='kick'
-          ? new URL(address.replace('127.0.0.1','localhost')).origin
-          : (publicOrigin??address);
-        const response=await oauth.begin(body.provider,callbackOrigin+'/api/oauth/callback');
+        // Twitch and Kick register literal localhost HTTP callback URLs.
+        // Twitch uses the visible dev port; Kick retains its existing relay callback.
+        const callbackUrl=new URL(body.provider==='kick'?address:(publicOrigin??address));
+        if((body.provider==='twitch'||body.provider==='kick')&&callbackUrl.hostname==='127.0.0.1')callbackUrl.hostname='localhost';
+        const callbackOrigin=callbackUrl.origin;
+        const response=await oauth.begin(body.provider,callbackOrigin+'/api/oauth/callback',body.broadcasterEvents===true);
         sendJson(res,200,{url:response.url});
       }catch(error){sendJson(res,400,{error:error instanceof Error?error.message:'OAuth unavailable'});}
       return;
@@ -166,21 +258,34 @@ export async function createLiveServer(options:LiveServerOptions = {}) {
         if(provider&&provider!==target)throw new Error('Provider mismatch');
         if(!target)throw new Error('OAuth provider missing');
         await oauth.complete(target,state,code);
-        if(target!=='kick')restartProvider(target); // Existing Kick realtime is still anonymous.
-        res.writeHead(303,{location:target==='kick'?address+'/?oauth=connected':'/?oauth=connected','cache-control':'no-store'});res.end();
-      }catch{res.writeHead(303,{location:'/?oauth=failed','cache-control':'no-store'});res.end();}
+        if(target==='kick')await refreshKickIdentity();
+        else restartProvider(target);
+        res.writeHead(303,{location:target==='kick'?address+'/?oauth=connected':target==='twitch'?(publicOrigin??address)+'/?oauth=connected':'/?oauth=connected','cache-control':'no-store'});res.end();
+      }catch{res.writeHead(303,{location:(publicOrigin??address)+'/?oauth=failed','cache-control':'no-store'});res.end();}
       return;
+    }
+    if(path==='/api/oauth/kick/identity'&&req.method==='POST'){
+      if(!sameOrigin||req.headers['content-type']?.split(';')[0]!=='application/json'){reject(res,403);return;}
+      await refreshKickIdentity();sendJson(res,200,{kickIdentity:identityStatus()});return;
     }
     if(path==='/api/oauth/disconnect'&&req.method==='POST'){
       if(!sameOrigin||req.headers['content-type']?.split(';')[0]!=='application/json'){reject(res,403);return;}
       try{
         const body=await readBody(req) as {provider?:unknown};
         if(body?.provider!=='youtube'&&body?.provider!=='twitch'&&body?.provider!=='kick')throw new Error('Unsupported provider');
+        const cleanup=body.provider==='kick'?kickSubscriptions?.disconnect():undefined;
+        if(body.provider==='kick')clearKickIdentity(false);
         oauth.disconnect(body.provider);
+        await cleanup;
         if(body.provider!=='kick')restartProvider(body.provider);
         sendJson(res,200,{connected:oauth.status()});
       }catch{sendJson(res,400,{error:'Invalid provider'});}
       return;
+    }
+    if(path==='/api/live/rewards'&&req.method==='GET'){
+      const host=req.headers.host;
+      if((host!==new URL(address).host&&(!publicOrigin||host!==new URL(publicOrigin).host))||(origin&&!sameOrigin)){reject(res,403);return;}
+      sendJson(res,200,{rewards:broadcastState.rewards()});return;
     }
     if (path === '/api/live/status' && req.method === 'GET') {
       sendJson(res,200,{service:'overlay-kit-live',mode:'local',platform:hub.status().platform??'twitch',
@@ -264,7 +369,8 @@ export async function createLiveServer(options:LiveServerOptions = {}) {
   });
   wss.on('connection',(ws:WebSocket)=>{
     sockets.add(ws);
-    ws.send(JSON.stringify({type:'status',status:hub.status()}));
+    ws.send(JSON.stringify({type:'status',status:{...hub.status(),widgetSnapshot:true}}));
+    for(const signal of broadcastState.snapshot())ws.send(JSON.stringify({type:'signal',signal}));
     for(const event of replay.snapshot())ws.send(JSON.stringify({type:'event',event}));
     ws.on('close',()=>sockets.delete(ws));
     // Browser clients have no commands on this read-only event channel.
@@ -298,9 +404,21 @@ export async function createLiveServer(options:LiveServerOptions = {}) {
       }
     } catch { /* no saved channel or invalid saved file, remain disconnected */ }
   }
+  if(oauth.kickGrant().connected)void refreshKickIdentity();
+  if(webhookHost){
+    const interval=webhookHost.reconcileIntervalMs??300000;
+    if(Number.isSafeInteger(interval)&&interval>=60000&&interval<=3600000){
+      kickReconcileTimer=setInterval(()=>{if(oauth.kickGrant().connected&&!identityAbort)void refreshKickIdentity();},interval);
+      kickReconcileTimer.unref();
+    }
+  }
   return {
-    address,hub,
+    address,hub,kickCoordinator,kickSubscriptions,
+    verifiedKickBinding:()=>kickIdentity?{...kickIdentity}:undefined,
     close:async()=>{
+      identityClosed=true;clearInterval(kickReconcileTimer);clearKickIdentity(false);
+      await kickSubscriptions?.close();
+      profiles.close();
       hub.close();
       for(const ws of sockets)ws.terminate();
       await new Promise<void>(ok=>wss.close(()=>ok()));

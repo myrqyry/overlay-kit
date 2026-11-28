@@ -77,6 +77,7 @@ describe('typewriter caret and non-interrupting incoming messages',()=>{
     expect(root.querySelector('.overlay-typewriter-caret')).toBeNull();
     expect(vi.getTimerCount()).toBe(0);
     feed.receive(packet('second','Second message with a moving cursor'));
+    feed.configure({showNames:false});
     feed.refreshAppearance();
     expect(root.querySelector('.overlay-typewriter-caret')).toBeNull();
     feed.receive(packet('third','Third message with a moving cursor'));
@@ -100,4 +101,65 @@ describe('typewriter caret and non-interrupting incoming messages',()=>{
     expect(css).toMatch(/\.overlay-typewriter-caret\s*\{[^}]*animation:\s*chat-typewriter-caret-blink/);
     expect(css).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*\.overlay-typewriter-caret\s*\{[^}]*animation:\s*none\s*!important/);
   });
+});
+
+it('keeps the existing caret, content and progress through visual edits and no-op refreshes',()=>{
+  vi.useFakeTimers();
+  const root=document.createElement('div');
+  const feed=createChatFeed(root,{letterEnter:'typewriter',letterEnterMs:480,ttlMs:60000});
+  try{
+    feed.receive(packet('visual','A long message which must keep typing as the inspector sliders change.'));
+    const row=root.querySelector<HTMLElement>('[data-message-id=visual]')!;
+    const content=row.querySelector('.overlay-message-content');
+    const caret=row.querySelector('.overlay-typewriter-caret')!;
+    vi.advanceTimersByTime(160);
+    const position=caret.previousElementSibling;
+    feed.configure({fontSize:34,usernameSize:18,radius:22,backgroundAlpha:0,lineHeight:1.7,stroke:2,shadow:'none',textAlign:'right'});
+    feed.refreshAppearance();
+    expect(row.querySelector('.overlay-message-content')).toBe(content);
+    expect(row.querySelector('.overlay-typewriter-caret')).toBe(caret);
+    expect(caret.previousElementSibling).toBe(position);
+    expect(row.style.fontSize).toBe('34px');
+    expect(row.style.borderRadius).toBe('22px');
+    expect(row.style.boxShadow).toBe('none');
+    expect(row.style.lineHeight).toBe('1.7');
+    expect(row.style.textAlign).toBe('right');
+    feed.refreshAppearance();
+    expect(row.querySelector('.overlay-typewriter-caret')).toBe(caret);
+    vi.advanceTimersByTime(240);
+    expect(caret.previousElementSibling).not.toBe(position);
+  }finally{feed.dispose();}
+});
+
+it('does not rebuild a new row already rendered with pending structural settings',()=>{
+  vi.useFakeTimers();
+  const root=document.createElement('div');
+  const feed=createChatFeed(root,{letterEnter:'typewriter',letterEnterMs:480,ttlMs:60000});
+  try{
+    feed.receive(packet('old','This old row needs a structural refresh.'));
+    feed.configure({showNames:false});
+    feed.receive(packet('new','This new row already has the new settings.'));
+    const row=root.querySelector('[data-message-id=new]')!;
+    const caret=row.querySelector('.overlay-typewriter-caret');
+    feed.refreshAppearance();
+    expect(root.querySelector('[data-message-id=old] .overlay-typewriter-caret')).toBeNull();
+    expect(row.querySelector('.overlay-typewriter-caret')).toBe(caret);
+    expect(caret).not.toBeNull();
+  }finally{feed.dispose();}
+});
+
+it.each(['scramble','split-flap'] as const)('preserves running %s glyphs across appearance-only refresh',letterEnter=>{
+  vi.useFakeTimers();
+  const root=document.createElement('div');
+  const feed=createChatFeed(root,{letterEnter,letterEnterMs:1000,ttlMs:60000});
+  try{
+    feed.receive(packet('visual','Signal acquisition remains active.'));
+    const glyph=root.querySelector<HTMLElement>('[data-scrambling]')!;
+    expect(glyph).not.toBeNull();
+    feed.configure({fontSize:31,backgroundAlpha:40});
+    feed.refreshAppearance();
+    expect(root.querySelector('[data-scrambling]')).toBe(glyph);
+    vi.advanceTimersByTime(5000);
+    expect(root.querySelector('[data-scrambling]')).toBeNull();
+  }finally{feed.dispose();}
 });

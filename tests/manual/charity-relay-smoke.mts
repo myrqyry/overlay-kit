@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict';
+import {resolve,join} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {createLiveServer} from '../../server/http';
+import type {LiveSource} from '../../server/hub';
+import {parseTwitchEventSubFrame,normalizeTwitchEventSubNotification,type ChatEvent} from '@myrqyry/chatbus';
+const root=resolve(import.meta.dirname,'../..');
+const {chromium}=await import(pathToFileURL(resolve(process.env.PLAYWRIGHT_ENTRY??resolve(root,'../neural-field-notes/node_modules/playwright/index.mjs'))).href);
+const dir=mkdtempSync(join(tmpdir(),'overlay-charity-relay-'));
+let emit:((e:ChatEvent)=>void)|undefined,sequence=0;
+const upstream:LiveSource={connect(opts){emit=opts.onEvent;opts.onStateChange?.('connected');return {close(){}};},emotes:async()=>({complete:true,emotes:{}})};
+const server=await createLiveServer({port:0,root:resolve(root,'dist-demo'),configPath:join(dir,'channels.json'),profilePath:join(dir,'profiles.json'),oauthFile:join(dir,'oauth.json'),source:upstream,cosmetics:()=>({resolve:async()=>null})});
+function send(type:string,event:Record<string,unknown>){
+ const env=parseTwitchEventSubFrame(JSON.stringify({metadata:{message_id:'delivery-'+sequence++,message_type:'notification',message_timestamp:new Date().toISOString(),subscription_type:type},payload:{event}}))!;
+ const normalized=normalizeTwitchEventSubNotification(env);assert.ok(normalized);emit!(normalized);
+}
+let browser;
+try{
+ browser=await chromium.launch({executablePath:process.env.BROWSER_BIN??'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
+ const obs=await browser.newPage(),studio=await browser.newPage({viewport:{width:1440,height:1000}});
+ const errors:string[]=[];for(const p of [obs,studio])p.on('pageerror',(e:Error)=>errors.push(e.message));
+ await obs.goto(server.address+'/events.html?charity=1&widgetStyle=phosphor&eventStyle=ink-wash&eventDuration=1&eventMotion=none&eventExit=none');
+ await obs.waitForFunction(async()=>{const s=await fetch('/api/live/status').then(r=>r.json());return s.clients>=1;});
+ await fetch(server.address+'/api/live/connect',{method:'POST',headers:{Origin:server.address,'Content-Type':'application/json'},body:JSON.stringify({platform:'twitch',channel:'garden'})});assert.ok(emit);
+ const money=(value:number)=>({value,decimal_places:2,currency:'USD'});
+ const c={id:'campaign',broadcaster_id:'1',broadcaster_login:'garden',charity_name:'Example charity',current_amount:money(12345),target_amount:money(50000)};
+ send('channel.charity_campaign.progress',c);
+ const card=obs.locator('[data-kind=charity]');await card.getByText('123.45 USD / 500.00 USD',{exact:true}).waitFor();
+ await card.evaluate((el:HTMLElement)=>{(window as any).charityProbe=el;});
+ send('channel.charity_campaign.progress',{...c,current_amount:money(25000)});
+ await card.getByText('250.00 USD / 500.00 USD',{exact:true}).waitFor();assert.equal(await card.evaluate((el:HTMLElement)=>el===(window as any).charityProbe),true);
+ assert.equal(await card.locator('progress').evaluate((el:HTMLProgressElement)=>el.value/el.max),.5);
+ const actor={broadcaster_user_id:'1',broadcaster_user_login:'garden',user_id:'2',user_login:'Fox'};
+ send('channel.charity_campaign.donate',{...actor,id:'donation',campaign_id:'campaign',charity_name:'Example charity',amount:money(1234)});
+ await obs.locator('.overlay-event-message').getByText('Fox donated 12.34 USD to Example charity!',{exact:true}).waitFor();
+ send('channel.channel_points_automatic_reward_redemption.add',{...actor,id:'reward',reward:{type:'send_highlighted_message',channel_points:100}});
+ await obs.locator('.overlay-event-message').getByText('Fox redeemed Highlighted message!',{exact:true}).waitFor();
+ send('channel.bits.use',{...actor,type:'power_up',bits:150,power_up:{type:'celebration'}});
+ await obs.locator('.overlay-event-message').getByText('Fox used Celebration (150 Bits)!',{exact:true}).waitFor();
+ send('channel.custom_power_up_redemption.add',{...actor,id:'custom',custom_power_up:{id:'p',title:'Spark',bits:250}});
+ await obs.locator('.overlay-event-message').getByText('Fox used Spark (250 Bits)!',{exact:true}).waitFor();
+ await studio.addInitScript(()=>localStorage.setItem('myrqyry-overlay-kit-preview-enabled-v1',JSON.stringify({wall:false,chat:false,avatars:false,events:true})));
+ await studio.goto(server.address+'/?charity=1&eventMotion=none&eventExit=none');
+ await studio.locator('#edit-events').click();await studio.locator('#events-preview[data-preview-ready=true]').waitFor();
+ const frame=studio.frameLocator('#events-preview');
+ await studio.evaluate(()=>{const f=document.querySelector<HTMLIFrameElement>('#events-preview')!;const u=new URL(f.src);u.searchParams.set('live','0');f.dataset.previewReady='false';f.src=u.href;});
+ await studio.locator('#events-preview[data-preview-ready=true]').waitFor();
+ await studio.locator('#send-rich-reward').click();await frame.locator('.overlay-event-message').getByText(/donated 12.34 USD to Community fundraiser!/).waitFor();
+ assert.equal(await obs.locator('.overlay-event-message').getByText(/Community fundraiser/).count(),0);
+ send('channel.charity_campaign.stop',c);await card.locator('.engagement-heading').getByText(/Ended/).waitFor();
+ await card.waitFor({state:'detached'});assert.deepEqual(errors,[]);
+ console.log({normalizedEventSub:true,relayTransport:true,ordinarySource:true,exactCurrency:true,cardPreserved:true,automaticReward:true,builtinPowerup:true,customPowerup:true,previewIsolation:true,completionRemoved:true});
+}finally{await browser?.close();await server.close();rmSync(dir,{recursive:true,force:true});}

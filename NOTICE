@@ -35,3 +35,10 @@ Official Kick role SVGs are acquired at runtime, not shipped in the source tree.
 See docs/release-readiness.md for the completed source distribution review,
 notice provenance, and the clean source export procedure. Platform names and
 service-identifying pictograms identify integrations, not endorsement.
+
+Colorway palette data (src/colorway-palettes.json) is a pinned snapshot of
+selected theme role values and provenance from https://github.com/myrqyry/colorway.
+The upstream license is preserved at licenses/colorway/LICENSE (also served
+as colorway-license.txt); the snapshot
+retains per-variant credits. No Colorway implementation or native assets are
+imported, and upstream material is not relicensed under ELv2.

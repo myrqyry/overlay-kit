@@ -1,28 +1,29 @@
-export type AlertKind = 'subscription'|'gift-subscription'|'raid'|'follow'|'cheer'|'donation'|'reward-redemption';
+import {EVENT_SOUNDS,type EventSound} from './event-chimes';
+export type AlertKind = 'subscription'|'gift-subscription'|'raid'|'follow'|'cheer'|'donation'|'reward-redemption'|'shoutout'|'ad-break';
 export const ALERT_KINDS: readonly AlertKind[] = [
-  'subscription','gift-subscription','raid','follow','cheer','donation','reward-redemption',
+  'subscription','gift-subscription','raid','follow','cheer','donation','reward-redemption','shoutout','ad-break',
 ];
 
-export type EventStyle = 'soft'|'paper'|'minimal';
+export type EventStyle = 'soft'|'paper'|'minimal'|'chat-paper'|'phosphor'|'cut-paper'|'ink-wash'|'holo-foil';
 export type EventAccent = 'theme'|'mint'|'amber'|'rose'|'violet'|'monochrome';
 export type EventFamily = 'system'|'rounded'|'mono'|'serif';
 export type EventEntrance =
   'rise'|'pop'|'sweep'|'unfold'|'flip'|'spring'|
-  'blur-focus'|'curtain-wipe'|'glitch-split'|'dissolve'|'split-flap'|'fold-collapse'|'none';
+  'blur-focus'|'curtain-wipe'|'glitch-split'|'dissolve'|'split-flap'|'fold-collapse'|'none'|'slide'|'slide-right'|'drop'|'scale'|'drift'|'unfurl'|'soft-land'|'wave'|'twist'|'fade'|'spin'|'color-bloom'|'prism-reveal'|'pigment-wash';
 export type EventExit =
   'none'|'fade'|'sink'|'shrink'|'flip'|'spring'|
-  'blur-out'|'curtain-close'|'glitch-split'|'dissolve'|'split-flap'|'fold-collapse';
+  'blur-out'|'curtain-close'|'glitch-split'|'dissolve'|'split-flap'|'fold-collapse'|'slide-left'|'slide-right'|'float-away'|'tuck'|'wave'|'twist'|'drift'|'spin'|'color-drain'|'prism-dissolve'|'afterglow'|'lift'|'tumble';
 
-export const EVENT_STYLES: readonly EventStyle[] = ['soft','paper','minimal'];
+export const EVENT_STYLES: readonly EventStyle[] = ['soft','paper','minimal','chat-paper','phosphor','cut-paper','ink-wash','holo-foil'];
 export const EVENT_ACCENTS: readonly EventAccent[] = ['theme','mint','amber','rose','violet','monochrome'];
 export const EVENT_FAMILIES: readonly EventFamily[] = ['system','rounded','mono','serif'];
 export const EVENT_ENTRANCES: readonly EventEntrance[] = [
   'rise','pop','sweep','unfold','flip','spring',
-  'blur-focus','curtain-wipe','glitch-split','dissolve','split-flap','fold-collapse','none',
+  'blur-focus','curtain-wipe','glitch-split','dissolve','split-flap','fold-collapse','none','slide','slide-right','drop','scale','drift','unfurl','soft-land','wave','twist','fade','spin','color-bloom','prism-reveal','pigment-wash',
 ];
 export const EVENT_EXITS: readonly EventExit[] = [
   'none','fade','sink','shrink','flip','spring',
-  'blur-out','curtain-close','glitch-split','dissolve','split-flap','fold-collapse',
+  'blur-out','curtain-close','glitch-split','dissolve','split-flap','fold-collapse','slide-left','slide-right','float-away','tuck','wave','twist','drift','spin','color-drain','prism-dissolve','afterglow','lift','tumble',
 ];
 
 /** Settings that a type or tier override may replace. Base values come from
@@ -36,6 +37,7 @@ export interface EventVisualSettings {
   exit: EventExit;
   exitMs: number;
   fontSize: number;
+  sound:EventSound;
 }
 export interface EventOverride {
   kind: AlertKind;
@@ -45,7 +47,7 @@ export interface EventOverride {
 }
 export const EVENT_VISUAL_DEFAULT: EventVisualSettings = {
   style: 'soft', accent: 'theme', fontFamily: 'system', motion: 'rise',
-  motionMs: 340, exit: 'fade', exitMs: 300, fontSize: 36,
+  motionMs: 340, exit: 'fade', exitMs: 300, fontSize: 36, sound:'off',
 };
 const SETTING_KEYS = new Set<keyof EventVisualSettings>(Object.keys(EVENT_VISUAL_DEFAULT) as (keyof EventVisualSettings)[]);
 const MAX_OVERRIDES = 12;
@@ -96,6 +98,7 @@ export function parseEventOverrides(input: unknown): EventOverride[] {
         else if (key === 'fontFamily' && EVENT_FAMILIES.includes(raw as EventFamily)) settings.fontFamily = raw as EventFamily;
         else if (key === 'motion' && EVENT_ENTRANCES.includes(raw as EventEntrance)) settings.motion = raw as EventEntrance;
         else if (key === 'exit' && EVENT_EXITS.includes(raw as EventExit)) settings.exit = raw as EventExit;
+        else if (key === 'sound' && EVENT_SOUNDS.includes(raw as EventSound)) settings.sound=raw as EventSound;
         else if (key === 'motionMs') { const value = number(raw, 100, 1500); if (value !== undefined) settings.motionMs = value; }
         else if (key === 'exitMs') { const value = number(raw, 100, 1500); if (value !== undefined) settings.exitMs = value; }
         else if (key === 'fontSize') { const value = number(raw, 16, 80); if (value !== undefined) settings.fontSize = value; }

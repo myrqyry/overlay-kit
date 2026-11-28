@@ -5,6 +5,8 @@ coverage/
 *.log
 
 .live-channel.json
+.source-profiles.json
+.source-profiles.json.tmp
 
 # meristem:local-ignore:start
 .meristem/local/
@@ -25,3 +27,5 @@ coverage/
 *.pfx
 
 /dist-pages/
+
+twitch-app.json

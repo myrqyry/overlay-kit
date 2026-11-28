@@ -1,5 +1,5 @@
-export { toSocialSignal } from './social/signal';
-export type { SocialSignalV1, SocialSignalOptions } from './social/signal';
+export { toSocialSignal, formatMoneyEvidence } from './social/signal';
+export type { SocialSignalV1, SocialSignalOptions, EngagementEvidence, MoneyEvidence } from './social/signal';
 
 export type {
   Emote,
@@ -303,6 +303,8 @@ export {
   twitchSubscriptionRequiredScopes,
   twitchSubscriptionScopeRequirements,
   TWITCH_FOLLOW_SUBSCRIPTIONS,
+  TWITCH_ENGAGEMENT_SUBSCRIPTIONS,
+  TWITCH_CHARITY_SUBSCRIPTIONS,TWITCH_POWER_SUBSCRIPTIONS,TWITCH_LIFECYCLE_SUBSCRIPTIONS,TWITCH_BROADCAST_NOTICE_SUBSCRIPTIONS,
   TWITCH_HYPE_TRAIN_SUBSCRIPTIONS,
   TWITCH_SHARED_CHAT_SUBSCRIPTIONS,
   TWITCH_MODERATION_SUBSCRIPTIONS,
@@ -327,6 +329,8 @@ export type {
   TwitchEventSubSubscription,
   TwitchEventSubSubscriptionType,
   TwitchFollowerSubscriptionType,
+  TwitchEngagementSubscriptionType,
+  TwitchCharitySubscriptionType,TwitchPowerSubscriptionType,TwitchLifecycleSubscriptionType,TwitchBroadcastNoticeSubscriptionType,
   TwitchHypeTrainSubscriptionType,
   TwitchModerationSubscriptionType,
   TwitchRewardSubscriptionType,
@@ -371,3 +375,13 @@ export type {KickRoleBodies,KickRoleKey} from "./platforms/kick/role-svg";
 
 export {browserPublicPlatforms,supportsBrowserPublicChat,createBrowserChatSource} from './browser';
 export type {BrowserPublicPlatform} from './browser';
+
+export {fetchTwitchBroadcasterState} from './platforms/twitch/broadcaster-state';
+export type {TwitchBroadcasterStateOptions} from './platforms/twitch/broadcaster-state';
+
+export {normalizeKickOfficialEvent,KICK_OFFICIAL_EVENTS} from './platforms/kick/official-events';
+export type {KickOfficialEventType} from './platforms/kick/official-events';
+export {createKickTransportArbiter} from './platforms/kick/arbitration';
+export type {KickTransportBinding,KickTransportArbiter} from './platforms/kick/arbitration';
+
+export {createKickPollTracker} from './platforms/kick/polls';

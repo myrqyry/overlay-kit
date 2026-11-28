@@ -1,5 +1,5 @@
 import {
-  DEFAULT_OPTIONS, OPTION_DEFINITIONS, normalizeOptions, readOptions,
+  DEFAULT_OPTIONS, OPTION_DEFINITIONS, normalizeOptions, readOptions, migratePaletteInheritance,
   type OverlayOptions, type OverlayEditorView,
 } from './options';
 
@@ -68,6 +68,12 @@ export function restoreSeparateSettings(
     : legacyValid ? migrateLegacyWall(legacy) : normalizeOptions(DEFAULT_OPTIONS);
   const avatars=normalizeOptions(record.avatars ?? DEFAULT_OPTIONS);
   const events=normalizeOptions(record.events ?? DEFAULT_OPTIONS);
+  if(record.paletteInheritance!==1){
+    Object.assign(chat,migratePaletteInheritance(chat));
+    Object.assign(wall,migratePaletteInheritance(wall));
+    Object.assign(avatars,migratePaletteInheritance(avatars));
+    Object.assign(events,migratePaletteInheritance(events));
+  }
   const params=new URLSearchParams(search);
   const known=OPTION_DEFINITIONS.filter(def=>params.has(def.query));
   const legacyRows=params.get('rows')==='single'||params.get('rows')==='double';

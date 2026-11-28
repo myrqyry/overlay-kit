@@ -6,8 +6,79 @@ const require = __createRequire(import.meta.url);
 var safeId = (candidate) => typeof candidate === "string" && candidate.trim() ? candidate : void 0;
 var nonnegativeCount = (candidate) => typeof candidate === "number" && Number.isSafeInteger(candidate) && candidate >= 0 ? candidate : void 0;
 var boundedText = (candidate, limit) => typeof candidate === "string" && candidate.trim() ? candidate.trim().slice(0, limit) : void 0;
+var record = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
+function moneyEvidence(value) {
+  const row = record(value), amount = nonnegativeCount(row.value), decimalPlaces = nonnegativeCount(row.decimal_places), currency = typeof row.currency === "string" ? row.currency : void 0;
+  if (amount === void 0 || decimalPlaces === void 0 || decimalPlaces > 9 || !currency || !/^([A-Z]{3})$/.test(currency)) return void 0;
+  return { value: amount, decimalPlaces, currency };
+}
+function formatMoneyEvidence(value) {
+  const digits = String(value.value).padStart(value.decimalPlaces + 1, "0");
+  return value.decimalPlaces ? digits.slice(0, -value.decimalPlaces) + "." + digits.slice(-value.decimalPlaces) : digits;
+}
+function engagementEvidence(kind, data) {
+  if (kind !== "poll" && kind !== "prediction" && kind !== "goal" && kind !== "charity") return void 0;
+  const id4 = boundedText(data.id, 128), phase = data.phase;
+  if (!id4 || phase !== "begin" && phase !== "progress" && phase !== "end" && !(kind === "prediction" && phase === "lock")) return void 0;
+  const result = { kind, id: id4, phase };
+  const title = boundedText(kind === "charity" ? data.charity_name : kind === "goal" ? data.description : data.title, 160), status = boundedText(data.status, 32);
+  if (title) result.title = title;
+  if (status) result.status = status;
+  const end = kind === "prediction" ? data.locks_at : data.ends_at;
+  const expiry = typeof end === "string" ? Date.parse(end) : NaN;
+  if (Number.isSafeInteger(expiry) && expiry >= 0) result.expiresAtMs = expiry;
+  if (kind === "charity") {
+    const currentMoney = moneyEvidence(data.current_amount), targetMoney = moneyEvidence(data.target_amount);
+    if (currentMoney) result.currentMoney = currentMoney;
+    if (targetMoney) result.targetMoney = targetMoney;
+  } else if (kind === "goal") {
+    const goalType = boundedText(data.type, 48), current = nonnegativeCount(data.current_amount), target = nonnegativeCount(data.target_amount);
+    if (goalType) result.goalType = goalType;
+    if (current !== void 0) result.current = current;
+    if (target !== void 0) result.target = target;
+    if (typeof data.is_achieved === "boolean") result.achieved = data.is_achieved;
+  } else {
+    const rows = kind === "poll" ? data.choices : data.outcomes;
+    if (Array.isArray(rows)) result.choices = rows.slice(0, 10).flatMap((value) => {
+      const row = record(value), id5 = boundedText(row.id, 128), title2 = boundedText(row.title, 100);
+      if (!id5 || !title2) return [];
+      const votes = kind === "poll" ? nonnegativeCount(row.votes) : void 0, users = kind === "prediction" ? nonnegativeCount(row.users) : void 0, points = kind === "prediction" ? nonnegativeCount(row.channel_points) : void 0;
+      return [{ id: id5, title: title2, ...votes !== void 0 ? { votes } : {}, ...users !== void 0 ? { users } : {}, ...points !== void 0 ? { points } : {} }];
+    });
+    const winner = kind === "prediction" && phase === "end" && status === "resolved" ? boundedText(data.winning_outcome_id, 128) : void 0;
+    if (winner) result.winnerId = winner;
+  }
+  return result;
+}
+function hypeEvidence(data) {
+  const id4 = boundedText(data.id, 128), phase = data.phase, level = nonnegativeCount(data.level), total = nonnegativeCount(data.total);
+  if (!id4 || phase !== "begin" && phase !== "progress" && phase !== "end" || level === void 0 || level < 1 || total === void 0) return void 0;
+  const progress = nonnegativeCount(data.progress), goal = nonnegativeCount(data.goal);
+  const expiry = typeof data.expiresAt === "string" ? Date.parse(data.expiresAt) : NaN;
+  return {
+    id: id4,
+    phase,
+    level,
+    total,
+    ...progress !== void 0 ? { progress } : {},
+    ...goal !== void 0 && goal > 0 ? { goal } : {},
+    ...Number.isSafeInteger(expiry) && expiry >= 0 ? { expiresAtMs: expiry } : {}
+  };
+}
+var dateMs = (v) => {
+  const n = typeof v === "string" ? Date.parse(v) : NaN;
+  return Number.isSafeInteger(n) && n >= 0 ? n : void 0;
+};
+function rewardEvidence(data) {
+  const reward = record(data.reward), id4 = boundedText(reward.id, 128), title = boundedText(reward.title, 100), cost = nonnegativeCount(reward.cost), input = boundedText(data.userInput, 240);
+  const type = boundedText(reward.type, 64), kind = reward.kind;
+  const status = boundedText(data.status, 32), redemptionId = boundedText(data.redemptionId, 128);
+  const redeemedAtMs = dateMs(data.redeemedAt), description = boundedText(reward.description, 512);
+  const evidence = { ...redeemedAtMs !== void 0 ? { redeemedAtMs } : {}, ...description ? { description } : {}, ...status ? { status } : {}, ...redemptionId ? { redemptionId } : {}, ...typeof reward.is_enabled === "boolean" ? { enabled: reward.is_enabled } : {}, ...type ? { type } : {}, ...kind === "automatic" || kind === "power-up" || kind === "custom-power-up" ? { kind } : {}, ...id4 ? { id: id4 } : {}, ...title ? { title } : {}, ...cost !== void 0 ? { cost } : {}, ...input ? { input } : {} };
+  return Object.keys(evidence).length ? evidence : void 0;
+}
 function subscriptionTier(event) {
-  if (event.type !== "subscription" && event.type !== "gift-subscription") return void 0;
+  if (!["subscription", "gift-subscription", "subscription-received", "subscription-end"].includes(event.type)) return void 0;
   if (!event.data || typeof event.data !== "object" || Array.isArray(event.data)) return void 0;
   const data = event.data;
   const nested = data.event && typeof data.event === "object" && !Array.isArray(data.event) ? data.event : {};
@@ -34,18 +105,66 @@ function toSocialSignal(event, options = {}) {
   }
   const data = event.data && typeof event.data === "object" && !Array.isArray(event.data) ? event.data : {};
   const measurements = {};
-  if (typeof data.amount === "string") measurements.amount = data.amount;
-  if (typeof data.currency === "string") measurements.currency = data.currency;
+  const charityDonation = event.type === "donation" && data.charityDonation === true;
+  const money = charityDonation ? moneyEvidence(data.money) : void 0;
+  if (money) {
+    measurements.amount = formatMoneyEvidence(money);
+    measurements.currency = money.currency;
+  }
+  if (!charityDonation && typeof data.amount === "string") measurements.amount = data.amount;
+  if (!charityDonation && typeof data.currency === "string") measurements.currency = data.currency;
   const bits = nonnegativeCount(data.bits);
-  const count2 = nonnegativeCount(data.count);
+  const count3 = nonnegativeCount(data.count);
   if (bits !== void 0) measurements.bits = bits;
-  if (count2 !== void 0) measurements.count = count2;
-  const id3 = safeId(event.id) ?? safeId(event.message?.id);
+  if (count3 !== void 0) measurements.count = count3;
+  const id4 = safeId(event.id) ?? safeId(event.message?.id);
   const tier = subscriptionTier(event);
   const upstream = safeId(data.source);
   const upstreamBatchId = safeId(data.streamlabsEventId);
   const actor = fromUser(event.user ?? event.message?.user);
   const message = event.message;
+  const hypeTrain = event.type === "hype-train" ? hypeEvidence(data) : void 0;
+  const engagement = engagementEvidence(event.type, data);
+  const otherId = boundedText(data.otherId, 128), otherName = boundedText(data.otherName, 64), direction = data.direction;
+  const shoutout = event.type === "shoutout" && otherId && otherName && (direction === "received" || direction === "sent") ? { direction, channelId: otherId, channelName: otherName, ...boundedText(data.displayName, 64) ? { displayName: boundedText(data.displayName, 64) } : {} } : void 0;
+  const durationSeconds = nonnegativeCount(data.durationSeconds), startedAtMs = typeof data.startedAt === "string" ? Date.parse(data.startedAt) : NaN;
+  const adBreak = event.type === "ad-break" ? {
+    ...durationSeconds !== void 0 && durationSeconds > 0 ? { durationSeconds } : {},
+    ...Number.isSafeInteger(startedAtMs) && startedAtMs >= 0 ? { startedAtMs } : {},
+    ...typeof data.automatic === "boolean" ? { automatic: data.automatic } : {}
+  } : void 0;
+  const reward = ["reward-redemption", "reward-update", "reward-catalog"].includes(event.type) ? rewardEvidence(data) : void 0;
+  const phase = data.subscriptionPhase, months = nonnegativeCount(data.months), streakMonths = nonnegativeCount(data.streakMonths), durationMonths = nonnegativeCount(data.durationMonths), quote = boundedText(data.quote, 240);
+  const expiresAtMs = dateMs(data.expiresAt);
+  const subscription = ["subscription", "gift-subscription", "subscription-received", "subscription-end"].includes(event.type) && (phase === "start" || phase === "resub" || phase === "gift" || phase === "end") ? {
+    phase,
+    ...typeof data.gift === "boolean" ? { gift: data.gift } : {},
+    ...typeof data.anonymous === "boolean" ? { anonymous: data.anonymous } : {},
+    ...months !== void 0 ? { months } : {},
+    ...streakMonths !== void 0 ? { streakMonths } : {},
+    ...durationMonths !== void 0 ? { durationMonths } : {},
+    ...expiresAtMs !== void 0 ? { expiresAtMs } : {},
+    ...quote ? { quote } : {}
+  } : void 0;
+  const gift = record(data.kickGift), giftAmount = nonnegativeCount(gift.amount);
+  const kickGift = event.platform === "kick" && event.type === "donation" && giftAmount !== void 0 && giftAmount > 0 ? {
+    amount: giftAmount,
+    ...boundedText(gift.name, 100) ? { name: boundedText(gift.name, 100) } : {},
+    ...boundedText(gift.type, 64) ? { type: boundedText(gift.type, 64) } : {},
+    ...boundedText(gift.tier, 64) ? { tier: boundedText(gift.tier, 64) } : {},
+    ...boundedText(gift.quote, 240) ? { quote: boundedText(gift.quote, 240) } : {},
+    ...nonnegativeCount(gift.pinnedSeconds) !== void 0 ? { pinnedSeconds: nonnegativeCount(gift.pinnedSeconds) } : {}
+  } : void 0;
+  const stream = event.type === "stream-online" || event.type === "stream-offline" ? {
+    live: event.type === "stream-online",
+    ...boundedText(data.streamId, 128) ? { id: boundedText(data.streamId, 128) } : {},
+    ...boundedText(data.title, 200) ? { title: boundedText(data.title, 200) } : {},
+    ...dateMs(data.startedAt) !== void 0 ? { startedAtMs: dateMs(data.startedAt) } : {},
+    ...dateMs(data.endedAt) !== void 0 ? { endedAtMs: dateMs(data.endedAt) } : {}
+  } : void 0;
+  const pinId = boundedText(data.messageId, 128), pinText = boundedText(data.text, 500), pinUser = boundedText(data.username, 64);
+  const pin = event.platform === "kick" ? event.type === "message-pin" && pinId && pinText && pinUser ? { phase: "set", messageId: pinId, text: pinText, username: pinUser, ...boundedText(data.pinnedBy, 64) ? { pinnedBy: boundedText(data.pinnedBy, 64) } : {}, ...nonnegativeCount(data.expiresAtMs) !== void 0 ? { expiresAtMs: nonnegativeCount(data.expiresAtMs) } : {} } : event.type === "message-unpin" || event.type === "message-delete" && pinId ? { phase: "remove", ...pinId ? { messageId: pinId } : {} } : void 0 : void 0;
+  const cheer = event.type === "cheer" && (typeof data.anonymous === "boolean" || quote) ? { ...typeof data.anonymous === "boolean" ? { anonymous: data.anonymous } : {}, ...quote ? { quote } : {} } : void 0;
   return {
     schemaVersion: 1,
     producer: "chatbus",
@@ -63,7 +182,7 @@ function toSocialSignal(event, options = {}) {
     },
     event: {
       type: event.type,
-      ...id3 ? { id: id3 } : {},
+      ...id4 ? { id: id4 } : {},
       occurredAtMs: event.timestamp,
       receivedAtMs,
       ...tier ? { tier } : {}
@@ -79,6 +198,17 @@ function toSocialSignal(event, options = {}) {
         threadMessageId: message.reply?.threadMessageId
       } : {}
     } } : {},
+    ...charityDonation ? { charityDonation: { campaignId: boundedText(data.campaignId, 128), name: boundedText(data.charityName, 100) } } : {},
+    ...kickGift ? { kickGift } : {},
+    ...subscription ? { subscription } : {},
+    ...cheer ? { cheer } : {},
+    ...shoutout ? { shoutout } : {},
+    ...adBreak ? { adBreak } : {},
+    ...engagement ? { engagement } : {},
+    ...pin ? { pin } : {},
+    ...stream ? { stream } : {},
+    ...hypeTrain ? { hypeTrain } : {},
+    ...reward ? { reward } : {},
     ...upstreamBatchId ? { upstreamBatchId } : {},
     ...Object.keys(measurements).length ? { measurements } : {}
   };
@@ -157,16 +287,16 @@ var mergeCandidates = (candidates, options = {}) => {
 var tokenPattern = /\S+/gu;
 var TWITCH_TAG_THEMES = ["dark", "light"];
 var TWITCH_TAG_SCALES = [1, 2, 3];
-var twitchTagAssetUrl = (id3, theme, scale) => `https://static-cdn.jtvnw.net/emoticons/v2/${encodeURIComponent(id3)}/default/${theme}/${scale}.0`;
-var twitchEmote = (id3, code) => {
+var twitchTagAssetUrl = (id4, theme, scale) => `https://static-cdn.jtvnw.net/emoticons/v2/${encodeURIComponent(id4)}/default/${theme}/${scale}.0`;
+var twitchEmote = (id4, code) => {
   const images = TWITCH_TAG_THEMES.flatMap((theme) => TWITCH_TAG_SCALES.map((scale) => ({
-    url: twitchTagAssetUrl(id3, theme, scale),
+    url: twitchTagAssetUrl(id4, theme, scale),
     theme,
     scale
   })));
-  const url = twitchTagAssetUrl(id3, "dark", 3);
+  const url = twitchTagAssetUrl(id4, "dark", 3);
   return {
-    id: id3,
+    id: id4,
     code,
     provider: "twitch",
     zeroWidth: false,
@@ -175,11 +305,11 @@ var twitchEmote = (id3, code) => {
     images
   };
 };
-var pushText = (fragments, text) => {
-  if (!text) return;
+var pushText = (fragments, text2) => {
+  if (!text2) return;
   const previous = fragments.at(-1);
-  if (previous?.type === "text") previous.text += text;
-  else fragments.push({ type: "text", text });
+  if (previous?.type === "text") previous.text += text2;
+  else fragments.push({ type: "text", text: text2 });
 };
 var previousBaseEmote = (fragments) => {
   let baseIndex = fragments.length - 1;
@@ -189,7 +319,7 @@ var previousBaseEmote = (fragments) => {
   const base = fragments[baseIndex];
   return base?.type === "emote" ? { fragment: base, separated } : null;
 };
-var appendEmote = (fragments, text, emote) => {
+var appendEmote = (fragments, text2, emote) => {
   if (emote.modifier === "overlay" || emote.modifier === "hidden" || emote.zeroWidth) {
     const base = previousBaseEmote(fragments);
     if (base) {
@@ -199,60 +329,60 @@ var appendEmote = (fragments, text, emote) => {
       return;
     }
     if (emote.modifier === "hidden") {
-      fragments.push({ type: "modifier", text, emote });
+      fragments.push({ type: "modifier", text: text2, emote });
       return;
     }
   }
-  const fragment = { type: "emote", text, emote, overlays: [], modifiers: [] };
+  const fragment = { type: "emote", text: text2, emote, overlays: [], modifiers: [] };
   fragments.push(fragment);
 };
-var parsePlainRange = (text, emotes, fragments) => {
+var parsePlainRange = (text2, emotes, fragments) => {
   tokenPattern.lastIndex = 0;
   let cursor = 0;
   let match;
-  while ((match = tokenPattern.exec(text)) !== null) {
-    if (match.index > cursor) pushText(fragments, text.slice(cursor, match.index));
+  while ((match = tokenPattern.exec(text2)) !== null) {
+    if (match.index > cursor) pushText(fragments, text2.slice(cursor, match.index));
     const token = match[0];
     const emote = emotes[token];
     if (emote) appendEmote(fragments, token, emote);
     else pushText(fragments, token);
     cursor = match.index + token.length;
   }
-  if (cursor < text.length) pushText(fragments, text.slice(cursor));
+  if (cursor < text2.length) pushText(fragments, text2.slice(cursor));
 };
 function twitchEmoteSpansFromTag(positions) {
   if (!positions) return [];
   const spans = [];
-  for (const [id3, ranges] of Object.entries(positions)) {
+  for (const [id4, ranges] of Object.entries(positions)) {
     for (const range of ranges) {
       const [startText, endText] = range.split("-");
       const start = Number(startText);
       const end = Number(endText);
       if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start) continue;
-      spans.push({ id: id3, start, end, provider: "twitch" });
+      spans.push({ id: id4, start, end, provider: "twitch" });
     }
   }
   return spans.sort((a, b) => a.start - b.start || a.end - b.end);
 }
-function appendMessageFragments(text, fragments, options = {}) {
+function appendMessageFragments(text2, fragments, options = {}) {
   const emotes = options.emotes ?? {};
-  const nativeSpans = [...options.nativeEmotes ?? []].filter((span) => span.start >= 0 && span.end >= span.start && span.start < text.length).sort((a, b) => a.start - b.start || a.end - b.end);
+  const nativeSpans = [...options.nativeEmotes ?? []].filter((span) => span.start >= 0 && span.end >= span.start && span.start < text2.length).sort((a, b) => a.start - b.start || a.end - b.end);
   let cursor = 0;
   for (const span of nativeSpans) {
     if (span.start < cursor) continue;
-    if (span.start > cursor) parsePlainRange(text.slice(cursor, span.start), emotes, fragments);
-    const end = Math.min(span.end, text.length - 1);
-    const code = text.slice(span.start, end + 1);
+    if (span.start > cursor) parsePlainRange(text2.slice(cursor, span.start), emotes, fragments);
+    const end = Math.min(span.end, text2.length - 1);
+    const code = text2.slice(span.start, end + 1);
     const emote = span.emote ?? (span.provider && span.provider !== "twitch" ? emotes[code] : twitchEmote(span.id, code));
     if (emote) appendEmote(fragments, code, emote);
     else pushText(fragments, code);
     cursor = end + 1;
   }
-  if (cursor < text.length) parsePlainRange(text.slice(cursor), emotes, fragments);
+  if (cursor < text2.length) parsePlainRange(text2.slice(cursor), emotes, fragments);
 }
-function parseMessageFragments(text, options = {}) {
+function parseMessageFragments(text2, options = {}) {
   const fragments = [];
-  appendMessageFragments(text, fragments, options);
+  appendMessageFragments(text2, fragments, options);
   return fragments;
 }
 
@@ -450,15 +580,15 @@ var mapGradient = (gradient) => ({
   repeat: gradient.repeat
 });
 var mapShadow = (shadow) => typeof shadow.x_offset === "number" && typeof shadow.y_offset === "number" && typeof shadow.radius === "number" && typeof shadow.color === "number" ? { xOffset: shadow.x_offset, yOffset: shadow.y_offset, radius: shadow.radius, color: shadow.color } : null;
-var mapText = (text) => {
-  if (!text) return void 0;
-  const stroke = text.stroke;
+var mapText = (text2) => {
+  if (!text2) return void 0;
+  const stroke = text2.stroke;
   return {
-    ...Number.isFinite(text.weight) ? { weight: text.weight } : {},
-    ...typeof text.variant === "string" ? { variant: text.variant } : {},
-    ...typeof text.transform === "string" ? { transform: text.transform } : {},
+    ...Number.isFinite(text2.weight) ? { weight: text2.weight } : {},
+    ...typeof text2.variant === "string" ? { variant: text2.variant } : {},
+    ...typeof text2.transform === "string" ? { transform: text2.transform } : {},
     ...stroke && Number.isFinite(stroke.width) && Number.isFinite(stroke.color) ? { stroke: { width: stroke.width, color: stroke.color } } : {},
-    shadows: (text.shadows ?? []).map(mapShadow).filter((shadow) => shadow !== null)
+    shadows: (text2.shadows ?? []).map(mapShadow).filter((shadow) => shadow !== null)
   };
 };
 var mapPaint = (paint2) => {
@@ -520,7 +650,7 @@ async function fetchSevenTvUserCosmeticsDetailed(twitchUserId, options = {}) {
     const style = user?.style ?? connection.style;
     const paintId = style?.paint_id || void 0;
     const badgeId = style?.badge_id || void 0;
-    const ids = [paintId, badgeId].filter((id3) => !!id3);
+    const ids = [paintId, badgeId].filter((id4) => !!id4);
     if (ids.length === 0) {
       cacheValue(twitchUserId, null, options);
       return { value: null, ok: true };
@@ -660,8 +790,8 @@ var parseResponse = (response) => {
   const connection = response.data?.users?.userByConnection;
   if (connection === void 0) return { value: null, ok: false, error: "7TV v4 response is missing user data" };
   if (!connection?.style?.activePaint?.id) return { value: null, ok: true };
-  const id3 = connection.style.activePaint.id;
-  const paint2 = connection.inventory?.paints?.find((item) => item?.to?.paint?.id === id3)?.to?.paint;
+  const id4 = connection.style.activePaint.id;
+  const paint2 = connection.inventory?.paints?.find((item) => item?.to?.paint?.id === id4)?.to?.paint;
   if (!paint2?.data || !Array.isArray(paint2.data.layers)) {
     return { value: null, ok: false, error: "7TV v4 active paint was absent from inventory" };
   }
@@ -670,7 +800,7 @@ var parseResponse = (response) => {
     return { value: null, ok: false, error: "7TV v4 paint had no supported layers" };
   }
   return { ok: true, value: {
-    id: id3,
+    id: id4,
     provider: "7tv",
     name: paint2.name,
     layers,
@@ -786,17 +916,125 @@ function fetchTwitchUserAvatar(login) {
   return fetchTwitchUserIdentity(login).then((identity) => identity?.avatarUrl ?? null);
 }
 
+// node_modules/.pnpm/@myrqyry+chatbus@file+vendor+chatbus_debug@4.4.3/node_modules/@myrqyry/chatbus/src/platforms/kick/channel-metadata.ts
+var BASE = "https://kick.com/api/v2/channels/";
+var MAX_BYTES = 1e6;
+var MAX_PENDING = 128;
+var abortError = () => new DOMException("The operation was aborted.", "AbortError");
+async function fetchBoundedKickChannelJson(url, signal) {
+  if (signal?.aborted) throw abortError();
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener("abort", abort, { once: true });
+  const timer = setTimeout(abort, 8e3);
+  try {
+    const response = await fetch(url, { signal: controller.signal, headers: { Accept: "application/json" } });
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => {
+      });
+      throw new HttpError(response.status, url);
+    }
+    if (Number(response.headers.get("content-length")) > MAX_BYTES) {
+      void response.body?.cancel().catch(() => {
+      });
+      throw Error("Kick channel metadata exceeded maximum size");
+    }
+    const reader = response.body?.getReader();
+    if (!reader) throw Error("Kick channel metadata had no response body");
+    const chunks = [];
+    let total = 0;
+    const cancelReader = () => {
+      void reader.cancel().catch(() => {
+      });
+    };
+    controller.signal.addEventListener("abort", cancelReader, { once: true });
+    try {
+      while (true) {
+        if (controller.signal.aborted) throw abortError();
+        const { done, value } = await reader.read();
+        if (controller.signal.aborted) throw abortError();
+        if (done) break;
+        total += value.byteLength;
+        if (total > MAX_BYTES) throw Error("Kick channel metadata exceeded maximum size");
+        chunks.push(value);
+      }
+    } finally {
+      controller.signal.removeEventListener("abort", cancelReader);
+      void reader.cancel().catch(() => {
+      });
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
+  }
+}
+var pending2 = /* @__PURE__ */ new Map();
+function loadKickChannelMetadata(channel, signal, fresh2 = false) {
+  const slug = channel.trim().toLowerCase();
+  if (signal?.aborted) return Promise.reject(abortError());
+  const url = BASE + encodeURIComponent(slug);
+  if (fresh2 || !/^[a-z0-9_-]{1,48}$/.test(slug)) return fetchBoundedKickChannelJson(url, signal);
+  let flight = pending2.get(slug);
+  if (!flight) {
+    if (pending2.size >= MAX_PENDING) return fetchBoundedKickChannelJson(url, signal);
+    const controller = new AbortController();
+    const entry2 = { controller, promise: fetchBoundedKickChannelJson(url, controller.signal), users: 0, settled: false };
+    entry2.promise = entry2.promise.finally(() => {
+      entry2.settled = true;
+      if (pending2.get(slug) === entry2) pending2.delete(slug);
+    });
+    pending2.set(slug, entry2);
+    flight = entry2;
+  }
+  const entry = flight;
+  entry.users++;
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const finish = () => {
+      if (done) return false;
+      done = true;
+      signal?.removeEventListener("abort", cancel);
+      if (--entry.users === 0 && !entry.settled) {
+        if (pending2.get(slug) === entry) pending2.delete(slug);
+        entry.controller.abort();
+      }
+      return true;
+    };
+    const cancel = () => {
+      if (finish()) reject(abortError());
+    };
+    signal?.addEventListener("abort", cancel, { once: true });
+    entry.promise.then((value) => {
+      if (!finish()) return;
+      try {
+        resolve(structuredClone(value));
+      } catch (error) {
+        reject(error);
+      }
+    }, (error) => {
+      if (finish()) reject(error);
+    });
+    if (signal?.aborted) cancel();
+  });
+}
+
 // node_modules/.pnpm/@myrqyry+chatbus@file+vendor+chatbus_debug@4.4.3/node_modules/@myrqyry/chatbus/src/identity/kickAvatar.ts
-var CHANNEL_URL = "https://kick.com/api/v2/channels/";
 var SUCCESS_TTL_MS2 = 30 * 6e4;
 var FAILURE_TTL_MS2 = 6e4;
 var MAX_CACHE_ENTRIES2 = 256;
 var VALID_SLUG = /^[a-z0-9_-]{1,40}$/;
 var cache4 = /* @__PURE__ */ new Map();
-var pending2 = /* @__PURE__ */ new Map();
-function safeProfilePicture(value, id3) {
+var pending3 = /* @__PURE__ */ new Map();
+function safeProfilePicture(value, id4) {
   if (typeof value !== "string" || value.length > 2048) return null;
-  const userId = String(id3 ?? "");
+  const userId = String(id4 ?? "");
   if (!/^[1-9]\d{0,19}$/.test(userId)) return null;
   try {
     const url = new URL(value);
@@ -811,23 +1049,23 @@ function fetchKickUserAvatar(channel) {
   if (!VALID_SLUG.test(slug)) return Promise.resolve(null);
   const cached = cache4.get(slug);
   if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.value);
-  const inflight2 = pending2.get(slug);
+  const inflight2 = pending3.get(slug);
   if (inflight2) return inflight2;
-  const task = fetchJson(CHANNEL_URL + encodeURIComponent(slug)).then((result) => {
+  const task = loadKickChannelMetadata(slug).then((result) => {
     if (!result || typeof result !== "object" || Array.isArray(result)) return null;
     const user = result.user;
     if (!user || typeof user !== "object" || Array.isArray(user)) return null;
-    const record3 = user;
-    return safeProfilePicture(record3.profile_pic, record3.id);
+    const record5 = user;
+    return safeProfilePicture(record5.profile_pic, record5.id);
   }).catch(() => null).then((value) => {
     cache4.delete(slug);
     cache4.set(slug, { value, expiresAt: Date.now() + (value ? SUCCESS_TTL_MS2 : FAILURE_TTL_MS2) });
     while (cache4.size > MAX_CACHE_ENTRIES2) cache4.delete(cache4.keys().next().value);
     return value;
   }).finally(() => {
-    pending2.delete(slug);
+    pending3.delete(slug);
   });
-  pending2.set(slug, task);
+  pending3.set(slug, task);
   return task;
 }
 
@@ -884,10 +1122,10 @@ function sevenTvOverridesFromActiveEmote(emote) {
   };
 }
 function sevenTvCandidateFromActiveEmote(emote, scope2 = "channel") {
-  const id3 = emote.id;
+  const id4 = emote.id;
   const code = emote.name;
   const host = emote.data?.host?.url;
-  if (!id3 || !code || !host) return null;
+  if (!id4 || !code || !host) return null;
   const images = imagesFrom(host, emote.data?.host?.files ?? []);
   const primary = bestImage(images);
   if (!primary) return null;
@@ -901,7 +1139,7 @@ function sevenTvCandidateFromActiveEmote(emote, scope2 = "channel") {
     ...typeof emote.data?.listed === "boolean" ? { listed: emote.data.listed } : {}
   };
   return {
-    id: id3,
+    id: id4,
     code,
     url: primary.url,
     altUrls: images.filter((image) => image.url !== primary.url).map((image) => image.url),
@@ -1069,14 +1307,14 @@ var modifierFrom = (emote) => {
   return ((emote.modifier_flags ?? 0) & 1) !== 0 ? "hidden" : "overlay";
 };
 var candidatesFrom2 = (data, scope2) => Object.values(data.sets ?? {}).flatMap((set2) => (set2.emoticons ?? []).flatMap((emote) => {
-  const id3 = emote.id;
+  const id4 = emote.id;
   const code = emote.name;
   const images = imagesFrom3(emote);
   const primary = images.at(-1);
-  if (id3 == null || !code || !primary) return [];
+  if (id4 == null || !code || !primary) return [];
   const modifier = modifierFrom(emote);
   return [{
-    id: String(id3),
+    id: String(id4),
     code,
     url: primary.url,
     altUrls: images.slice(0, -1).map((image) => image.url),
@@ -1237,7 +1475,7 @@ async function resolveKickChannel(channel, options = {}) {
   const channelName = channel.trim();
   if (!channelName) throw new Error("Kick channel name must not be empty");
   const baseUrl = (options.baseUrl ?? "https://kick.com").replace(/\/$/u, "");
-  const info = await fetchJson(
+  const info = options.baseUrl === void 0 && options.timeoutMs === void 0 && options.retries === void 0 ? await loadKickChannelMetadata(channelName, options.signal, options.fresh) : await fetchJson(
     `${baseUrl}/api/v2/channels/${encodeURIComponent(channelName)}`,
     { signal: options.signal },
     options.timeoutMs,
@@ -1258,23 +1496,23 @@ async function resolveKickChannel(channel, options = {}) {
 // node_modules/.pnpm/@myrqyry+chatbus@file+vendor+chatbus_debug@4.4.3/node_modules/@myrqyry/chatbus/src/platforms/kick/emotes.ts
 var KICK_EMOTE_CDN = "https://d2egosedh0nm8l.cloudfront.net/emotes";
 var markerPattern = /\[emote:(\d+):([^\]]+)\]/gu;
-var kickEmoteUrl = (id3) => `${KICK_EMOTE_CDN}/${encodeURIComponent(id3)}/fullsize`;
+var kickEmoteUrl = (id4) => `${KICK_EMOTE_CDN}/${encodeURIComponent(id4)}/fullsize`;
 function parseKickMessageContent(content) {
   markerPattern.lastIndex = 0;
   const nativeEmotes = [];
-  let text = "";
+  let text2 = "";
   let cursor = 0;
   let match;
   while ((match = markerPattern.exec(content)) !== null) {
-    text += content.slice(cursor, match.index);
-    const id3 = match[1];
+    text2 += content.slice(cursor, match.index);
+    const id4 = match[1];
     const code = match[2];
-    const start = text.length;
-    text += code;
-    const end = text.length - 1;
-    const url = kickEmoteUrl(id3);
+    const start = text2.length;
+    text2 += code;
+    const end = text2.length - 1;
+    const url = kickEmoteUrl(id4);
     const emote = {
-      id: id3,
+      id: id4,
       code,
       provider: "kick",
       zeroWidth: false,
@@ -1282,20 +1520,20 @@ function parseKickMessageContent(content) {
       images: [{ url }],
       raw: { marker: match[0] }
     };
-    nativeEmotes.push({ id: id3, start, end, provider: "kick", emote });
+    nativeEmotes.push({ id: id4, start, end, provider: "kick", emote });
     cursor = match.index + match[0].length;
   }
-  text += content.slice(cursor);
-  return { text, nativeEmotes };
+  text2 += content.slice(cursor);
+  return { text: text2, nativeEmotes };
 }
 
 // node_modules/.pnpm/@myrqyry+chatbus@file+vendor+chatbus_debug@4.4.3/node_modules/@myrqyry/chatbus/src/platforms/kick/role-svg.ts
 function kickRoleArtworkKey(ref) {
   if (ref.provider !== "kick") return;
-  const id3 = ref.id?.toLowerCase();
-  if (id3 === "moderator" || id3 === "verified") return id3;
-  if (id3 === "sub_gifter" && ref.version === "1") return "gift-1";
-  if (id3 === "sub_gifter" && ref.version === "25") return "gift-25";
+  const id4 = ref.id?.toLowerCase();
+  if (id4 === "moderator" || id4 === "verified") return id4;
+  if (id4 === "sub_gifter" && ref.version === "1") return "gift-1";
+  if (id4 === "sub_gifter" && ref.version === "25") return "gift-25";
 }
 var number = /^-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?%?$/;
 var id = /^[A-Za-z][A-Za-z0-9_-]{0,79}$/;
@@ -1434,7 +1672,7 @@ async function boundedText2(fetcher, url, max, signal, budget) {
   }
 }
 function createKickRoleArtworkLoader(fetcher = fetch, now = Date.now) {
-  let cache5 = {}, expires = 0, pending3;
+  let cache5 = {}, expires = 0, pending4;
   let hints = initialHints;
   async function discover(channel) {
     const signal = AbortSignal.timeout(18e3), budget = { remaining: MAX_TOTAL };
@@ -1450,8 +1688,8 @@ function createKickRoleArtworkLoader(fetcher = fetch, now = Date.now) {
       while (!complete(found) && !signal.aborted && budget.remaining > 0 && cursor < ordered.length) {
         const url = ordered[cursor++];
         try {
-          const text = await boundedText2(fetcher, url.href, MAX_CHUNK, signal, budget);
-          const extracted = extractKickRoleBodies(text);
+          const text2 = await boundedText2(fetcher, url.href, MAX_CHUNK, signal, budget);
+          const extracted = extractKickRoleBodies(text2);
           if (Object.keys(extracted).length) {
             Object.assign(found, extracted);
             newHints.add(basename(url));
@@ -1466,9 +1704,9 @@ function createKickRoleArtworkLoader(fetcher = fetch, now = Date.now) {
   }
   return function load4(channel) {
     if (!/^[a-z0-9_-]{1,48}$/i.test(channel)) return Promise.resolve({});
-    if (pending3) return pending3;
+    if (pending4) return pending4;
     if (now() < expires) return Promise.resolve(cache5);
-    pending3 = discover(channel).then((found) => {
+    pending4 = discover(channel).then((found) => {
       cache5 = found;
       expires = now() + (complete(found) ? 6 * 60 * 60 * 1e3 : 10 * 60 * 1e3);
       return cache5;
@@ -1477,9 +1715,9 @@ function createKickRoleArtworkLoader(fetcher = fetch, now = Date.now) {
       expires = now() + 5 * 60 * 1e3;
       return cache5;
     }).finally(() => {
-      pending3 = void 0;
+      pending4 = void 0;
     });
-    return pending3;
+    return pending4;
   };
 }
 var loadKickRoleArtwork = createKickRoleArtworkLoader();
@@ -1487,7 +1725,6 @@ var loadKickRoleArtwork = createKickRoleArtworkLoader();
 // node_modules/.pnpm/@myrqyry+chatbus@file+vendor+chatbus_debug@4.4.3/node_modules/@myrqyry/chatbus/src/platforms/kick/badges.ts
 var TTL_MS = 15 * 60 * 1e3;
 var FAILURE_COOLDOWN_MS = 60 * 1e3;
-var MAX_RESPONSE_BYTES = 1e6;
 var CHANNEL = /^[a-z0-9_-]{1,48}$/i;
 var IMAGE = /^https:\/\/files\.kick\.com\/channel_subscriber_badges\/\d+\/conversion\/[a-z0-9_-]+\.(?:png|webp)$/i;
 var isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -1541,33 +1778,8 @@ function parseKickUserBadgesV2(payload) {
   return output.sort((a, b) => a.order - b.order).map((entry) => entry.badge);
 }
 async function fetchKickChannelBadgeJson(url) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(8e3), headers: { Accept: "application/json" } });
-  if (!response.ok) throw new Error("Kick badge catalog HTTP " + response.status);
-  const advertised = Number(response.headers.get("content-length"));
-  if (advertised > MAX_RESPONSE_BYTES) throw new Error("Kick badge catalog exceeded maximum size");
-  const reader = response.body?.getReader();
-  if (!reader) throw new Error("Kick badge catalog had no response body");
-  const chunks = [];
-  let total = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > MAX_RESPONSE_BYTES) throw new Error("Kick badge catalog exceeded maximum size");
-      chunks.push(value);
-    }
-  } finally {
-    await reader.cancel().catch(() => {
-    });
-  }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const part of chunks) {
-    bytes.set(part, offset);
-    offset += part.byteLength;
-  }
-  return JSON.parse(new TextDecoder().decode(bytes));
+  const slug = /^https:\/\/kick\.com\/api\/v2\/channels\/([a-z0-9_-]{1,48})$/i.exec(url)?.[1];
+  return slug ? loadKickChannelMetadata(slug) : fetchBoundedKickChannelJson(url);
 }
 function createKickBadgeCatalog(load4 = fetchKickChannelBadgeJson, loadRoles = load4 === fetchKickChannelBadgeJson ? loadKickRoleArtwork : null) {
   let current = null;
@@ -1575,7 +1787,7 @@ function createKickBadgeCatalog(load4 = fetchKickChannelBadgeJson, loadRoles = l
   let state = "idle";
   let tiers = [];
   let expiresAt = 0;
-  let pending3 = null;
+  let pending4 = null;
   let rolePending = null;
   let roleBodies = {};
   let roleExpires = 0;
@@ -1589,7 +1801,7 @@ function createKickBadgeCatalog(load4 = fetchKickChannelBadgeJson, loadRoles = l
         tiers = [];
         state = "idle";
         expiresAt = 0;
-        pending3 = null;
+        pending4 = null;
         rolePending = null;
         roleBodies = {};
         roleExpires = 0;
@@ -1622,7 +1834,7 @@ function createKickBadgeCatalog(load4 = fetchKickChannelBadgeJson, loadRoles = l
       const roleWork = rolePending;
       const settle = (subscriber) => roleWork ? Promise.all([subscriber, roleWork]).then(() => {
       }) : subscriber ?? Promise.resolve();
-      if (pending3) return settle(pending3);
+      if (pending4) return settle(pending4);
       if (Date.now() < expiresAt) return settle(null);
       state = "loading";
       const url = `https://kick.com/api/v2/channels/${encodeURIComponent(slug)}`;
@@ -1648,30 +1860,30 @@ function createKickBadgeCatalog(load4 = fetchKickChannelBadgeJson, loadRoles = l
         expiresAt = Date.now() + FAILURE_COOLDOWN_MS;
       }).then(() => {
         if (ticket !== generation) return;
-        pending3 = null;
+        pending4 = null;
         onReady();
       });
-      pending3 = request2;
+      pending4 = request2;
       return settle(request2);
     },
     resolve(refs) {
       return refs.flatMap((ref) => {
         if (ref.provider !== "kick") return [];
-        const id3 = ref.id.toLowerCase();
+        const id4 = ref.id.toLowerCase();
         const key = kickRoleArtworkKey(ref);
         if (key && roleBodies[key]) return [{
           provider: "kick",
           scope: "native",
-          id: id3,
-          ...id3 === "sub_gifter" ? { version: ref.version } : {},
-          name: id3 === "moderator" ? "Moderator" : id3 === "verified" ? "Verified" : ref.info || "Sub Gifter",
+          id: id4,
+          ...id4 === "sub_gifter" ? { version: ref.version } : {},
+          name: id4 === "moderator" ? "Moderator" : id4 === "verified" ? "Verified" : ref.info || "Sub Gifter",
           images: [],
           svgBody: roleBodies[key]
         }];
-        if (state !== "ready" || id3 !== "subscriber") return [];
-        const count2 = ref.version;
-        if (!count2 || !/^[1-9]\d{0,3}$/.test(count2)) return [];
-        const months = Number(count2);
+        if (state !== "ready" || id4 !== "subscriber") return [];
+        const count3 = ref.version;
+        if (!count3 || !/^[1-9]\d{0,3}$/.test(count3)) return [];
+        const months = Number(count3);
         const milestone = tiers.filter((tier) => tier.months <= months).at(-1);
         if (!milestone) return [];
         return [{
@@ -1705,9 +1917,9 @@ var badgeRefsFrom = (sender) => {
   if (!Array.isArray(raw)) return void 0;
   const refs = raw.flatMap((badge) => {
     if (!isRecord2(badge) || typeof badge.type !== "string") return [];
-    const count2 = typeof badge.count === "number" || typeof badge.count === "string" ? String(badge.count) : void 0;
+    const count3 = typeof badge.count === "number" || typeof badge.count === "string" ? String(badge.count) : void 0;
     const info = typeof badge.text === "string" ? badge.text : void 0;
-    return [{ id: badge.type, provider: "kick", version: count2, info }];
+    return [{ id: badge.type, provider: "kick", version: count3, info }];
   });
   return refs.length > 0 ? refs : void 0;
 };
@@ -1732,8 +1944,8 @@ var channelEventUser = (value) => {
   const nested = isRecord2(value.user) ? value.user : isRecord2(value.subscriber) ? value.subscriber : value;
   const username = typeof nested.username === "string" ? nested.username : typeof nested.slug === "string" ? nested.slug : void 0;
   if (!username) return void 0;
-  const id3 = typeof nested.id === "string" || typeof nested.id === "number" ? String(nested.id) : void 0;
-  return { platform: "kick", id: id3, username, displayName: username, raw: value };
+  const id4 = typeof nested.id === "string" || typeof nested.id === "number" ? String(nested.id) : void 0;
+  return { platform: "kick", id: id4, username, displayName: username, raw: value };
 };
 var timestampFrom = (value, now) => {
   if (value) {
@@ -1746,8 +1958,8 @@ var replyIdFrom = (metadata) => {
   const parsed = parseMetadata(metadata);
   const original = parsed?.original_message;
   if (!isRecord2(original)) return void 0;
-  const id3 = original.id;
-  return typeof id3 === "string" || typeof id3 === "number" ? String(id3) : void 0;
+  const id4 = original.id;
+  return typeof id4 === "string" || typeof id4 === "number" ? String(id4) : void 0;
 };
 function normalizeMessage(payload, context) {
   const now = context.now ?? Date.now;
@@ -1801,7 +2013,7 @@ function normalizeKickEvent(event, context = {}) {
         ...base,
         id: event.data.id,
         type: "message-delete",
-        data: { messageId: event.data.message?.id }
+        data: { messageId: event.data.message?.id ?? event.data.id }
       };
     case "UserBanned": {
       const user = event.data.user?.username ? {
@@ -1831,7 +2043,7 @@ function normalizeKickEvent(event, context = {}) {
           username: event.data.username,
           displayName: event.data.username
         },
-        data: { months: event.data.months }
+        data: { months: event.data.months, ...typeof event.data.months === "number" && event.data.months > 1 ? { subscriptionPhase: "resub" } : {} }
       };
     case "GiftedSubscriptions":
       return {
@@ -1842,8 +2054,44 @@ function normalizeKickEvent(event, context = {}) {
           username: event.data.gifter_username,
           displayName: event.data.gifter_username
         } : void 0,
-        data: { giftedUsernames: event.data.gifted_usernames ?? [] }
+        data: { giftedUsernames: event.data.gifted_usernames ?? [], subscriptionPhase: "gift", ...Array.isArray(event.data.gifted_usernames) && event.data.gifted_usernames.length && event.data.gifted_usernames.every((n) => typeof n === "string" && n.trim()) ? { count: event.data.gifted_usernames.length } : {} }
       };
+    case "KicksGifted": {
+      const { gift_transaction_id: transaction, sender, gift, message, created_at } = event.data;
+      const text2 = (v, max) => typeof v === "string" && v.trim() && v.length <= max ? v.trim() : void 0;
+      if (!text2(transaction, 128) || !isRecord2(sender) || !isRecord2(gift)) return null;
+      const username = text2(sender.username, 64);
+      const userId = typeof sender.id === "number" && Number.isSafeInteger(sender.id) && sender.id > 0 ? String(sender.id) : text2(sender.id, 128);
+      const amount = gift.amount;
+      if (!username || !userId || typeof amount !== "number" || !Number.isSafeInteger(amount) || amount <= 0) return null;
+      return {
+        ...base,
+        id: text2(transaction, 128),
+        type: "donation",
+        timestamp: timestampFrom(typeof created_at === "string" ? created_at : void 0, now),
+        user: { platform: "kick", id: userId, username, displayName: username, ...text2(sender.username_color, 16) ? { color: text2(sender.username_color, 16) } : {} },
+        data: { source: "kick-native", kickGift: { amount, name: text2(gift.name, 100), type: text2(gift.type, 64), tier: text2(gift.tier, 64), quote: typeof message === "string" ? message.slice(0, 240) : void 0 } }
+      };
+    }
+    case "RewardRedeemed": {
+      const p = event.data, r = isRecord2(p.reward) ? p.reward : {};
+      const text2 = (v, max) => typeof v === "string" && v.trim() && v.length <= max ? v.trim() : void 0;
+      const numericId = (v) => typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? String(v) : typeof v === "string" && /^[1-9][0-9]{0,19}$/.test(v) ? v : void 0;
+      const userId = numericId(p.user_id), username = text2(p.username, 64);
+      const flatId = text2(p.reward_id, 128), nestedId = text2(r.id, 128);
+      const title = text2(p.reward_title, 100) ?? text2(r.title, 100);
+      if (!userId || !username || !title || flatId && nestedId && flatId !== nestedId) return null;
+      if (p.channel_id !== void 0 && (!numericId(p.channel_id) || context.channelId && numericId(p.channel_id) !== context.channelId)) return null;
+      const redemptionId = text2(p.redemption_id, 128);
+      const cost = typeof r.cost === "number" && Number.isSafeInteger(r.cost) && r.cost >= 0 ? r.cost : void 0;
+      return {
+        ...base,
+        type: "reward-redemption",
+        id: redemptionId,
+        user: { platform: "kick", id: userId, username, displayName: username },
+        data: { source: "kick-native", redemptionId, userInput: typeof p.user_input === "string" ? p.user_input.slice(0, 240) : void 0, reward: { id: flatId ?? nestedId, title, cost } }
+      };
+    }
     case "ChannelSubscription":
       return {
         ...base,
@@ -1860,18 +2108,43 @@ function normalizeKickEvent(event, context = {}) {
         user: event.data.gifter_username ? { platform: "kick", username: event.data.gifter_username, displayName: event.data.gifter_username } : void 0,
         data: {
           kind: "lucky-gift-subscriptions",
+          subscriptionPhase: "gift",
+          ...Array.isArray(event.data.gifted_usernames) && event.data.gifted_usernames.length && event.data.gifted_usernames.every((n) => typeof n === "string" && n.trim()) ? { count: event.data.gifted_usernames.length } : {},
           giftedUsernames: event.data.gifted_usernames ?? [],
           event: event.data
         }
       };
+    case "StreamerIsLive":
+    case "StopStreamBroadcast": {
+      const stream = event.data.livestream;
+      if (!isRecord2(stream)) return null;
+      const numericId = (v) => typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? String(v) : typeof v === "string" && /^[1-9][0-9]{0,19}$/.test(v) ? v : void 0;
+      const streamId = numericId(stream.id), owner = stream.channel_id, nestedOwner = isRecord2(stream.channel) ? stream.channel.id : void 0;
+      if (!streamId || !numericId(owner) && !numericId(nestedOwner)) return null;
+      for (const value of [owner, nestedOwner]) if (value !== void 0 && (!numericId(value) || context.channelId && numericId(value) !== context.channelId)) return null;
+      const live = event.type === "StreamerIsLive";
+      return { ...base, type: live ? "stream-online" : "stream-offline", data: { source: "kick-native", streamId, title: live && typeof stream.session_title === "string" ? stream.session_title.trim().slice(0, 200) : void 0 } };
+    }
     case "StreamHost":
       return { ...base, type: "system", data: { kind: "host", ...event.data } };
     case "UserUnbanned":
       return { ...base, id: event.data.id, type: "system", data: { kind: "user-unbanned", ...event.data } };
-    case "PinnedMessageCreated":
-      return { ...base, type: "system", data: { kind: "pinned-message-created", ...event.data } };
+    case "PinnedMessageCreated": {
+      const p = event.data.message;
+      if (!isRecord2(p) || typeof p.id !== "string" || !p.id.trim() || p.id.length > 128 || typeof p.content !== "string" || !p.content.trim() || !isRecord2(p.sender) || typeof p.sender.username !== "string" || !p.sender.username.trim()) return null;
+      const text2 = parseKickMessageContent(p.content.slice(0, 4096)).text.slice(0, 500);
+      const duration = event.data.duration;
+      return { ...base, type: "message-pin", data: {
+        source: "kick-native",
+        messageId: p.id,
+        text: text2,
+        username: p.sender.username.slice(0, 64),
+        pinnedBy: typeof event.data.pinnedBy?.username === "string" ? event.data.pinnedBy.username.slice(0, 64) : void 0,
+        expiresAtMs: typeof duration === "number" && Number.isSafeInteger(duration) && duration > 0 && duration <= 86400 ? base.timestamp + duration * 1e3 : void 0
+      } };
+    }
     case "PinnedMessageDeleted":
-      return { ...base, id: event.data.id, type: "system", data: { kind: "pinned-message-deleted", ...event.data } };
+      return { ...base, type: "message-unpin", data: { source: "kick-native", messageId: event.data.message?.id ?? event.data.id } };
     case "PollUpdate":
       return { ...base, type: "system", data: { kind: "poll-update", ...event.data } };
     case "PollDelete":
@@ -1938,12 +2211,20 @@ var EVENT_NAME_TO_TYPE = {
   "App\\Events\\ChatMessageEvent": "ChatMessage",
   "App\\Events\\SubscriptionEvent": "Subscription",
   "App\\Events\\GiftedSubscriptionsEvent": "GiftedSubscriptions",
+  "GiftedSubscriptionsEvent": "GiftedSubscriptions",
+  "KicksGifted": "KicksGifted",
+  "App\\Events\\StreamerIsLive": "StreamerIsLive",
+  "App\\Events\\StopStreamBroadcast": "StopStreamBroadcast",
+  "RewardRedeemedEvent": "RewardRedeemed",
+  "App\\Events\\RewardRedeemedEvent": "RewardRedeemed",
   "App\\Events\\ChannelSubscriptionEvent": "ChannelSubscription",
   "App\\Events\\LuckyUsersWhoGotGiftSubscriptionsEvent": "LuckyGiftedSubscriptions",
   "App\\Events\\StreamHostEvent": "StreamHost",
   "App\\Events\\MessageDeletedEvent": "MessageDeleted",
   "App\\Events\\UserBannedEvent": "UserBanned",
   "App\\Events\\UserUnbannedEvent": "UserUnbanned",
+  "PinnedMessageCreatedEvent": "PinnedMessageCreated",
+  "PinnedMessageDeletedEvent": "PinnedMessageDeleted",
   "App\\Events\\PinnedMessageCreatedEvent": "PinnedMessageCreated",
   "App\\Events\\PinnedMessageDeletedEvent": "PinnedMessageDeleted",
   "App\\Events\\PollUpdateEvent": "PollUpdate",
@@ -1970,8 +2251,9 @@ function parseKickPusherFrame(frame) {
   const envelope = parseJson(frame);
   if (!isRecord4(envelope) || typeof envelope.event !== "string") return null;
   const type = EVENT_NAME_TO_TYPE[envelope.event];
-  if (!type) return null;
+  if (!Object.hasOwn(EVENT_NAME_TO_TYPE, envelope.event) || !type) return null;
   const rawData = typeof envelope.data === "string" ? parseJson(envelope.data) : envelope.data;
+  if ((type === "PollDelete" || type === "PinnedMessageDeleted") && Array.isArray(rawData) && rawData.length === 0) return { type, data: {} };
   if (!isRecord4(rawData) || !isValidPayload(type, rawData)) return null;
   return { type, data: rawData };
 }
@@ -2015,6 +2297,7 @@ var REALTIME_BASE_URL = "https://web.kick.com/api/v1/realtime";
 var PUSHER_VERSION = "protocol=7&client=js&version=8.4.0&flash=false";
 var DEFAULT_INACTIVITY_TIMEOUT_MS = 9e4;
 var WATCHDOG_INTERVAL_MS = 5e3;
+var HANDSHAKE_TIMEOUT_MS = 15e3;
 var MAX_RECONNECT_DELAY_MS = 3e4;
 var TOKEN_REFRESH_MIN_MS = 5e3;
 var TOKEN_REFRESH_LEAD_MS = 15e3;
@@ -2066,7 +2349,8 @@ var centrifugoChannels = (chatroomId, channelId) => [
 ];
 var pusherChannels = (chatroomId, channelId) => [
   `chatrooms.${chatroomId}.v2`,
-  ...channelId ? [`channel.${channelId}`] : []
+  `chatroom_${chatroomId}`,
+  ...channelId ? [`channel.${channelId}`, `channel_${channelId}`] : []
 ];
 function kickReconnectDelay(attempt) {
   const base = Math.min(1e3 * 2 ** attempt, MAX_RECONNECT_DELAY_MS);
@@ -2084,15 +2368,24 @@ function createKickSocket(chatroomId, options = {}) {
   let reconnectAttempts = 0;
   let reconnectTimer = null;
   let watchdogTimer = null;
-  let refreshTimer;
+  let refreshTimer = null;
+  let handshakeTimer = null;
+  let ready = false;
+  const clearHandshake = () => {
+    if (handshakeTimer !== null) {
+      clearTimeout(handshakeTimer);
+      handshakeTimer = null;
+    }
+  };
   let requestController = null;
   let lastActivityAt = Date.now();
   let inactivityTimeoutMs = options.inactivityTimeoutMs ?? DEFAULT_INACTIVITY_TIMEOUT_MS;
   let nextId = 1;
   let provider = null;
-  let pending3 = /* @__PURE__ */ new Map();
+  let pending4 = /* @__PURE__ */ new Map();
   let awaiting = /* @__PURE__ */ new Set();
   const clearTimers = () => {
+    clearHandshake();
     if (reconnectTimer !== null) {
       clearTimeout(reconnectTimer);
       reconnectTimer = null;
@@ -2120,6 +2413,9 @@ function createKickSocket(chatroomId, options = {}) {
     }, delay);
   };
   const markConnected = () => {
+    if (ready) return;
+    ready = true;
+    clearHandshake();
     reconnectAttempts = 0;
     options.onStateChange?.("connected");
     options.onOpen?.();
@@ -2139,9 +2435,9 @@ function createKickSocket(chatroomId, options = {}) {
           if (stopped || currentGeneration !== generation || provider !== "centrifugo") return;
           const token = tokenFrom(result);
           if (!token) throw new Error("Kick realtime refresh token missing");
-          const id3 = nextId++;
-          pending3.set(id3, { kind: "refresh" });
-          send({ refresh: { token }, id: id3 });
+          const id4 = nextId++;
+          pending4.set(id4, { kind: "refresh" });
+          send({ refresh: { token }, id: id4 });
         } catch (error) {
           if (stopped || currentGeneration !== generation) return;
           options.onError?.(error instanceof Error ? error : new Error("Kick token refresh failed"));
@@ -2176,21 +2472,26 @@ function createKickSocket(chatroomId, options = {}) {
         }));
         continue;
       }
-      const id3 = typeof frame.id === "number" ? frame.id : null;
-      if (id3 === null) continue;
-      const request2 = pending3.get(id3);
+      const id4 = typeof frame.id === "number" ? frame.id : null;
+      if (id4 === null) continue;
+      const request2 = pending4.get(id4);
       if (!request2) continue;
-      pending3.delete(id3);
+      pending4.delete(id4);
       if (isRecord5(frame.error)) {
         const code = frame.error.code;
         options.onError?.(new Error(
           "Kick Centrifugo " + request2.kind + " failed" + (typeof code === "number" ? ` (code ${code})` : "")
         ));
-        if (request2.kind !== "subscribe") socket?.close();
+        socket?.close();
+        return;
         continue;
       }
       if (request2.kind === "connect") {
         const reply = isRecord5(frame.connect) ? frame.connect : null;
+        if (!reply) {
+          socket?.close();
+          return;
+        }
         const ping = reply && typeof reply.ping === "number" && reply.ping > 0 ? reply.ping : 25;
         inactivityTimeoutMs = Math.max(
           options.inactivityTimeoutMs ?? DEFAULT_INACTIVITY_TIMEOUT_MS,
@@ -2201,14 +2502,17 @@ function createKickSocket(chatroomId, options = {}) {
         awaiting = new Set(channels);
         for (const channel of channels) {
           const subscribeId = nextId++;
-          pending3.set(subscribeId, { kind: "subscribe", channel });
+          pending4.set(subscribeId, { kind: "subscribe", channel });
           send({ subscribe: { channel }, id: subscribeId });
         }
         return;
       }
       if (request2.kind === "subscribe" && request2.channel) {
-        awaiting.delete(request2.channel);
-        if (awaiting.size === 0) markConnected();
+        if (!isRecord5(frame.subscribe)) {
+          socket?.close();
+          return;
+        }
+        if (awaiting.delete(request2.channel) && awaiting.size === 0) markConnected();
         continue;
       }
       if (request2.kind === "refresh") {
@@ -2252,8 +2556,12 @@ function createKickSocket(chatroomId, options = {}) {
     }
     if (envelope.event === "pusher:pong") return;
     if (envelope.event === "pusher_internal:subscription_succeeded" && typeof envelope.channel === "string") {
-      awaiting.delete(envelope.channel);
-      if (awaiting.size === 0) markConnected();
+      if (awaiting.delete(envelope.channel) && awaiting.size === 0) markConnected();
+      return;
+    }
+    if (envelope.event === "pusher:error" || envelope.event === "pusher:subscription_error") {
+      options.onError?.(new Error("Kick Pusher subscription or connection rejected"));
+      socket?.close();
       return;
     }
     if (envelope.event.startsWith("pusher:") || envelope.event.startsWith("pusher_internal:")) return;
@@ -2262,7 +2570,7 @@ function createKickSocket(chatroomId, options = {}) {
   const openSocket = (endpoint, token, clientId, currentGeneration) => {
     if (stopped || currentGeneration !== generation) return;
     provider = endpoint.provider;
-    pending3.clear();
+    pending4.clear();
     awaiting.clear();
     lastActivityAt = Date.now();
     let current;
@@ -2274,13 +2582,21 @@ function createKickSocket(chatroomId, options = {}) {
       return;
     }
     socket = current;
+    ready = false;
+    clearHandshake();
+    handshakeTimer = setTimeout(() => {
+      handshakeTimer = null;
+      if (stopped || socket !== current || currentGeneration !== generation || ready) return;
+      options.onError?.(new Error("Kick realtime handshake timed out before all subscriptions were acknowledged"));
+      current.close();
+    }, HANDSHAKE_TIMEOUT_MS);
     current.onopen = () => {
       if (stopped || socket !== current || currentGeneration !== generation) return;
       lastActivityAt = Date.now();
       if (endpoint.provider === "centrifugo") {
-        const id3 = nextId++;
-        pending3.set(id3, { kind: "connect" });
-        send({ connect: { token, name: "js" }, id: id3 });
+        const id4 = nextId++;
+        pending4.set(id4, { kind: "connect" });
+        send({ connect: { token, name: "js" }, id: id4 });
       }
     };
     current.onmessage = (event) => {
@@ -2295,12 +2611,17 @@ function createKickSocket(chatroomId, options = {}) {
       current.close();
     };
     current.onclose = () => {
-      if (socket === current) socket = null;
-      if (stopped) {
-        options.onStateChange?.("disconnected");
-        return;
+      if (socket !== current || currentGeneration !== generation) return;
+      socket = null;
+      ready = false;
+      clearHandshake();
+      if (refreshTimer !== null) {
+        clearTimeout(refreshTimer);
+        refreshTimer = null;
       }
-      pending3.clear();
+      requestController?.abort();
+      if (stopped) return;
+      pending4.clear();
       awaiting.clear();
       scheduleReconnect();
     };
@@ -2375,7 +2696,7 @@ function createKickSocket(chatroomId, options = {}) {
       requestController?.abort();
       requestController = null;
       clearTimers();
-      pending3.clear();
+      pending4.clear();
       awaiting.clear();
       const current = socket;
       socket = null;
@@ -2388,11 +2709,80 @@ function createKickSocket(chatroomId, options = {}) {
   };
 }
 
+// node_modules/.pnpm/@myrqyry+chatbus@file+vendor+chatbus_debug@4.4.3/node_modules/@myrqyry/chatbus/src/platforms/kick/polls.ts
+var record2 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
+var text = (v, max) => typeof v === "string" && v.trim() && v.length <= max ? v.trim() : void 0;
+var count = (v) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+var id2 = (v) => count(v) ? String(v) : text(v, 128);
+var nextTracker = 0;
+function createKickPollTracker(context, now = context.now ?? Date.now) {
+  const namespace = "kick-local-poll:" + now() + ":" + ++nextTracker + ":";
+  let sequence = 0;
+  let active;
+  const event = (data, timestamp2) => ({ platform: "kick", channelId: context.channelId, channelName: context.channelName, type: "poll", origin: "live", timestamp: timestamp2, data: { source: "kick-native", ...data } });
+  return {
+    receive(frame) {
+      const timestamp2 = now();
+      if (frame.type === "PollDelete") {
+        if (!active) return null;
+        const providerId2 = id2(frame.data.poll_id ?? frame.data.id);
+        if (providerId2 && active.providerId && providerId2 !== active.providerId) return null;
+        const removed = active;
+        active = void 0;
+        return event({ id: removed.id, phase: "end", title: removed.title, status: "removed" }, timestamp2);
+      }
+      if (frame.type !== "PollUpdate") return null;
+      const p = record2(frame.data.poll), title = text(p.title, 160), remaining = p.remaining;
+      if (!title || !Array.isArray(p.options) || p.options.length < 2 || p.options.length > 10 || !count(remaining) || remaining > 86400) return null;
+      const choices = [];
+      for (const value of p.options) {
+        const option = record2(value), key = id2(option.id), label = text(option.label, 100);
+        if (!key || !label || choices.some((c) => c.id === key)) return null;
+        choices.push({ id: key, title: label, ...count(option.votes) ? { votes: option.votes } : {} });
+      }
+      const signature = JSON.stringify([title, choices.map((c) => [c.id, c.title])]), providerId = id2(p.id);
+      const expires = timestamp2 + remaining * 1e3;
+      const display = count(p.result_display_duration) ? Math.min(p.result_display_duration, 3600) * 1e3 : 3e4;
+      if (!active || active.signature !== signature || timestamp2 > active.deadline || providerId && active.providerId && providerId !== active.providerId) {
+        active = { id: namespace + ++sequence, signature, title, deadline: expires + display, providerId };
+      } else {
+        active.deadline = expires + display;
+        if (providerId) active.providerId = providerId;
+      }
+      return event({ id: active.id, phase: "progress", title, choices, ends_at: new Date(expires).toISOString() }, timestamp2);
+    }
+  };
+}
+
 // node_modules/.pnpm/@myrqyry+chatbus@file+vendor+chatbus_debug@4.4.3/node_modules/@myrqyry/chatbus/src/platforms/kick/connect.ts
+var abortError2 = () => new DOMException("The operation was aborted.", "AbortError");
+var retryable = (e) => e instanceof HttpError ? e.status === 408 || e.status === 429 || e.status >= 500 : e instanceof TypeError || isAbortError(e);
+function retryWait(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(abortError2());
+      return;
+    }
+    const cleanup = () => signal?.removeEventListener("abort", cancel);
+    const timer = setTimeout(() => {
+      cleanup();
+      resolve();
+    }, ms);
+    const cancel = () => {
+      clearTimeout(timer);
+      cleanup();
+      reject(abortError2());
+    };
+    signal?.addEventListener("abort", cancel, { once: true });
+  });
+}
 async function connectKickChat(options) {
   const channelName = options.channel.trim();
   if (!channelName) throw new Error("Kick channel name must not be empty");
+  if (options.signal?.aborted) throw abortError2();
+  const resolver = options.resolveChannel ?? ((name, signal) => resolveKickChannel(name, { signal }));
   let channel;
+  let snapshotTime = Date.now();
   if (options.chatroomId !== void 0) {
     if (!Number.isInteger(options.chatroomId) || options.chatroomId <= 0) {
       throw new Error("Kick chatroom id must be a positive integer");
@@ -2403,8 +2793,22 @@ async function connectKickChat(options) {
       chatroomId: options.chatroomId
     };
   } else {
-    const resolver = options.resolveChannel ?? ((name, signal) => resolveKickChannel(name, { signal }));
-    channel = await resolver(channelName, options.signal);
+    let attempts = 0;
+    for (; ; ) {
+      if (options.signal?.aborted) throw abortError2();
+      try {
+        snapshotTime = Date.now();
+        channel = await resolver(channelName, options.signal);
+        break;
+      } catch (error) {
+        if (options.signal?.aborted) throw abortError2();
+        if (!options.retryInitialLookup || !retryable(error)) throw error;
+        options.onStateChange?.("reconnecting");
+        options.onError?.(error instanceof Error ? error : new Error("Kick channel lookup failed"));
+        const delay = kickReconnectDelay(Math.min(attempts++, 5));
+        await retryWait(error instanceof HttpError && error.status === 429 ? Math.max(3e4, delay) : delay, options.signal);
+      }
+    }
   }
   if (options.signal?.aborted) {
     throw new DOMException("The operation was aborted.", "AbortError");
@@ -2413,9 +2817,12 @@ async function connectKickChat(options) {
   let historyPending = options.emitInitialHistory === true && Boolean(channel.channelId);
   const historyController = new AbortController();
   const buffered = [];
+  const maxBufferedEvents = 500;
   const seenMessageIds = /* @__PURE__ */ new Set();
-  const remember = (id3) => {
-    seenMessageIds.add(id3);
+  const seenGiftTransactions = /* @__PURE__ */ new Set();
+  const seenRedemptions = /* @__PURE__ */ new Set();
+  const remember = (id4) => {
+    seenMessageIds.add(id4);
     while (seenMessageIds.size > 500) {
       const oldest = seenMessageIds.values().next().value;
       if (oldest === void 0) break;
@@ -2424,15 +2831,30 @@ async function connectKickChat(options) {
   };
   const deliver = (event) => {
     if (closed) return;
-    const id3 = event.type === "message" ? event.message?.id : void 0;
-    if (id3 && seenMessageIds.has(id3)) return;
-    if (id3) remember(id3);
+    const id4 = event.type === "message" ? event.message?.id : void 0;
+    if (id4 && seenMessageIds.has(id4)) return;
+    if (id4) remember(id4);
+    if (event.type === "donation" && event.id) {
+      if (seenGiftTransactions.has(event.id)) return;
+      seenGiftTransactions.add(event.id);
+      if (seenGiftTransactions.size > 2048) seenGiftTransactions.delete(seenGiftTransactions.values().next().value);
+    }
+    if (event.type === "reward-redemption" && event.id) {
+      if (seenRedemptions.has(event.id)) return;
+      seenRedemptions.add(event.id);
+      if (seenRedemptions.size > 2048) seenRedemptions.delete(seenRedemptions.values().next().value);
+    }
     options.onEvent(event);
   };
   const receiveRealtime = (event) => {
     if (closed) return;
-    if (historyPending) buffered.push(event);
-    else deliver(event);
+    if (historyPending) {
+      buffered.push(event);
+      if (buffered.length >= maxBufferedEvents) {
+        historyController.abort();
+        flushRealtime();
+      }
+    } else deliver(event);
   };
   const flushRealtime = () => {
     historyPending = false;
@@ -2442,20 +2864,90 @@ async function connectKickChat(options) {
     }
     for (const event of buffered.splice(0)) deliver(event);
   };
+  const polls = createKickPollTracker({ channelName: channel.channelName, channelId: channel.channelId ?? String(channel.chatroomId) });
+  const retiredStreams = /* @__PURE__ */ new Set();
+  let streamId, streamLive;
+  const retire = (id4) => {
+    if (!id4) return;
+    retiredStreams.add(id4);
+    if (retiredStreams.size > 32) retiredStreams.delete(retiredStreams.values().next().value);
+  };
+  const acceptStream = (event) => {
+    if (event.type !== "stream-online" && event.type !== "stream-offline") return true;
+    const id4 = event.data?.streamId, live = event.type === "stream-online";
+    if (id4 && retiredStreams.has(id4)) return false;
+    if (live === streamLive && id4 === streamId) return false;
+    if (!live && streamLive && streamId && id4 && streamId !== id4) return false;
+    if (streamLive && streamId !== id4) retire(streamId);
+    if (!live) retire(id4);
+    streamId = id4;
+    streamLive = live;
+    return true;
+  };
+  let snapshotPending = true, streamRevision = 0;
+  let refreshController;
+  const cancelRefresh = () => {
+    refreshController?.abort();
+    refreshController = void 0;
+  };
+  const emitSnapshot = (resolved, timestamp2) => {
+    const raw = resolved.raw;
+    const value = raw && typeof raw === "object" && "livestream" in raw ? raw.livestream : void 0;
+    const context = { channelName: channel.channelName, channelId: channel.channelId ?? String(channel.chatroomId), now: () => timestamp2 };
+    const snapshot = value === null ? { channelName: context.channelName, channelId: context.channelId, type: "stream-offline", platform: "kick", timestamp: timestamp2, data: { source: "kick-native" } } : normalizeKickEvent({ type: "StreamerIsLive", data: { livestream: value } }, context);
+    if (!snapshot) return;
+    const id4 = snapshot.data?.streamId;
+    if (snapshot.type === "stream-online" && id4 && retiredStreams.has(id4)) return;
+    if (streamLive && streamId !== id4) retire(streamId);
+    streamLive = snapshot.type === "stream-online";
+    streamId = id4;
+    receiveRealtime({ ...snapshot, origin: "replay" });
+  };
+  const onConnected = () => {
+    if (closed || options.signal?.aborted) return;
+    if (snapshotPending) {
+      snapshotPending = false;
+      if (streamLive === void 0) emitSnapshot(channel, snapshotTime);
+      return;
+    }
+    if (options.chatroomId !== void 0 && !options.resolveChannel) return;
+    cancelRefresh();
+    const controller = new AbortController();
+    refreshController = controller;
+    const revision = streamRevision, timestamp2 = Date.now();
+    void (options.resolveChannel ? resolver(channelName, controller.signal) : resolveKickChannel(channelName, { signal: controller.signal, fresh: true })).then((resolved) => {
+      if (closed || controller.signal.aborted || refreshController !== controller || revision !== streamRevision) return;
+      if (resolved.channelName.toLowerCase() !== channel.channelName.toLowerCase() || resolved.channelId !== channel.channelId || resolved.chatroomId !== channel.chatroomId) return;
+      emitSnapshot(resolved, timestamp2);
+    }).catch(() => {
+    }).finally(() => {
+      if (refreshController === controller) refreshController = void 0;
+    });
+  };
   const socket = createKickSocket(channel.chatroomId, {
     ...options.socket,
     channelId: channel.channelId,
-    onStateChange: options.onStateChange,
+    onStateChange: (state) => {
+      if (state !== "connected") cancelRefresh();
+      options.onStateChange?.(state);
+      if (state === "connected") onConnected();
+    },
     onError: options.onError,
     onMessage: (frame) => {
       const parsed = parseKickPusherFrame(frame);
       if (!parsed) return;
-      const event = normalizeKickEvent(parsed, {
+      const event = parsed.type === "PollUpdate" || parsed.type === "PollDelete" ? polls.receive(parsed) : normalizeKickEvent(parsed, {
         channelName: channel.channelName,
         channelId: channel.channelId ?? String(channel.chatroomId),
         emotes: options.getEmotes?.() ?? options.emotes
       });
-      if (event) receiveRealtime(event);
+      if (event && acceptStream(event)) {
+        if (event.type === "stream-online" || event.type === "stream-offline") {
+          streamRevision++;
+          cancelRefresh();
+        }
+        receiveRealtime(event);
+      }
     }
   });
   if (historyPending) {
@@ -2463,7 +2955,7 @@ async function connectKickChat(options) {
       limit: options.initialHistoryLimit,
       signal: historyController.signal
     }).then((events) => {
-      if (closed) return;
+      if (closed || !historyPending) return;
       for (const event of events) deliver(event);
       flushRealtime();
     }, () => flushRealtime());
@@ -2472,6 +2964,7 @@ async function connectKickChat(options) {
     if (closed) return;
     closed = true;
     historyController.abort();
+    cancelRefresh();
     buffered.length = 0;
     socket.close();
   };
@@ -2507,10 +3000,58 @@ var TWITCH_SHARED_CHAT_SUBSCRIPTIONS = [
   "channel.shared_chat.update",
   "channel.shared_chat.end"
 ];
+var TWITCH_ENGAGEMENT_SUBSCRIPTIONS = [
+  "channel.poll.begin",
+  "channel.poll.progress",
+  "channel.poll.end",
+  "channel.prediction.begin",
+  "channel.prediction.progress",
+  "channel.prediction.lock",
+  "channel.prediction.end",
+  "channel.goal.begin",
+  "channel.goal.progress",
+  "channel.goal.end"
+];
+var TWITCH_CHARITY_SUBSCRIPTIONS = ["channel.charity_campaign.start", "channel.charity_campaign.progress", "channel.charity_campaign.stop", "channel.charity_campaign.donate"];
+var TWITCH_POWER_SUBSCRIPTIONS = ["channel.channel_points_automatic_reward_redemption.add", "channel.bits.use", "channel.custom_power_up_redemption.add"];
+var TWITCH_LIFECYCLE_SUBSCRIPTIONS = ["channel.subscribe", "channel.subscription.end", "channel.subscription.gift", "channel.subscription.message", "channel.cheer", "channel.channel_points_custom_reward_redemption.update", "channel.channel_points_custom_reward.add", "channel.channel_points_custom_reward.update", "channel.channel_points_custom_reward.remove"];
 var TWITCH_FOLLOW_SUBSCRIPTIONS = ["channel.follow"];
 var HYPE_TRAIN_SUBSCRIPTIONS = new Set(TWITCH_HYPE_TRAIN_SUBSCRIPTIONS);
 var CHAT_SUBSCRIPTIONS = new Set(DEFAULT_TWITCH_CHAT_SUBSCRIPTIONS);
 var FOLLOW_SUBSCRIPTIONS = new Set(TWITCH_FOLLOW_SUBSCRIPTIONS);
+var scopeRequirementsFor = (type) => {
+  if (HYPE_TRAIN_SUBSCRIPTIONS.has(type)) return [["channel:read:hype_train"]];
+  if (FOLLOW_SUBSCRIPTIONS.has(type)) return [["moderator:read:followers"]];
+  if (type.startsWith("channel.charity_campaign.")) return [["channel:read:charity"]];
+  if (type === "channel.bits.use" || type === "channel.custom_power_up_redemption.add") return [["bits:read"]];
+  if (type === "channel.channel_points_custom_reward_redemption.add" || type === "channel.channel_points_automatic_reward_redemption.add") {
+    return [["channel:read:redemptions", "channel:manage:redemptions"]];
+  }
+  if (type.startsWith("channel.poll.")) return [["channel:read:polls", "channel:manage:polls"]];
+  if (type.startsWith("channel.prediction.")) return [["channel:read:predictions", "channel:manage:predictions"]];
+  if (type.startsWith("channel.goal.")) return [["channel:read:goals"]];
+  if (type.startsWith("channel.shoutout.")) return [["moderator:read:shoutouts", "moderator:manage:shoutouts"]];
+  if (type === "channel.ad_break.begin") return [["channel:read:ads"]];
+  if (type === "channel.subscribe" || type.startsWith("channel.subscription.")) return [["channel:read:subscriptions"]];
+  if (type === "channel.cheer") return [["bits:read"]];
+  if (type.startsWith("channel.channel_points_custom_reward")) return [["channel:read:redemptions", "channel:manage:redemptions"]];
+  if (type === "channel.ban") return [["channel:moderate"]];
+  return [];
+};
+var groupKey = (group) => [...group].sort().join("\0");
+var twitchSubscriptionScopeRequirements = (subscriptions) => {
+  const seen = /* @__PURE__ */ new Set();
+  const result = [];
+  for (const type of subscriptions) {
+    for (const group of scopeRequirementsFor(type)) {
+      const key = groupKey(group);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      result.push([...group]);
+    }
+  }
+  return result;
+};
 
 // node_modules/.pnpm/@myrqyry+chatbus@file+vendor+chatbus_debug@4.4.3/node_modules/@myrqyry/chatbus/src/platforms/twitch/connect.ts
 var DEDUPE_TTL_MS = 10 * 60 * 1e3;
@@ -2547,16 +3088,16 @@ var userFromAuthor = (author, fallbackChannelId) => {
 var messageFrom = (resource, context, user, timestamp2, fallbackText) => {
   if (!user) return void 0;
   const snippet = resource.snippet;
-  const text = snippet?.displayMessage ?? snippet?.textMessageDetails?.messageText ?? fallbackText ?? "";
-  if (!text) return void 0;
+  const text2 = snippet?.displayMessage ?? snippet?.textMessageDetails?.messageText ?? fallbackText ?? "";
+  if (!text2) return void 0;
   return {
     id: resource.id,
     platform: "youtube",
     channelId: context.channelId,
     channelName: context.channelName,
     user,
-    text,
-    fragments: parseMessageFragments(text),
+    text: text2,
+    fragments: parseMessageFragments(text2),
     timestamp: timestamp2,
     raw: resource
   };
@@ -2658,6 +3199,20 @@ function normalizeYouTubeLiveChatMessage(resource, context = {}) {
     };
   }
   if (snippet.type === "pollEvent") {
+    const details = snippet.pollDetails;
+    const metadata = details && typeof details === "object" && "metadata" in details ? details.metadata : void 0;
+    if (metadata && typeof metadata === "object" && "status" in metadata && "questionText" in metadata && "options" in metadata) {
+      const { status, questionText, options } = metadata;
+      if ((status === "active" || status === "closed") && typeof questionText === "string" && questionText.trim() && resource.id.length <= 128 && Array.isArray(options) && options.length >= 2 && options.length <= 4) {
+        const choices = options.map((row, i) => {
+          if (!row || typeof row !== "object" || !("optionText" in row) || typeof row.optionText !== "string" || !row.optionText.trim()) return null;
+          const tally = "tally" in row ? row.tally : void 0;
+          const votes = typeof tally === "string" && /^\d{1,16}$/.test(tally) ? Number(tally) : NaN;
+          return { id: String(i), title: row.optionText.trim().slice(0, 100), ...Number.isSafeInteger(votes) && votes >= 0 ? { votes } : {} };
+        });
+        if (choices.every((c) => c !== null)) return { ...base, type: "poll", timestamp: now, user, data: { id: resource.id, phase: status === "active" ? "progress" : "end", status, title: questionText.trim().slice(0, 160), choices } };
+      }
+    }
     return { ...base, type: "system", user, data: { kind: "poll", poll: snippet.pollDetails } };
   }
   if (snippet.type === "giftEvent") {
@@ -2827,6 +3382,21 @@ async function connectYouTubeChat(options) {
   let reconnectAttempt = 0;
   let offlineEventSent = false;
   const seen = /* @__PURE__ */ new Set();
+  let activePoll, lastPollSignature = "", lastPollAt = 0;
+  const normalize = (item) => normalizeYouTubeLiveChatMessage(item, {
+    liveChatId: liveChat.liveChatId,
+    videoId: liveChat.videoId,
+    channelId: liveChat.channelId,
+    channelName: liveChat.channelName
+  });
+  const endActivePoll = () => {
+    if (!activePoll) return;
+    const data = activePoll.data;
+    options.onEvent({ ...activePoll, timestamp: Date.now(), origin: "live", raw: void 0, data: { id: data.id, title: data.title, phase: "end", status: "no longer active" } });
+    activePoll = void 0;
+    lastPollSignature = "";
+    lastPollAt = 0;
+  };
   const eventKey = (item) => {
     if (item.snippet?.type === "giftEvent") {
       return `${item.id}:gift:${item.snippet.giftEventDetails?.giftMetadata?.comboCount ?? 0}`;
@@ -2876,29 +3446,48 @@ async function connectYouTubeChat(options) {
         if (!response.ok) throw await responseError(response, "YouTube live chat request");
         const payload = await response.json();
         pageToken = payload.nextPageToken ?? pageToken;
+        const wasConnected = connected;
         if (!connected) {
           connected = true;
           options.onStateChange?.("connected");
         }
         reconnectAttempt = 0;
-        const pageItems = [
-          ...payload.items ?? [],
-          ...payload.activePollItem ? [payload.activePollItem] : []
-        ];
+        const current = payload.activePollItem ? normalize(payload.activePollItem) : null;
+        const currentActive = current?.type === "poll" && current.data.phase === "progress" ? current : void 0;
+        const pageItems = [...payload.items ?? [], ...payload.activePollItem && current?.type !== "poll" ? [payload.activePollItem] : []];
         const shouldEmit = !firstPage || options.emitInitialHistory !== false;
-        if (shouldEmit) {
-          for (const item of pageItems) {
-            if (!item.id || !remember(item)) continue;
-            const event = normalizeYouTubeLiveChatMessage(item, {
-              liveChatId: liveChat.liveChatId,
-              videoId: liveChat.videoId,
-              channelId: liveChat.channelId,
-              channelName: liveChat.channelName
-            });
-            if (event) options.onEvent(event);
+        for (const item of pageItems) {
+          if (!item.id || !remember(item)) continue;
+          const event = normalize(item);
+          if (!event) continue;
+          if (event.type === "poll") {
+            if (activePoll?.id === event.id && event.data.phase === "end" && currentActive?.id !== event.id) {
+              options.onEvent(event);
+              activePoll = void 0;
+              lastPollSignature = "";
+              lastPollAt = 0;
+            }
+            continue;
           }
-        } else {
-          for (const item of pageItems) if (item.id) remember(item);
+          if (shouldEmit) options.onEvent(event);
+        }
+        if (activePoll && activePoll.id !== currentActive?.id) {
+          if (current?.type === "poll" && current.id === activePoll.id && current.data.phase === "end") {
+            options.onEvent(current);
+            activePoll = void 0;
+            lastPollSignature = "";
+            lastPollAt = 0;
+          } else endActivePoll();
+        }
+        if (currentActive) {
+          const signature = JSON.stringify(currentActive.data), now = Date.now();
+          const changed = signature !== lastPollSignature;
+          if (changed || !wasConnected || now - lastPollAt >= 6e4) {
+            options.onEvent({ ...currentActive, origin: !wasConnected || !changed ? "replay" : "live" });
+            lastPollSignature = signature;
+            lastPollAt = now;
+          }
+          activePoll = currentActive;
         }
         firstPage = false;
         if (payload.offlineAt) {
@@ -2953,10 +3542,10 @@ async function connectYouTubeChat(options) {
 }
 
 // node_modules/.pnpm/@myrqyry+chatbus@file+vendor+chatbus_debug@4.4.3/node_modules/@myrqyry/chatbus/src/platforms/tiktok/index.ts
-var record = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
+var record3 = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
 var string = (value) => typeof value === "string" && value.trim() ? value : void 0;
-var id2 = (value) => typeof value === "string" && value.trim() && value !== "0" ? value : typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? String(value) : void 0;
-var count = (value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : void 0;
+var id3 = (value) => typeof value === "string" && value.trim() && value !== "0" ? value : typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? String(value) : void 0;
+var count2 = (value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : void 0;
 function normalizeTikTokChannel(input) {
   let channel = input.trim();
   if (channel.includes("://")) {
@@ -2976,10 +3565,10 @@ function timestamp(value, receivedAt) {
   return Number.isSafeInteger(ms) ? ms : receivedAt;
 }
 function normalizeTikTokEvent(kind, value, context) {
-  const payload = record(value), common = record(payload.common), sender = record(payload.user);
-  const roomId = id2(common.roomId) ?? context.roomId;
+  const payload = record3(value), common = record3(payload.common), sender = record3(payload.user);
+  const roomId = id3(common.roomId) ?? context.roomId;
   if (context.roomId && roomId !== context.roomId) return null;
-  const eventId = id2(common.msgId);
+  const eventId = id3(common.msgId);
   const base = {
     platform: "tiktok",
     channelName: context.channel,
@@ -2993,32 +3582,32 @@ function normalizeTikTokEvent(kind, value, context) {
   if (!username) return null;
   const user = {
     platform: "tiktok",
-    id: id2(sender.id) ?? id2(sender.userId),
+    id: id3(sender.id) ?? id3(sender.userId),
     username,
     displayName: string(sender.nickname) ?? username
   };
   if (kind === "chat") {
-    const text = string(payload.content) ?? string(payload.comment);
-    if (!text || !eventId) return null;
+    const text2 = string(payload.content) ?? string(payload.comment);
+    if (!text2 || !eventId) return null;
     return { ...base, type: "message", user, message: {
       ...base,
       id: eventId,
       user,
-      text,
-      fragments: parseMessageFragments(text, { emotes: context.emotes })
+      text: text2,
+      fragments: parseMessageFragments(text2, { emotes: context.emotes })
     } };
   }
   if (kind === "follow") return { ...base, type: "follow", user };
-  const gift = record(payload.gift), details = record(payload.giftDetails);
-  const giftId = id2(payload.giftId), repeats = count(payload.repeatCount);
-  const giftType = count(gift.type) ?? count(details.giftType);
+  const gift = record3(payload.gift), details = record3(payload.giftDetails);
+  const giftId = id3(payload.giftId), repeats = count2(payload.repeatCount);
+  const giftType = count2(gift.type) ?? count2(details.giftType);
   if (!giftId || !repeats || giftType === void 0 || giftType === 1 && payload.repeatEnd !== 1 && payload.repeatEnd !== true) return null;
   return { ...base, type: "donation", user, data: {
     source: "tiktok-live",
     giftId,
     giftName: string(gift.name) ?? string(details.giftName),
     count: repeats,
-    diamondsPerGift: count(gift.diamondCount) ?? count(details.diamondCount)
+    diamondsPerGift: count2(gift.diamondCount) ?? count2(details.diamondCount)
   } };
 }
 async function createTikTokLiveDriver(channel) {
@@ -3028,7 +3617,7 @@ async function createTikTokLiveDriver(channel) {
     /* @vite-ignore */
     dependency
   ).catch((error) => {
-    const code = record(error).code;
+    const code = record3(error).code;
     throw new Error(code === "ERR_MODULE_NOT_FOUND" ? "TikTok LIVE requires optional host dependency tiktok-live-connector@2.4.0" : "TikTok LIVE requires a working tiktok-live-connector@2.4.0 installation");
   });
   const metadata = await import(
@@ -3128,7 +3717,7 @@ function connectTikTokChat(options) {
         await release(target);
         return;
       }
-      if (!state.isConnected || !id2(state.roomId)) {
+      if (!state.isConnected || !id3(state.roomId)) {
         fail("TikTok LIVE did not confirm room readiness");
         return;
       }
@@ -3166,7 +3755,71 @@ var hypeTrainSubscription = (type) => ({
   scopeRequirements: [HYPE_TRAIN_SCOPE],
   normalizedEventTypes: ["hype-train"]
 });
+var engagementCapability = (id4, kind) => ({
+  id: id4,
+  description: "Observe Twitch " + id4 + " lifecycle.",
+  subscriptions: TWITCH_ENGAGEMENT_SUBSCRIPTIONS.filter((type) => type.startsWith("channel." + kind + ".")).map((type) => ({
+    type,
+    version: "1",
+    condition: "broadcaster",
+    scopeRequirements: twitchSubscriptionScopeRequirements([type]).map((anyOf) => ({ anyOf })),
+    normalizedEventTypes: [kind]
+  }))
+});
 var TWITCH_CAPABILITY_REGISTRY = {
+  subscriptions: { id: "subscriptions", description: "Dedicated subscription lifecycle and gifts.", subscriptions: TWITCH_LIFECYCLE_SUBSCRIPTIONS.slice(0, 4).map((type) => ({
+    type,
+    version: "1",
+    condition: "broadcaster",
+    scopeRequirements: [scope("channel:read:subscriptions")],
+    normalizedEventTypes: type === "channel.subscribe" ? ["subscription", "subscription-received"] : type === "channel.subscription.end" ? ["subscription-end"] : type === "channel.subscription.gift" ? ["gift-subscription"] : ["subscription"]
+  })) },
+  cheers: { id: "cheers", description: "Dedicated cheer events, including anonymous cheers.", subscriptions: [{ type: "channel.cheer", version: "1", condition: "broadcaster", scopeRequirements: [scope("bits:read")], normalizedEventTypes: ["cheer"] }] },
+  "reward-lifecycle": { id: "reward-lifecycle", description: "Reward catalog changes and redemption status updates.", subscriptions: TWITCH_LIFECYCLE_SUBSCRIPTIONS.slice(5).map((type) => ({
+    type,
+    version: "1",
+    condition: "broadcaster",
+    scopeRequirements: [scope("channel:read:redemptions", "channel:manage:redemptions")],
+    normalizedEventTypes: [type.endsWith("redemption.update") ? "reward-update" : "reward-catalog"]
+  })) },
+  shoutouts: { id: "shoutouts", description: "Observe incoming and outgoing shoutouts.", subscriptions: ["channel.shoutout.receive", "channel.shoutout.create"].map((type) => ({
+    type,
+    version: "1",
+    condition: "moderator",
+    scopeRequirements: [scope("moderator:read:shoutouts", "moderator:manage:shoutouts")],
+    normalizedEventTypes: ["shoutout"]
+  })) },
+  ads: { id: "ads", description: "Observe ad break starts.", subscriptions: [{
+    type: "channel.ad_break.begin",
+    version: "1",
+    condition: "broadcaster",
+    scopeRequirements: [scope("channel:read:ads")],
+    normalizedEventTypes: ["ad-break"]
+  }] },
+  charity: { id: "charity", description: "Observe Twitch charity campaign and donation events.", subscriptions: TWITCH_CHARITY_SUBSCRIPTIONS.map((type) => ({
+    type,
+    version: "1",
+    condition: "broadcaster",
+    scopeRequirements: [scope("channel:read:charity")],
+    normalizedEventTypes: [type.endsWith(".donate") ? "donation" : "charity"]
+  })) },
+  "automatic-rewards": { id: "automatic-rewards", description: "Observe automatic Channel Points redemptions (version 2).", subscriptions: [{
+    type: TWITCH_POWER_SUBSCRIPTIONS[0],
+    version: "2",
+    condition: "broadcaster",
+    scopeRequirements: [scope("channel:read:redemptions", "channel:manage:redemptions")],
+    normalizedEventTypes: ["reward-redemption"]
+  }] },
+  "power-ups": { id: "power-ups", description: "Observe paid built-in Power-ups and custom Power-up redemptions.", subscriptions: TWITCH_POWER_SUBSCRIPTIONS.slice(1).map((type) => ({
+    type,
+    version: "1",
+    condition: "broadcaster",
+    scopeRequirements: [scope("bits:read")],
+    normalizedEventTypes: ["reward-redemption"]
+  })) },
+  polls: engagementCapability("polls", "poll"),
+  predictions: engagementCapability("predictions", "prediction"),
+  goals: engagementCapability("goals", "goal"),
   chat: {
     id: "chat",
     description: "Read Twitch chat and the chat-native notices used by overlays.",
@@ -3356,7 +4009,7 @@ var validTwitchGifUrl = (raw) => {
     return false;
   }
 };
-var twitchGifSpansFromTag = (value, text, actionOffset) => {
+var twitchGifSpansFromTag = (value, text2, actionOffset) => {
   if (!value || value.length > 16384) return [];
   const found = [];
   const entries = value.split(/,(?=\d+-\d+\|)/u).slice(0, 16);
@@ -3365,9 +4018,9 @@ var twitchGifSpansFromTag = (value, text, actionOffset) => {
     if (!match) continue;
     const start = Number(match[1]) - actionOffset;
     const end = Number(match[2]) - actionOffset;
-    const id3 = match[3], url = match[4];
-    if (start < 0 || end < start || end >= text.length || !validTwitchGifUrl(url)) continue;
-    found.push({ start, end, id: id3, url });
+    const id4 = match[3], url = match[4];
+    if (start < 0 || end < start || end >= text2.length || !validTwitchGifUrl(url)) continue;
+    found.push({ start, end, id: id4, url });
   }
   found.sort((a, b) => a.start - b.start || a.end - b.end);
   const safe = [];
@@ -3446,9 +4099,9 @@ function normalizeTwitchIrcFrame(frame, context) {
   }
   const incomingText = params[1] ?? "";
   const isAction = command === "PRIVMSG" && incomingText.startsWith("ACTION ") && incomingText.endsWith("");
-  const text = isAction ? incomingText.slice(8, -1) : incomingText;
-  const id3 = optionalTag(tags2, "id") ?? context.fallbackId;
-  if (!id3) return null;
+  const text2 = isAction ? incomingText.slice(8, -1) : incomingText;
+  const id4 = optionalTag(tags2, "id") ?? context.fallbackId;
+  if (!id4) return null;
   const nativeEmotes = {};
   for (const item of (tags2.emotes ?? "").split("/")) {
     const colon = item.indexOf(":");
@@ -3458,11 +4111,11 @@ function normalizeTwitchIrcFrame(frame, context) {
     if (!isAction) return [span];
     return span.start >= 8 && span.end < incomingText.length - 1 ? [{ ...span, start: span.start - 8, end: span.end - 8 }] : [];
   });
-  const gifs = command === "PRIVMSG" ? twitchGifSpansFromTag(tags2.gifs, text, isAction ? 8 : 0) : [];
+  const gifs = command === "PRIVMSG" ? twitchGifSpansFromTag(tags2.gifs, text2, isAction ? 8 : 0) : [];
   const fragments = [];
   const appendRange = (from, to) => {
     if (from >= to) return;
-    appendMessageFragments(text.slice(from, to), fragments, {
+    appendMessageFragments(text2.slice(from, to), fragments, {
       emotes: context.emotes,
       nativeEmotes: emoteSpans.filter((span) => span.start >= from && span.end < to).map((span) => ({
         ...span,
@@ -3474,7 +4127,7 @@ function normalizeTwitchIrcFrame(frame, context) {
   let cursor = 0;
   for (const gif of gifs) {
     appendRange(cursor, gif.start);
-    const label = text.slice(gif.start, gif.end + 1);
+    const label = text2.slice(gif.start, gif.end + 1);
     fragments.push({
       type: "media",
       mediaType: "gif",
@@ -3485,16 +4138,16 @@ function normalizeTwitchIrcFrame(frame, context) {
     });
     cursor = gif.end + 1;
   }
-  appendRange(cursor, text.length);
+  appendRange(cursor, text2.length);
   const replyToMessageId = optionalTag(tags2, "reply-parent-msg-id");
   const source = sourceFromTags(tags2);
   const message = {
-    id: id3,
+    id: id4,
     platform: "twitch",
     channelId,
     channelName: channel,
     user,
-    text,
+    text: text2,
     fragments,
     timestamp: timestamp2,
     ...replyToMessageId ? {
@@ -3517,11 +4170,14 @@ function normalizeTwitchIrcFrame(frame, context) {
   };
   if (command === "USERNOTICE") {
     const noticeType = optionalTag(tags2, "msg-id") ?? "unknown";
-    const type = ["sub", "resub", "anonsub"].includes(noticeType) ? "subscription" : ["subgift", "anonsubgift", "submysterygift"].includes(noticeType) ? "gift-subscription" : noticeType === "raid" ? "raid" : ["viewermilestone", "announcement"].includes(noticeType) && text ? "message" : "system";
+    const type = ["sub", "resub", "anonsub"].includes(noticeType) ? "subscription" : ["subgift", "anonsubgift", "submysterygift"].includes(noticeType) ? "gift-subscription" : noticeType === "raid" ? "raid" : ["viewermilestone", "announcement"].includes(noticeType) && text2 ? "message" : "system";
     const viewers = maybeInt(tags2["msg-param-viewerCount"]);
+    const reportedCount = type === "raid" ? viewers : noticeType === "submysterygift" ? maybeInt(tags2["msg-param-mass-gift-count"]) : void 0;
+    const count3 = reportedCount !== void 0 && reportedCount >= 0 ? reportedCount : void 0;
+    const subTier = optionalTag(tags2, "msg-param-sub-plan");
     return {
       ...base,
-      id: id3,
+      id: id4,
       type,
       user,
       message,
@@ -3529,6 +4185,8 @@ function normalizeTwitchIrcFrame(frame, context) {
         kind: "chat-notification",
         noticeType,
         systemMessage: optionalTag(tags2, "system-msg"),
+        ...count3 !== void 0 ? { count: count3 } : {},
+        ...(type === "subscription" || type === "gift-subscription") && subTier ? { sub_tier: subTier } : {},
         ...noticeType === "raid" && viewers !== void 0 ? { viewers } : {}
       }
     };
@@ -3536,7 +4194,7 @@ function normalizeTwitchIrcFrame(frame, context) {
   const bits = maybeInt(tags2.bits);
   return {
     ...base,
-    id: id3,
+    id: id4,
     type: bits && bits > 0 ? "cheer" : "message",
     user,
     message,
@@ -3729,8 +4387,8 @@ function createBrowserChatSource(config = {}) {
           if (!closed) options.onError?.(platform === "youtube" ? new Error(error.message.replaceAll(youtubeKey, "[redacted]")) : error);
         }
       };
-      const pending3 = platform === "youtube" ? connectYouTubeChat({ videoId: options.channel, apiKey: youtubeKey, apiKeyHeader: true, minPollMs: 1e4, emitInitialHistory: false, ...callbacks }) : connectKickChat({ ...options, emitInitialHistory: false, socket: { resolvePublicPusher: config.loadKickPublicTransport ?? loadKickPublicTransport }, ...callbacks });
-      void pending3.then((connection) => {
+      const pending4 = platform === "youtube" ? connectYouTubeChat({ videoId: options.channel, apiKey: youtubeKey, apiKeyHeader: true, minPollMs: 1e4, emitInitialHistory: false, ...callbacks }) : connectKickChat({ ...options, retryInitialLookup: true, emitInitialHistory: false, socket: { resolvePublicPusher: config.loadKickPublicTransport ?? loadKickPublicTransport }, ...callbacks });
+      void pending4.then((connection) => {
         if (closed) connection.close();
         else active = connection;
       }, (error) => {
@@ -3775,10 +4433,10 @@ var imageUrl = (value) => {
 };
 function runsToFragments(runs) {
   const fragments = [];
-  let text = "";
+  let text2 = "";
   const appendText = (part) => {
     if (!part) return;
-    text += part;
+    text2 += part;
     const parsed = parseMessageFragments(part);
     const preceding = fragments.at(-1);
     if (preceding?.type === "text" && parsed[0]?.type === "text") {
@@ -3797,7 +4455,7 @@ function runsToFragments(runs) {
       appendText(code);
       continue;
     }
-    text += code;
+    text2 += code;
     const emote = {
       id: run.alt || run.emojiText || url,
       code,
@@ -3808,7 +4466,7 @@ function runsToFragments(runs) {
     };
     fragments.push({ type: "emote", text: code, emote, overlays: [], modifiers: [] });
   }
-  return { text, fragments };
+  return { text: text2, fragments };
 }
 function normalizeYouTubeInnertubeChatItem(item, context = {}) {
   if (!item.id || !item.author?.name || !item.author.channelId) return null;
@@ -3823,18 +4481,18 @@ function normalizeYouTubeInnertubeChatItem(item, context = {}) {
     username: item.author.name,
     displayName: item.author.name,
     roles: roles2,
-    badgeRefs: roles2.map((id3) => ({ id: id3, provider: "youtube" })),
+    badgeRefs: roles2.map((id4) => ({ id: id4, provider: "youtube" })),
     raw: item.author
   };
   const timestamp2 = item.timestamp instanceof Date && Number.isFinite(item.timestamp.getTime()) ? item.timestamp.getTime() : Date.now();
-  const { text, fragments } = runsToFragments(item.message ?? []);
-  const message = text ? {
+  const { text: text2, fragments } = runsToFragments(item.message ?? []);
+  const message = text2 ? {
     id: item.id,
     platform: "youtube",
     channelId: context.channelId,
     channelName: context.channelName,
     user,
-    text,
+    text: text2,
     fragments,
     timestamp: timestamp2,
     raw: item
@@ -4069,15 +4727,15 @@ function projectNamePaint(paint2) {
     }));
   }
   const layers = (paint2.layers ?? []).slice(0, 12).flatMap(projectLayer);
-  const text = paint2.text;
-  const weight = text?.weight;
-  const stroke = text?.stroke;
-  const projectedText = text ? {
+  const text2 = paint2.text;
+  const weight = text2?.weight;
+  const stroke = text2?.stroke;
+  const projectedText = text2 ? {
     ...typeof weight === "number" && Number.isInteger(weight) && weight >= 1 && weight <= 9 ? { weight } : {},
-    ...text.transform === "uppercase" || text.transform === "lowercase" ? { transform: text.transform } : {},
-    ...text.variant === "normal" || text.variant === "small-caps" ? { variant: text.variant } : {},
+    ...text2.transform === "uppercase" || text2.transform === "lowercase" ? { transform: text2.transform } : {},
+    ...text2.variant === "normal" || text2.variant === "small-caps" ? { variant: text2.variant } : {},
     ...stroke && Number.isFinite(stroke.width) && paintArgb(stroke.color) !== void 0 ? { stroke: { width: Math.max(0, Math.min(8, stroke.width)), color: paintArgb(stroke.color) } } : {},
-    ...text.shadows?.length ? { shadows: paintShadows(text.shadows) } : {}
+    ...text2.shadows?.length ? { shadows: paintShadows(text2.shadows) } : {}
   } : void 0;
   const color2 = paintArgb(paint2.color);
   return {
@@ -4092,12 +4750,12 @@ function projectNamePaint(paint2) {
 }
 var kickFallbackBadge = (ref) => {
   if (ref.provider !== "kick") return void 0;
-  const id3 = ref.id.toLowerCase();
-  const count2 = ref.version && /^[1-9]\d{0,5}$/.test(ref.version) ? ref.version : void 0;
-  if (id3 === "moderator") return { provider: "kick", id: id3, name: "Moderator", text: "MOD" };
-  if (id3 === "verified") return { provider: "kick", id: id3, name: "Verified", text: "VERIFIED" };
-  if (id3 === "subscriber") return { provider: "kick", id: "subscriber", name: ref.info || "Subscriber", text: "SUB" + (count2 ? " " + count2 : "") };
-  if (id3 === "sub_gifter") return { provider: "kick", id: "sub_gifter", name: ref.info || "Sub Gifter", text: "GIFT" + (count2 ? " " + count2 : "") };
+  const id4 = ref.id.toLowerCase();
+  const count3 = ref.version && /^[1-9]\d{0,5}$/.test(ref.version) ? ref.version : void 0;
+  if (id4 === "moderator") return { provider: "kick", id: id4, name: "Moderator", text: "MOD" };
+  if (id4 === "verified") return { provider: "kick", id: id4, name: "Verified", text: "VERIFIED" };
+  if (id4 === "subscriber") return { provider: "kick", id: "subscriber", name: ref.info || "Subscriber", text: "SUB" + (count3 ? " " + count3 : "") };
+  if (id4 === "sub_gifter") return { provider: "kick", id: "sub_gifter", name: ref.info || "Sub Gifter", text: "GIFT" + (count3 ? " " + count3 : "") };
   return void 0;
 };
 function projectDisplayBadges(badges = [], refs = []) {
@@ -4193,10 +4851,10 @@ function fromChatbus(message) {
 }
 
 // src/live.ts
-var record2 = (value) => value !== null && typeof value === "object" && !Array.isArray(value) ? value : null;
+var record4 = (value) => value !== null && typeof value === "object" && !Array.isArray(value) ? value : null;
 function fromChatbusEvent(event) {
   if (event.type === "message-delete") {
-    const messageId = record2(event.data)?.messageId;
+    const messageId = record4(event.data)?.messageId;
     return typeof messageId === "string" && messageId ? { type: "delete", messageId } : null;
   }
   if (event.type === "user-timeout" || event.type === "user-ban") {
@@ -4209,14 +4867,12 @@ function fromChatbusEvent(event) {
     };
   }
   if (event.type === "system") {
-    const data = record2(event.data);
+    const data = record4(event.data);
     if (data?.kind === "chat-clear") return { type: "clear" };
-    if (data?.kind === "chat-clear-user" && (event.user?.id || event.user?.username)) {
-      return {
-        type: "user-clear",
-        ...event.user?.id ? { userId: event.user.id } : {},
-        ...event.user?.username ? { username: event.user.username } : {}
-      };
+    if (data?.kind === "chat-clear-user") {
+      const userId = event.user?.id ?? (typeof data.targetUserId === "string" ? data.targetUserId : void 0);
+      const username = event.user?.username ?? (typeof data.targetUsername === "string" ? data.targetUsername : void 0);
+      if (userId || username) return { type: "user-clear", ...userId ? { userId } : {}, ...username ? { username } : {} };
     }
   }
   if (!event.message || !["message", "cheer", "subscription"].includes(event.type)) return null;
@@ -4232,7 +4888,7 @@ function fromChatbusSignal(event, receivedAtMs = Date.now()) {
 var IVR_ROOT = "https://api.ivr.fi/v2/twitch/badges";
 var TTL_MS2 = 15 * 60 * 1e3;
 var FAILURE_COOLDOWN_MS2 = 60 * 1e3;
-var MAX_RESPONSE_BYTES2 = 2 * 1024 * 1024;
+var MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 var VALID_ROOM = /^\d{1,20}$/;
 var isRecord6 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 var str = (value) => typeof value === "string" && value.length > 0 && value.length < 256 ? value : void 0;
@@ -4241,9 +4897,9 @@ async function fetchIvrBadgeCatalog(url) {
   const response = await fetch(url, { signal: AbortSignal.timeout(8e3), headers: { Accept: "application/json" } });
   if (!response.ok) throw new Error("Badge catalog HTTP " + response.status);
   const announced = Number(response.headers.get("content-length"));
-  if (announced > MAX_RESPONSE_BYTES2) throw new Error("Badge catalog exceeded maximum response size");
+  if (announced > MAX_RESPONSE_BYTES) throw new Error("Badge catalog exceeded maximum response size");
   const body = await response.text();
-  if (body.length > MAX_RESPONSE_BYTES2) throw new Error("Badge catalog exceeded maximum response size");
+  if (body.length > MAX_RESPONSE_BYTES) throw new Error("Badge catalog exceeded maximum response size");
   return JSON.parse(body);
 }
 function parseIvrBadgeCatalog(payload, scope2) {
@@ -4251,8 +4907,8 @@ function parseIvrBadgeCatalog(payload, scope2) {
   const result = [];
   for (const item of payload.slice(0, 1e3)) {
     if (!isRecord6(item)) continue;
-    const id3 = str(item.set_id);
-    if (!id3 || !Array.isArray(item.versions)) continue;
+    const id4 = str(item.set_id);
+    if (!id4 || !Array.isArray(item.versions)) continue;
     for (const version of item.versions.slice(0, 200)) {
       if (!isRecord6(version)) continue;
       const badgeVersion = str(version.id);
@@ -4268,7 +4924,7 @@ function parseIvrBadgeCatalog(payload, scope2) {
       if (images.length === 0) continue;
       result.push({
         provider: "twitch",
-        id: id3,
+        id: id4,
         version: badgeVersion,
         scope: scope2,
         images,
@@ -4327,7 +4983,7 @@ function createTwitchBadgeCatalog(load4 = fetchIvrBadgeCatalog) {
         return Promise.resolve();
       const current = channelGeneration;
       channelState = "loading";
-      const pending3 = load4(IVR_ROOT + "/channel?id=" + encodeURIComponent(roomId)).then((raw) => {
+      const pending4 = load4(IVR_ROOT + "/channel?id=" + encodeURIComponent(roomId)).then((raw) => {
         const parsed = parseIvrBadgeCatalog(raw, "channel");
         if (current !== channelGeneration) return;
         channel = parsed;
@@ -4348,8 +5004,8 @@ function createTwitchBadgeCatalog(load4 = fetchIvrBadgeCatalog) {
         channelPending = null;
         onReady();
       });
-      channelPending = pending3;
-      return pending3;
+      channelPending = pending4;
+      return pending4;
     },
     resolve(refs) {
       return resolveBadgeRefs([...refs], [...channel, ...global]);
@@ -4368,7 +5024,7 @@ var VALID_LOGIN2 = /^[a-z0-9_]{1,25}$/;
 function createTwitchViewerAvatarLookup(load4) {
   const MAX_ACTIVE = 3, MAX_QUEUE = 48, MAX_CACHED = 256;
   const queue = [];
-  const pending3 = /* @__PURE__ */ new Map();
+  const pending4 = /* @__PURE__ */ new Map();
   const cache5 = /* @__PURE__ */ new Map();
   let active = 0, closed = false;
   const drain = () => {
@@ -4376,7 +5032,7 @@ function createTwitchViewerAvatarLookup(load4) {
       const job = queue.shift();
       active++;
       Promise.resolve().then(() => load4(job.login)).catch(() => null).then((value) => {
-        pending3.delete(job.login);
+        pending4.delete(job.login);
         if (!closed) {
           cache5.delete(job.login);
           cache5.set(job.login, { url: value, expiresAt: Date.now() + (value ? 30 * 6e4 : 6e4) });
@@ -4401,14 +5057,14 @@ function createTwitchViewerAvatarLookup(load4) {
           return Promise.resolve(hit.url);
         }
       }
-      const existing = pending3.get(name);
+      const existing = pending4.get(name);
       if (existing) return existing;
       if (queue.length >= MAX_QUEUE) return Promise.resolve(null);
       let finish;
       const result = new Promise((resolve) => {
         finish = resolve;
       });
-      pending3.set(name, result);
+      pending4.set(name, result);
       queue.push({ login: name, finish });
       drain();
       return result;
@@ -4417,7 +5073,7 @@ function createTwitchViewerAvatarLookup(load4) {
       if (closed) return;
       closed = true;
       for (const job of queue.splice(0)) {
-        pending3.delete(job.login);
+        pending4.delete(job.login);
         job.finish(null);
       }
       cache5.clear();
@@ -4429,23 +5085,23 @@ function createTwitchViewerAvatarLookup(load4) {
 function normalizeLivePlatform(value) {
   if (value === void 0 || value === null || value === "") return "twitch";
   if (typeof value !== "string") return null;
-  const text = value.trim().toLowerCase();
-  return text === "twitch" || text === "kick" || text === "youtube" || text === "tiktok" ? text : null;
+  const text2 = value.trim().toLowerCase();
+  return text2 === "twitch" || text2 === "kick" || text2 === "youtube" || text2 === "tiktok" ? text2 : null;
 }
 function youtubeVideoId(value) {
-  const text = value.trim();
-  if (/^[A-Za-z0-9_-]{11}$/.test(text)) return text;
+  const text2 = value.trim();
+  if (/^[A-Za-z0-9_-]{11}$/.test(text2)) return text2;
   try {
-    const url = new URL(text);
+    const url = new URL(text2);
     if (url.hostname === "youtu.be") {
-      const id3 = url.pathname.split("/").filter(Boolean)[0];
-      return id3 && /^[A-Za-z0-9_-]{11}$/.test(id3) ? id3 : null;
+      const id4 = url.pathname.split("/").filter(Boolean)[0];
+      return id4 && /^[A-Za-z0-9_-]{11}$/.test(id4) ? id4 : null;
     }
     if (url.hostname === "youtube.com" || url.hostname === "www.youtube.com" || url.hostname === "m.youtube.com") {
       const fromQuery = url.searchParams.get("v");
       const fromPath = url.pathname.match(/^\/(?:live|shorts)\/([A-Za-z0-9_-]{11})(?:\/|$)/)?.[1];
-      const id3 = fromQuery ?? fromPath;
-      return id3 && /^[A-Za-z0-9_-]{11}$/.test(id3) ? id3 : null;
+      const id4 = fromQuery ?? fromPath;
+      return id4 && /^[A-Za-z0-9_-]{11}$/.test(id4) ? id4 : null;
     }
   } catch {
   }
@@ -4461,9 +5117,9 @@ function normalizeLiveChannel(value, platform = "twitch") {
       return null;
     }
   }
-  const text = value.trim().replace(/^#/, "").toLowerCase();
-  if (platform === "twitch") return /^[a-z0-9_]{1,25}$/.test(text) ? text : null;
-  return /^[a-z0-9_-]{1,40}$/.test(text) ? text : null;
+  const text2 = value.trim().replace(/^#/, "").toLowerCase();
+  if (platform === "twitch") return /^[a-z0-9_]{1,25}$/.test(text2) ? text2 : null;
+  return /^[a-z0-9_-]{1,40}$/.test(text2) ? text2 : null;
 }
 
 // server/live-hub.ts
@@ -4501,7 +5157,7 @@ function createLiveHub(source, emit, makeBadges = createTwitchBadgeCatalog, make
     cosmeticsResolver = null;
     awaiting.clear();
     emit({ type: "event", event: { type: "clear" } });
-    update({ platform: null, channel: null, state: "disconnected", emotes: "idle", badges: "idle", error: null });
+    update({ platform: null, channel: null, state: "disconnected", emotes: "idle", badges: "idle", error: null, eventSub: void 0 });
   };
   return {
     status: () => ({ ...status }),
@@ -4522,7 +5178,8 @@ function createLiveHub(source, emit, makeBadges = createTwitchBadgeCatalog, make
         state: "connecting",
         emotes: "loading",
         badges: "loading",
-        error: null
+        error: null,
+        eventSub: void 0
       });
       const valid = () => generation === current && status.platform === platform && status.channel === channel;
       let sourceAvatarUrl = null;
@@ -4561,16 +5218,16 @@ function createLiveHub(source, emit, makeBadges = createTwitchBadgeCatalog, make
         if (!valid()) return;
         update({ badges: badgeCatalog?.health() ?? kickBadgeCatalog?.health() ?? "idle" });
         const now = Date.now();
-        for (const [id3, item] of awaiting) {
+        for (const [id4, item] of awaiting) {
           if (now - item.addedAt > 6e4) {
-            awaiting.delete(id3);
+            awaiting.delete(id4);
             continue;
           }
           const resolved = displayBadges(resolveBadges(item.refs, item.badges, item.cosmetics), item.refs, item.username, item.viewerUrl);
           const signature = JSON.stringify(resolved);
           if (signature === item.signature) continue;
           item.signature = signature;
-          emit({ type: "event", event: { type: "badges", messageId: id3, badges: resolved } });
+          emit({ type: "event", event: { type: "badges", messageId: id4, badges: resolved } });
         }
       };
       if (badgeCatalog) void badgeCatalog.loadGlobal(refreshBadges);
@@ -4606,9 +5263,12 @@ function createLiveHub(source, emit, makeBadges = createTwitchBadgeCatalog, make
             }
             if (event.type === "system" && event.data?.kind === "chat-clear") awaiting.clear();
             if (event.type === "user-ban" || event.type === "user-timeout" || event.type === "system" && event.data?.kind === "chat-clear-user") {
-              for (const [id3, item] of awaiting) {
-                if (event.user?.id && event.user.id === item.userId || event.user?.username && event.user.username.toLowerCase() === item.username.toLowerCase())
-                  awaiting.delete(id3);
+              const target = event.data;
+              const userId = event.user?.id ?? (typeof target?.targetUserId === "string" ? target.targetUserId : void 0);
+              const username = event.user?.username ?? (typeof target?.targetUsername === "string" ? target.targetUsername : void 0);
+              for (const [id4, item] of awaiting) {
+                if (userId && userId === item.userId || username && username.toLowerCase() === item.username.toLowerCase())
+                  awaiting.delete(id4);
               }
             }
             const message = event.message;
@@ -4631,7 +5291,7 @@ function createLiveHub(source, emit, makeBadges = createTwitchBadgeCatalog, make
               converted.message.user.badges = displayBadges(resolved, refs);
             if (converted) emit({ type: "event", event: converted });
             if (converted?.type === "message" && message && (refs.length || cosmeticsResolver || avatarLoader)) {
-              const id3 = converted.message.id;
+              const id4 = converted.message.id;
               const value = {
                 refs: [...refs],
                 badges: [...existing],
@@ -4640,11 +5300,11 @@ function createLiveHub(source, emit, makeBadges = createTwitchBadgeCatalog, make
                 signature: JSON.stringify(converted.message.user.badges),
                 addedAt: Date.now()
               };
-              awaiting.set(id3, value);
+              awaiting.set(id4, value);
               while (awaiting.size > 300) awaiting.delete(awaiting.keys().next().value);
               if (viewerLookup && event.platform === "twitch" && message.user.username.toLowerCase() !== channel) {
                 void viewerLookup.get(message.user.username).then((image) => {
-                  if (!valid() || !image || awaiting.get(id3) !== value) return;
+                  if (!valid() || !image || awaiting.get(id4) !== value) return;
                   value.viewerUrl = image;
                   const full = displayBadges(
                     resolveBadges(value.refs, value.badges, value.cosmetics),
@@ -4655,15 +5315,15 @@ function createLiveHub(source, emit, makeBadges = createTwitchBadgeCatalog, make
                   const signature = JSON.stringify(full);
                   if (signature !== value.signature) {
                     value.signature = signature;
-                    emit({ type: "event", event: { type: "badges", messageId: id3, badges: full } });
+                    emit({ type: "event", event: { type: "badges", messageId: id4, badges: full } });
                   }
                 });
               }
               const provider = cosmeticsResolver;
               if (provider && event.platform === "twitch") {
                 void provider.resolve({ id: message.user.id, username: message.user.username }).then((cosmetics) => {
-                  if (!valid() || !cosmetics || awaiting.get(id3) !== value) return;
-                  const retained = awaiting.get(id3);
+                  if (!valid() || !cosmetics || awaiting.get(id4) !== value) return;
+                  const retained = awaiting.get(id4);
                   retained.cosmetics = cosmetics;
                   const full = displayBadges(resolveBadges(retained.refs, retained.badges, cosmetics), retained.refs, retained.username, retained.viewerUrl);
                   const signature = JSON.stringify(full);
@@ -4672,7 +5332,7 @@ function createLiveHub(source, emit, makeBadges = createTwitchBadgeCatalog, make
                     retained.signature = signature;
                     emit({ type: "event", event: {
                       type: "identity",
-                      messageId: id3,
+                      messageId: id4,
                       badges: full,
                       ...namePaint ? { namePaint } : {}
                     } });
@@ -4683,7 +5343,10 @@ function createLiveHub(source, emit, makeBadges = createTwitchBadgeCatalog, make
             }
           },
           onStateChange: (state) => {
-            if (valid()) update(state === "connected" ? { state, error: null } : { state });
+            if (valid()) update(state === "connected" ? { state, error: null } : { state, eventSub: void 0 });
+          },
+          onEventSubHealth: (health) => {
+            if (valid()) update({ eventSub: health });
           },
           onError: (error) => {
             if (valid()) update({ error: error.message });
@@ -4735,8 +5398,8 @@ function createLiveMixer(source, emit, makeBadges = createTwitchBadgeCatalog, ma
         emitStatus();
         return;
       }
-      if (packet.type !== "event") {
-        emit(packet);
+      if (packet.type === "signal") {
+        emit(platform === "youtube" ? { ...packet, signal: { ...packet.signal, source: { ...packet.signal.source, channelName: channel } } } : packet);
         return;
       }
       const event = packet.event;
@@ -4809,6 +5472,7 @@ var kickChatbusSource = {
     void connectKickChat({
       channel: options.channel,
       getEmotes: options.getEmotes,
+      retryInitialLookup: true,
       emitInitialHistory: true,
       initialHistoryLimit: 20,
       signal: controller.signal,
@@ -4871,7 +5535,7 @@ function createYouTubeSource(credentials, connectPublic = connectYouTubeInnertub
       const forwardError = (error) => {
         if (!closed) options.onError?.(error);
       };
-      const pending3 = authenticated ? connectYouTubeChat({
+      const pending4 = authenticated ? connectYouTubeChat({
         videoId: options.channel,
         apiKey,
         accessToken,
@@ -4887,7 +5551,7 @@ function createYouTubeSource(credentials, connectPublic = connectYouTubeInnertub
         onStateChange: forwardState,
         onError: forwardError
       });
-      void pending3.then((connection) => {
+      void pending4.then((connection) => {
         if (closed) connection.close();
         else active = connection;
       }, (error) => {
@@ -4965,7 +5629,7 @@ function createUserCosmeticsResolver(sources = chatbusCosmeticSources, options =
   const ttlMs = options.ttlMs ?? 5 * 6e4;
   const failureTtlMs = options.failureTtlMs ?? 6e4;
   const cache5 = /* @__PURE__ */ new Map();
-  const pending3 = /* @__PURE__ */ new Map();
+  const pending4 = /* @__PURE__ */ new Map();
   const waiting = [];
   let active = 0;
   let closed = false;
@@ -5002,7 +5666,7 @@ function createUserCosmeticsResolver(sources = chatbusCosmeticSources, options =
       const key = (identity.id ?? "") + ":" + username;
       const cached = cache5.get(key);
       if (cached && cached.expires > Date.now()) return Promise.resolve(cached.value);
-      const existing = pending3.get(key);
+      const existing = pending4.get(key);
       if (existing) return existing;
       if (active >= maxActive && waiting.length >= maxQueued) return Promise.resolve(null);
       let start = () => {
@@ -5022,12 +5686,12 @@ function createUserCosmeticsResolver(sources = chatbusCosmeticSources, options =
             resolve(closed ? null : value);
           }, () => resolve(null)).finally(() => {
             active--;
-            pending3.delete(key);
+            pending4.delete(key);
             drain();
           });
         };
       });
-      pending3.set(key, result);
+      pending4.set(key, result);
       if (active < maxActive) start();
       else waiting.push(start);
       return result;
@@ -5068,7 +5732,7 @@ function createHostedLiveServer(options = {}) {
     socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
     socket.destroy();
   };
-  const totalClients = () => [...rooms.values()].reduce((count2, room) => count2 + room.sockets.size, 0);
+  const totalClients = () => [...rooms.values()].reduce((count3, room) => count3 + room.sockets.size, 0);
   const roomKey = (platform, channel) => platform + ":" + channel;
   const getRoom = (platform, channel) => {
     const key = roomKey(platform, channel);

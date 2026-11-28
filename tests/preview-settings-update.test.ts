@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from 'vitest';
-import {updatePreviewFrame,suspendPreviewFrame} from '../src/preview-settings';
+import {updatePreviewFrame,suspendPreviewFrame,createFramePreview,isLiveRangePreview,diffPreviewSettings} from '../src/preview-settings';
 import {DEFAULT_OPTIONS} from '../src/options';
 
 describe('studio preview settings updates',()=>{
@@ -33,5 +33,35 @@ describe('studio preview settings updates',()=>{
     expect(updatePreviewFrame(frame,'chat.html?preview=1&channel=next',DEFAULT_OPTIONS,'http://local',true)).toBe('reload');
     expect(frame.src).toContain('channel=next');
     expect(postMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('transient range preview',()=>{
+  it('coalesces a burst to the latest value and cancels stale scheduled work',()=>{
+    const frames=new Map<number,FrameRequestCallback>();let id=0;
+    const send=vi.fn();
+    const preview=createFramePreview<string>(send,{
+      request:callback=>{frames.set(++id,callback);return id;},
+      cancel:handle=>{frames.delete(handle);},
+    });
+    preview.queue('20');preview.queue('30');preview.queue('40');
+    expect(frames.size).toBe(1);expect(send).not.toHaveBeenCalled();
+    const [handle,run]=Array.from(frames.entries())[0]!;frames.delete(handle);run(0);
+    expect(send).toHaveBeenCalledExactlyOnceWith('40');
+    preview.queue('50');preview.cancel();
+    expect(frames.size).toBe(0);expect(send).toHaveBeenCalledTimes(1);
+    preview.queue('60');
+    expect(frames.size).toBe(1);
+  });
+  it('keeps destructive capacity and timing controls commit-only',()=>{
+    for(const key of ['font','usernameSize','backgroundAlpha','wallSize','wallSpeed','avatarSize','eventFont'] as const)
+      expect(isLiveRangePreview(key)).toBe(true);
+    for(const key of ['max','wallMax','avatarsMax','ttl','repeatWindow','letterEnterMs','eventDuration'] as const)
+      expect(isLiveRangePreview(key)).toBe(false);
+  });
+  it('passes only changed renderer settings',()=>{
+    const previous={fontSize:20,showNames:true,letterEnter:'typewriter'};
+    expect(diffPreviewSettings(previous,{...previous,fontSize:32})).toEqual({fontSize:32});
+    expect(diffPreviewSettings(previous,{...previous})).toEqual({});
   });
 });

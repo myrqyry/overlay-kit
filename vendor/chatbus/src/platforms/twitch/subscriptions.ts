@@ -1,6 +1,8 @@
 import { fetchWithTimeout } from '../../network/fetch';
 import type {
-  TwitchAuth,
+  TwitchLifecycleSubscriptionType,
+  TwitchAuth,TwitchBroadcastNoticeSubscriptionType,
+  TwitchEngagementSubscriptionType,TwitchCharitySubscriptionType,TwitchPowerSubscriptionType,
   TwitchChatSubscriptionType,
   TwitchEventSubSubscription,
   TwitchEventSubSubscriptionType,
@@ -39,6 +41,15 @@ export const TWITCH_SHARED_CHAT_SUBSCRIPTIONS: TwitchSharedChatSubscriptionType[
   'channel.shared_chat.end',
 ];
 
+export const TWITCH_ENGAGEMENT_SUBSCRIPTIONS:TwitchEngagementSubscriptionType[]=[
+  'channel.poll.begin','channel.poll.progress','channel.poll.end',
+  'channel.prediction.begin','channel.prediction.progress','channel.prediction.lock','channel.prediction.end',
+  'channel.goal.begin','channel.goal.progress','channel.goal.end',
+];
+export const TWITCH_CHARITY_SUBSCRIPTIONS:TwitchCharitySubscriptionType[]=['channel.charity_campaign.start','channel.charity_campaign.progress','channel.charity_campaign.stop','channel.charity_campaign.donate'];
+export const TWITCH_POWER_SUBSCRIPTIONS:TwitchPowerSubscriptionType[]=['channel.channel_points_automatic_reward_redemption.add','channel.bits.use','channel.custom_power_up_redemption.add'];
+export const TWITCH_BROADCAST_NOTICE_SUBSCRIPTIONS:TwitchBroadcastNoticeSubscriptionType[]=['channel.shoutout.receive','channel.shoutout.create','channel.ad_break.begin'];
+export const TWITCH_LIFECYCLE_SUBSCRIPTIONS:TwitchLifecycleSubscriptionType[]=['channel.subscribe','channel.subscription.end','channel.subscription.gift','channel.subscription.message','channel.cheer','channel.channel_points_custom_reward_redemption.update','channel.channel_points_custom_reward.add','channel.channel_points_custom_reward.update','channel.channel_points_custom_reward.remove'];
 export const TWITCH_FOLLOW_SUBSCRIPTIONS: TwitchFollowerSubscriptionType[] = ['channel.follow'];
 export const TWITCH_REWARD_SUBSCRIPTIONS: TwitchRewardSubscriptionType[] = [
   'channel.channel_points_custom_reward_redemption.add',
@@ -50,7 +61,7 @@ const CHAT_SUBSCRIPTIONS = new Set<TwitchEventSubSubscriptionType>(DEFAULT_TWITC
 const FOLLOW_SUBSCRIPTIONS = new Set<TwitchEventSubSubscriptionType>(TWITCH_FOLLOW_SUBSCRIPTIONS);
 
 const versionFor = (type: TwitchEventSubSubscriptionType): string => {
-  if (HYPE_TRAIN_SUBSCRIPTIONS.has(type) || type === 'channel.update' || type === 'channel.follow') return '2';
+  if (HYPE_TRAIN_SUBSCRIPTIONS.has(type) || type === 'channel.update' || type === 'channel.follow' || type === 'channel.channel_points_automatic_reward_redemption.add') return '2';
   return '1';
 };
 
@@ -62,7 +73,7 @@ const conditionFor = (
   if (CHAT_SUBSCRIPTIONS.has(type)) {
     return { broadcaster_user_id: broadcasterUserId, user_id: auth.userId };
   }
-  if (FOLLOW_SUBSCRIPTIONS.has(type)) {
+  if (FOLLOW_SUBSCRIPTIONS.has(type)||type.startsWith('channel.shoutout.')) {
     return { broadcaster_user_id: broadcasterUserId, moderator_user_id: auth.userId };
   }
   return { broadcaster_user_id: broadcasterUserId };
@@ -71,9 +82,19 @@ const conditionFor = (
 const scopeRequirementsFor = (type: TwitchEventSubSubscriptionType): readonly (readonly string[])[] => {
   if (HYPE_TRAIN_SUBSCRIPTIONS.has(type)) return [['channel:read:hype_train']];
   if (FOLLOW_SUBSCRIPTIONS.has(type)) return [['moderator:read:followers']];
-  if (type === 'channel.channel_points_custom_reward_redemption.add') {
+  if(type.startsWith('channel.charity_campaign.'))return [['channel:read:charity']];
+  if(type==='channel.bits.use'||type==='channel.custom_power_up_redemption.add')return [['bits:read']];
+  if (type === 'channel.channel_points_custom_reward_redemption.add'||type==='channel.channel_points_automatic_reward_redemption.add') {
     return [['channel:read:redemptions', 'channel:manage:redemptions']];
   }
+  if(type.startsWith('channel.poll.'))return [['channel:read:polls','channel:manage:polls']];
+  if(type.startsWith('channel.prediction.'))return [['channel:read:predictions','channel:manage:predictions']];
+  if(type.startsWith('channel.goal.'))return [['channel:read:goals']];
+  if(type.startsWith('channel.shoutout.'))return [['moderator:read:shoutouts','moderator:manage:shoutouts']];
+  if(type==='channel.ad_break.begin')return [['channel:read:ads']];
+  if(type==='channel.subscribe'||type.startsWith('channel.subscription.'))return [['channel:read:subscriptions']];
+  if(type==='channel.cheer')return [['bits:read']];
+  if(type.startsWith('channel.channel_points_custom_reward'))return [['channel:read:redemptions','channel:manage:redemptions']];
   if (type === 'channel.ban') return [['channel:moderate']];
   return [];
 };

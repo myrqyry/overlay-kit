@@ -1,0 +1,236 @@
+{
+  "commit": "10b4d56",
+  "cpu": "AMD Ryzen 7 7700 8-Core Processor",
+  "logicalCpus": 16,
+  "os": "linux 7.0.0-44-generic",
+  "seconds": 12,
+  "viewport": "1280x720 DPR1; three 640x360 panels",
+  "runs": [
+    {
+      "rate": 5,
+      "sent": 60,
+      "expected": 60,
+      "elapsedMs": 12003,
+      "actualRate": 5,
+      "frameMs": {
+        "samples": 684,
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 33.4,
+        "max": 83.3
+      },
+      "framesOver33": 11,
+      "receiveMs": {
+        "samples": 60,
+        "p50": 1.5,
+        "p95": 4.2,
+        "p99": 16.5,
+        "max": 16.5
+      },
+      "longTasks": {
+        "count": 2,
+        "totalMs": 115,
+        "maxMs": 58
+      },
+      "peak": {
+        "chat": 30,
+        "wall": 30,
+        "avatars": 60,
+        "dom": 1628,
+        "wallDom": 31,
+        "raf": 2,
+        "timers": 70,
+        "observerTargets": 97
+      },
+      "active": {
+        "chat": 30,
+        "wall": 30,
+        "avatars": 60,
+        "dom": 1578,
+        "wallDom": 31,
+        "raf": 2,
+        "timers": 68,
+        "observerTargets": 95
+      },
+      "afterClear": {
+        "chat": 0,
+        "wall": 0,
+        "avatars": 0,
+        "dom": 1,
+        "wallDom": 0,
+        "raf": 0,
+        "timers": 0,
+        "observerTargets": 2
+      },
+      "afterDispose": {
+        "chat": 0,
+        "wall": 0,
+        "avatars": 0,
+        "dom": 0,
+        "wallDom": 0,
+        "raf": 0,
+        "timers": 0,
+        "observerTargets": 0
+      },
+      "heapAfterGcMiB": {
+        "before": 1.25,
+        "afterDispose": 2.24
+      },
+      "rendererTaskMs": 5879,
+      "layoutCount": 719,
+      "errors": []
+    },
+    {
+      "rate": 25,
+      "sent": 300,
+      "expected": 300,
+      "elapsedMs": 12004,
+      "actualRate": 24.99,
+      "frameMs": {
+        "samples": 349,
+        "p50": 33.3,
+        "p95": 66.7,
+        "p99": 116.6,
+        "max": 150
+      },
+      "framesOver33": 111,
+      "receiveMs": {
+        "samples": 300,
+        "p50": 1.4,
+        "p95": 7.2,
+        "p99": 11.1,
+        "max": 15.8
+      },
+      "longTasks": {
+        "count": 25,
+        "totalMs": 1617,
+        "maxMs": 110
+      },
+      "peak": {
+        "chat": 50,
+        "wall": 100,
+        "avatars": 60,
+        "dom": 2835,
+        "wallDom": 108,
+        "raf": 2,
+        "timers": 190,
+        "observerTargets": 210
+      },
+      "active": {
+        "chat": 50,
+        "wall": 100,
+        "avatars": 60,
+        "dom": 2828,
+        "wallDom": 107,
+        "raf": 2,
+        "timers": 187,
+        "observerTargets": 209
+      },
+      "afterClear": {
+        "chat": 0,
+        "wall": 0,
+        "avatars": 0,
+        "dom": 1,
+        "wallDom": 0,
+        "raf": 0,
+        "timers": 0,
+        "observerTargets": 2
+      },
+      "afterDispose": {
+        "chat": 0,
+        "wall": 0,
+        "avatars": 0,
+        "dom": 0,
+        "wallDom": 0,
+        "raf": 0,
+        "timers": 0,
+        "observerTargets": 0
+      },
+      "heapAfterGcMiB": {
+        "before": 1.25,
+        "afterDispose": 2.28
+      },
+      "rendererTaskMs": 10888,
+      "layoutCount": 641,
+      "errors": []
+    },
+    {
+      "rate": 80,
+      "sent": 960,
+      "expected": 960,
+      "elapsedMs": 12042,
+      "actualRate": 79.72,
+      "frameMs": {
+        "samples": 299,
+        "p50": 33.4,
+        "p95": 83.3,
+        "p99": 116.7,
+        "max": 133.4
+      },
+      "framesOver33": 124,
+      "receiveMs": {
+        "samples": 960,
+        "p50": 0.9,
+        "p95": 4.8,
+        "p99": 10.4,
+        "max": 34.1
+      },
+      "longTasks": {
+        "count": 28,
+        "totalMs": 1785,
+        "maxMs": 117
+      },
+      "peak": {
+        "chat": 50,
+        "wall": 100,
+        "avatars": 60,
+        "dom": 2943,
+        "wallDom": 128,
+        "raf": 2,
+        "timers": 228,
+        "observerTargets": 230
+      },
+      "active": {
+        "chat": 50,
+        "wall": 100,
+        "avatars": 60,
+        "dom": 2871,
+        "wallDom": 112,
+        "raf": 2,
+        "timers": 212,
+        "observerTargets": 214
+      },
+      "afterClear": {
+        "chat": 0,
+        "wall": 0,
+        "avatars": 0,
+        "dom": 1,
+        "wallDom": 0,
+        "raf": 0,
+        "timers": 0,
+        "observerTargets": 2
+      },
+      "afterDispose": {
+        "chat": 0,
+        "wall": 0,
+        "avatars": 0,
+        "dom": 0,
+        "wallDom": 0,
+        "raf": 0,
+        "timers": 0,
+        "observerTargets": 0
+      },
+      "heapAfterGcMiB": {
+        "before": 1.26,
+        "afterDispose": 2.38
+      },
+      "rendererTaskMs": 11783,
+      "layoutCount": 1261,
+      "errors": []
+    }
+  ],
+  "browser": "158.0.8127.88",
+  "dirty": true,
+  "sourceNote": "10b4d56 plus the disabled-Constellation GSAP cleanup correction and initial stress harness; benchmark executed before committing this slice.",
+  "hostLoadNote": "Concurrent OBS and build processes were active. Observed /proc/loadavg at the end of the 25 msg/s run: 72.76 55.24 46.46 on 16 logical CPUs. Per-run load recording added after this initial measurement."
+}

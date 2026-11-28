@@ -267,10 +267,58 @@ var TWITCH_SHARED_CHAT_SUBSCRIPTIONS = [
   "channel.shared_chat.update",
   "channel.shared_chat.end"
 ];
+var TWITCH_ENGAGEMENT_SUBSCRIPTIONS = [
+  "channel.poll.begin",
+  "channel.poll.progress",
+  "channel.poll.end",
+  "channel.prediction.begin",
+  "channel.prediction.progress",
+  "channel.prediction.lock",
+  "channel.prediction.end",
+  "channel.goal.begin",
+  "channel.goal.progress",
+  "channel.goal.end"
+];
+var TWITCH_CHARITY_SUBSCRIPTIONS = ["channel.charity_campaign.start", "channel.charity_campaign.progress", "channel.charity_campaign.stop", "channel.charity_campaign.donate"];
+var TWITCH_POWER_SUBSCRIPTIONS = ["channel.channel_points_automatic_reward_redemption.add", "channel.bits.use", "channel.custom_power_up_redemption.add"];
+var TWITCH_LIFECYCLE_SUBSCRIPTIONS = ["channel.subscribe", "channel.subscription.end", "channel.subscription.gift", "channel.subscription.message", "channel.cheer", "channel.channel_points_custom_reward_redemption.update", "channel.channel_points_custom_reward.add", "channel.channel_points_custom_reward.update", "channel.channel_points_custom_reward.remove"];
 var TWITCH_FOLLOW_SUBSCRIPTIONS = ["channel.follow"];
 var HYPE_TRAIN_SUBSCRIPTIONS = new Set(TWITCH_HYPE_TRAIN_SUBSCRIPTIONS);
 var CHAT_SUBSCRIPTIONS = new Set(DEFAULT_TWITCH_CHAT_SUBSCRIPTIONS);
 var FOLLOW_SUBSCRIPTIONS = new Set(TWITCH_FOLLOW_SUBSCRIPTIONS);
+var scopeRequirementsFor = (type) => {
+  if (HYPE_TRAIN_SUBSCRIPTIONS.has(type)) return [["channel:read:hype_train"]];
+  if (FOLLOW_SUBSCRIPTIONS.has(type)) return [["moderator:read:followers"]];
+  if (type.startsWith("channel.charity_campaign.")) return [["channel:read:charity"]];
+  if (type === "channel.bits.use" || type === "channel.custom_power_up_redemption.add") return [["bits:read"]];
+  if (type === "channel.channel_points_custom_reward_redemption.add" || type === "channel.channel_points_automatic_reward_redemption.add") {
+    return [["channel:read:redemptions", "channel:manage:redemptions"]];
+  }
+  if (type.startsWith("channel.poll.")) return [["channel:read:polls", "channel:manage:polls"]];
+  if (type.startsWith("channel.prediction.")) return [["channel:read:predictions", "channel:manage:predictions"]];
+  if (type.startsWith("channel.goal.")) return [["channel:read:goals"]];
+  if (type.startsWith("channel.shoutout.")) return [["moderator:read:shoutouts", "moderator:manage:shoutouts"]];
+  if (type === "channel.ad_break.begin") return [["channel:read:ads"]];
+  if (type === "channel.subscribe" || type.startsWith("channel.subscription.")) return [["channel:read:subscriptions"]];
+  if (type === "channel.cheer") return [["bits:read"]];
+  if (type.startsWith("channel.channel_points_custom_reward")) return [["channel:read:redemptions", "channel:manage:redemptions"]];
+  if (type === "channel.ban") return [["channel:moderate"]];
+  return [];
+};
+var groupKey = (group) => [...group].sort().join("\0");
+var twitchSubscriptionScopeRequirements = (subscriptions) => {
+  const seen = /* @__PURE__ */ new Set();
+  const result = [];
+  for (const type of subscriptions) {
+    for (const group of scopeRequirementsFor(type)) {
+      const key = groupKey(group);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      result.push([...group]);
+    }
+  }
+  return result;
+};
 
 // node_modules/.pnpm/@myrqyry+chatbus@file+vendor+chatbus_debug@4.4.3/node_modules/@myrqyry/chatbus/src/platforms/twitch/connect.ts
 var DEDUPE_TTL_MS = 10 * 60 * 1e3;
@@ -310,7 +358,71 @@ var hypeTrainSubscription = (type) => ({
   scopeRequirements: [HYPE_TRAIN_SCOPE],
   normalizedEventTypes: ["hype-train"]
 });
+var engagementCapability = (id2, kind) => ({
+  id: id2,
+  description: "Observe Twitch " + id2 + " lifecycle.",
+  subscriptions: TWITCH_ENGAGEMENT_SUBSCRIPTIONS.filter((type) => type.startsWith("channel." + kind + ".")).map((type) => ({
+    type,
+    version: "1",
+    condition: "broadcaster",
+    scopeRequirements: twitchSubscriptionScopeRequirements([type]).map((anyOf) => ({ anyOf })),
+    normalizedEventTypes: [kind]
+  }))
+});
 var TWITCH_CAPABILITY_REGISTRY = {
+  subscriptions: { id: "subscriptions", description: "Dedicated subscription lifecycle and gifts.", subscriptions: TWITCH_LIFECYCLE_SUBSCRIPTIONS.slice(0, 4).map((type) => ({
+    type,
+    version: "1",
+    condition: "broadcaster",
+    scopeRequirements: [scope("channel:read:subscriptions")],
+    normalizedEventTypes: type === "channel.subscribe" ? ["subscription", "subscription-received"] : type === "channel.subscription.end" ? ["subscription-end"] : type === "channel.subscription.gift" ? ["gift-subscription"] : ["subscription"]
+  })) },
+  cheers: { id: "cheers", description: "Dedicated cheer events, including anonymous cheers.", subscriptions: [{ type: "channel.cheer", version: "1", condition: "broadcaster", scopeRequirements: [scope("bits:read")], normalizedEventTypes: ["cheer"] }] },
+  "reward-lifecycle": { id: "reward-lifecycle", description: "Reward catalog changes and redemption status updates.", subscriptions: TWITCH_LIFECYCLE_SUBSCRIPTIONS.slice(5).map((type) => ({
+    type,
+    version: "1",
+    condition: "broadcaster",
+    scopeRequirements: [scope("channel:read:redemptions", "channel:manage:redemptions")],
+    normalizedEventTypes: [type.endsWith("redemption.update") ? "reward-update" : "reward-catalog"]
+  })) },
+  shoutouts: { id: "shoutouts", description: "Observe incoming and outgoing shoutouts.", subscriptions: ["channel.shoutout.receive", "channel.shoutout.create"].map((type) => ({
+    type,
+    version: "1",
+    condition: "moderator",
+    scopeRequirements: [scope("moderator:read:shoutouts", "moderator:manage:shoutouts")],
+    normalizedEventTypes: ["shoutout"]
+  })) },
+  ads: { id: "ads", description: "Observe ad break starts.", subscriptions: [{
+    type: "channel.ad_break.begin",
+    version: "1",
+    condition: "broadcaster",
+    scopeRequirements: [scope("channel:read:ads")],
+    normalizedEventTypes: ["ad-break"]
+  }] },
+  charity: { id: "charity", description: "Observe Twitch charity campaign and donation events.", subscriptions: TWITCH_CHARITY_SUBSCRIPTIONS.map((type) => ({
+    type,
+    version: "1",
+    condition: "broadcaster",
+    scopeRequirements: [scope("channel:read:charity")],
+    normalizedEventTypes: [type.endsWith(".donate") ? "donation" : "charity"]
+  })) },
+  "automatic-rewards": { id: "automatic-rewards", description: "Observe automatic Channel Points redemptions (version 2).", subscriptions: [{
+    type: TWITCH_POWER_SUBSCRIPTIONS[0],
+    version: "2",
+    condition: "broadcaster",
+    scopeRequirements: [scope("channel:read:redemptions", "channel:manage:redemptions")],
+    normalizedEventTypes: ["reward-redemption"]
+  }] },
+  "power-ups": { id: "power-ups", description: "Observe paid built-in Power-ups and custom Power-up redemptions.", subscriptions: TWITCH_POWER_SUBSCRIPTIONS.slice(1).map((type) => ({
+    type,
+    version: "1",
+    condition: "broadcaster",
+    scopeRequirements: [scope("bits:read")],
+    normalizedEventTypes: ["reward-redemption"]
+  })) },
+  polls: engagementCapability("polls", "poll"),
+  predictions: engagementCapability("predictions", "prediction"),
+  goals: engagementCapability("goals", "goal"),
   chat: {
     id: "chat",
     description: "Read Twitch chat and the chat-native notices used by overlays.",

@@ -35,3 +35,6 @@ export function normalizeLiveChannel(value:unknown,platform:LivePlatform='twitch
   if(platform==='twitch')return /^[a-z0-9_]{1,25}$/.test(text)?text:null;
   return /^[a-z0-9_-]{1,40}$/.test(text)?text:null;
 }
+
+/** Stable source membership key; YouTube video IDs are case-sensitive. */
+export const liveSourceKey=(platform:string,channel:string)=>platform+':'+(platform==='youtube'?channel:channel.toLowerCase());

@@ -492,7 +492,7 @@ Installed LICENSE
 @myrqyry/chatbus@0.1.0
 Declared license: Elastic-2.0
 
-First-party pinned source snapshot: 9abb1d76826c5f7ce6d5b7c4e8b1215a5242a537
+First-party pinned source snapshot: 3154287af43c99b0153b8c455737ce5bfcbea59d
 Upstream project: https://github.com/myrqyry/chatbus
 Original upstream NOTICE:
 Chatbus

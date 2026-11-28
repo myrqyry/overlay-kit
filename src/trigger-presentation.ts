@@ -58,6 +58,7 @@ export function createTriggerPresentation(
           part.style.setProperty('--particle-rotation',particle.rotationDeg+'deg');
           part.style.setProperty('--particle-scale',String(particle.scale));
           part.style.setProperty('--particle-color',particle.color);
+          part.dataset.paletteRole=['primary','primary-light','success','warning','danger'][i%5];
           part.style.setProperty('--particle-iterations',String(particle.iterations));
           scene.append(part);
         }

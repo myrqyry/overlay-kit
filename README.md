@@ -70,7 +70,7 @@ The local relay must remain running; the control room itself can be closed. Ordi
 pnpm dev:vite
 ```
 
-Open the address printed in the terminal. This starts the editor and synthetic previews without the local Chatbus relay.
+Open the address printed in the terminal. This starts the editor and synthetic previews without the local Chatbus relay. Visual sliders update ready preview frames during dragging, with at most one queued update per animation frame; settings and OBS source links are saved on commit. Capacity, lifetime and animation timing controls apply on commit to avoid transient evictions and animation resets. The canvas toolbar offers per-overlay fixed pixel dimensions and transparency, dark, light, busy and green-screen test backdrops. Fixed canvases render at the chosen viewport dimensions and fit the available panel without stretching. These are local preview settings; set the corresponding Width and Height manually in OBS Browser Source properties. Backdrops are never included in the source URL or actual overlay. Undo/redo in the canvas toolbar (Ctrl+Z / Ctrl+Shift+Z or Ctrl+Y) retains up to 50 committed appearance/settings edits per overlay for the current editor session. Full backup import begins a new history; canvas dimensions and preset-library changes are separate. The inspector Traffic simulator generates bounded local fixture streams at 5, 25 or 80 messages per second for up to 60 seconds, directly into enabled ready chat, wall and avatar previews. Its counter reports generated messages, not delivery acknowledgements. It stops when the editor becomes hidden or closes. Unlike the explicit sample/burst buttons, simulated traffic is never broadcast to ordinary source pages. Chat Content offers opt-in Hide bot commands and Hide emote-only messages; authorized trigger commands still execute before display filtering, and paid cheers, Unicode emoji and mixed text remain visible. Wall Capacity offers total emotes and identical base emotes per message (0 unlimited; 1–20). These limits include message-derived GIF and Unicode artwork when enabled; the optional multi-viewer chorus has its own independent bounded effect budget. Changes affect new arrivals, not already displayed content. Existing URLs retain their original behavior. Optional Chat Content controls expose provider-supplied reply context, first-chat/highlight/reward badges, italic action messages and cheermote bit counts. They can be toggled on existing rows without replacing animated text or artwork. The Test chat metadata button injects a local fixture into the Chat preview only. These controls default off; action messages remain distinct from ordinary repeat groups. No extra provider lookup is required. Readable identity colors (Chat Typography, off by default) adjusts solid usernames and known mention colors to a 4.5:1 contrast target against known opaque uniform fills. Transparent, textured and floating labels retain original colors with a contrasting edge; provider name paints are left untouched. The underlying OBS scene is unknown, so an edge is a readability aid rather than a guaranteed contrast ratio. Username, mention, message, compact-link and timestamp direction are isolated for mixed-script chat. Chat Content also offers optional channel labels and timestamp formats (system locale, 12-hour, 24-hour, seconds, or live relative age). Jumbo emote reactions in Chat Artwork enlarge only one to three ordinary channel emotes at 1.5× or 2×; mixed text and paid cheers retain their regular size. All three controls update existing rows without replacing message artwork.
 
 ### Development
 
@@ -180,6 +180,7 @@ Early preview (v0.1.0). Local relay and browser behavior have existing automated
 | [Overlay triggers](docs/overlay-triggers.md) | Command and channel-event effects |
 | [Name paints](docs/name-paints.md) | 7TV name and message paint rendering |
 | [Preview cosmetics](docs/preview-cosmetic-cache.md) | Synthetic previews and local asset cache |
+| [Runtime performance](docs/runtime-performance.md) | Reproducible browser stress benchmark, cleanup checks and measured limitations |
 | [Twitch subscriber GIFs](docs/twitch-subscriber-gifs.md) | Chat and optional Wall GIF support |
 
 ## License
@@ -189,3 +190,81 @@ Overlay Kit's original project material is **source-available under the [Elastic
 Streamers may use and self-host it on monetized streams. You may modify and redistribute covered software subject to ELv2, including keeping licensing and attribution notices and identifying modified copies. Providing others with substantial Overlay Kit functionality as a hosted or managed service is not permitted under ELv2, even if that service is free. Separate commercial licensing requires written permission from the relevant rights holder.
 
 The source release does not bundle third-party npm implementation code; the normal installation fetches pinned packages directly. See [NOTICE](NOTICE) for project attribution and third-party boundaries, [third-party notices](THIRD_PARTY_NOTICES.txt) for dependency license texts, and [release readiness](docs/release-readiness.md) for distribution verification. Third-party dependencies, platform artwork and remote cosmetics retain their own terms; this license does not grant rights to those materials. The full license text governs in case of any discrepancy.
+
+Events Presentation supports optional per-event text templates. For example, `raid title = Welcome, {viewer}!` and `raid message = {viewer} brought {count} viewers!`. Fields are viewer, channel, platform, count, bits, amount, currency and tier; absent fields retain the default wording. Viewer message quote displays only the actual supplied social-signal message, as bounded plain text. Load examples in the template editor to get started. Both settings preserve existing URLs by default.
+
+Events also supports optional synthesized alert chimes (Bell, Pluck, Arcade, Soft, Auto by event type, or Off). Volume is shared across alerts; type/tier overrides can select or mute individual sounds. Audition in the studio with an event type and optional tier; preview cards are silent to avoid duplicate audio. No audio assets or external requests are needed. Live sources play a cue only as the alert appears. A browser may block audio until user interaction; in OBS, use Interact on the browser source if needed and configure its audio routing. Blocked alerts are not replayed later. Existing URLs stay silent by default.
+
+Events Triggers includes optional milestone priority, a bounded waiting queue (1–24), and minimum cheer/raid/gift-subscription thresholds. A positive minimum requires source-supplied numeric evidence; zero leaves that filter disabled. Priority never interrupts the visible alert and protects queued milestones from ordinary bursts. Each type/tier override card has a Test this override action that replaces the studio Events preview queue with an explicit synthetic fixture, respecting rule precedence; ordinary browser sources do not receive these tests.
+
+The Events preview playback panel supports Pause/Resume, Skip and Replay last with a waiting-alert count. Pause preserves the remaining dwell; arrivals remain bounded by the configured queue. Replay uses the last displayed card without consuming queued alerts. These controls affect only the studio preview. Enable Alert duration indicator under Events Presentation for a countdown line driven by the existing alert deadline (hidden under reduced motion).
+
+Local relay source profiles: open Live source profile in the inspector, name it, Publish & sync, and copy the stable source link into OBS. Committed edits sync without reloading the source; Stop syncing retains the last saved settings. Profiles persist on the local host, and reopening the editor requires an explicit new attachment. Ordinary copy links remain portable immutable snapshots. Profiles do not change provider/channel selection or require relay use for static overlays.
+
+Twitch broadcaster events (local relay): in Accounts choose Enable broadcaster events to separately authorize read-only broadcaster event scopes. Only the authenticated broadcaster’s own channel receives eligible optional subscriptions; other channels and ordinary chat sign-in retain the existing chat-only behavior. The live source status lists confirmed active EventSub types and degraded/revoked status, not inferred subscription success. Hype Train, polls, predictions, goals and charity widgets support active-state recovery; stream state remains available as transport evidence.
+
+### Hype Train and reward presentation
+
+Enable **Hype Train widget** in Events Presentation and choose top or bottom placement. It updates an existing card per Twitch channel from Chatbus Hype Train snapshots, shows a determinate progress bar only when progress and goal are supplied, and removes completed trains after five seconds. Missing expiry is bounded by a five-minute local retention limit. The widget is off by default and retains at most four channels. **Test Hype Train** cycles a synthetic begin, progress, next level, and completion in the Events preview only.
+
+Channel point rewards have a separate trigger toggle (enabled by default). Alerts use the reported reward title and optional viewer input when available. The optional viewer message quote displays the input literally; `{reward}` and `{cost}` are available in event templates when evidence exists. Twitch's real event delivery still requires broadcaster authorization.
+
+### Polls, predictions and creator goals
+
+Refresh broadcaster authorization in Accounts to grant read-only poll, prediction and goal scopes. Enable the individual widgets in Events Presentation; use Test polls, predictions & goals to exercise synthetic lifecycle snapshots in the preview only. Polls display reported vote totals; predictions display points and participant counts separately, including locked, resolved and canceled states. Goals display provider-supplied progress and explicit completion. Missing measurements are not inferred. The persistent widget lane stacks Hype Train and engagement widgets on the same edge. Goal and locked prediction cards remain until completion, replacement or source reset; the bounded widget cache retains at most twelve channel/family entries.
+
+Chat and Wall trigger rules can select an exact reward ID: `reward-redemption:REWARD-ID -> confetti 5s`. Exact case-sensitive selectors win over the generic redemption rule. Use Load rewards to choose from the local relay’s authorized Twitch catalog or observed Kick reward IDs. In browser-direct mode the editor learns Kick reward IDs from live redemptions while the source is connected, without a relay. Observed entries are session-local, not a complete catalog; manual exact IDs still work.
+
+### Shared Event appearance and motion
+
+Events Appearance and per-type/tier overrides now offer Chat Paper, Phosphor, Cut Paper, Ink Wash and Holo Foil alongside the original event appearances. The actual Chat style rules and Wall material registry/resources are shared; Wall filters operate on the card's decorative backing, not its text. Existing event styles and defaults are unchanged. Compatible Chat/Wall one-shot keyframes are selectable in the alert entrance and exit lists. Persistent widget appearance, entrance, completion exit and durations are independently configurable in Events Presentation; progress snapshots do not replay arrival animations. Widget exits run inside the existing five-second completion hold. Continuous wall movement, collision, emote-fragment cinematics and per-letter chat animations are not applied to persistent data cards.
+
+### Charity and Power-ups
+
+Refresh broadcaster authorization to add read-only charity and Bits scopes. The optional Charity campaign widget displays the provider's exact currency and minor-unit precision; a progress bar is shown only if the raised and target currencies match. It supports start, progress, stop and explicit resume, using the shared persistent-widget appearance and motion. Charity donations, automatic Channel Points redemptions and Power-ups have their own event admission toggles. Automatic rewards use EventSub v2, paid built-in Power-ups use Bits Use, and custom Power-ups use their dedicated redemption subscription (broadcaster self-redemptions spend zero Bits). The overlapping Bits Use cheer/custom paths are intentionally ignored rather than issuing duplicate alerts. Free built-in Power-ups are not covered by this subscription selection. Test engagement & charity exercises campaign snapshots; Test charity / rewards / Power-ups cycles four preview-only notifications.
+
+### Colorway palettes
+
+Open the Colorway button in the Control Room toolbar for a searchable palette
+picker and actual color swatches. The editor theme is saved locally in the browser. Each of the four overlay
+inspectors defaults to Use control room theme; select any specific variant or
+Overlay Kit original to override it. Presets retain inheritance rather than
+baking in the current selection. Snapshot links resolve the inherited theme
+when copied; attached named source profiles receive changes automatically
+while syncing is enabled. Classic chat uses theme bubble and
+message colors; Soft Events cards and widgets use theme surface, text and accent
+roles. Wall uses palette accents for halo/trigger effects; avatars use theme
+thought bubbles and nameplates. Viewer paint, emote artwork, creature colors,
+the explicit preview backdrop and named material styles keep their own
+appearance. Original preserves all existing defaults.
+
+The bundled role snapshot comes from the committed Colorway corpus (166 variants
+plus the base), resolving inheritance and variable aliases from active declarations
+rather than historical palette comments. Theme selection is offline and does not
+fetch QSS, fonts, icons, or palettes. Raw role values remain intact; separate web
+foreground roles ensure readable text on opaque theme surfaces. Transparent chat
+bubbles still depend on the actual OBS backdrop. Refresh the snapshot explicitly:
+`node scripts/sync-colorway.mjs --repo=../colorway`; verify the recorded commit
+with `node scripts/sync-colorway.mjs --repo=../colorway --check`.
+Upstream source credits and license are retained in the data and
+`licenses/colorway/`. The editor does not automatically detect OBS's native
+theme or density; users can choose the same variant in both apps.
+
+Twitch shoutouts (sent and received) and ad-break starts are optional alert
+types, disabled by default. Refresh broadcaster authorization to grant the
+read-only shoutout and ads scopes. The new types support the existing
+appearance overrides, chimes, and Chat/Wall trigger rules (`shoutout -> pulse 5s`,
+`ad-break -> pulse 5s`). Templates can use `{target}`, `{direction}` and
+`{duration}` (reported ad seconds) when present. Shoutout audience counts
+are not raid arrivals; ad notifications describe reported starts, not
+individual viewers' actual ad exposure. Test individual overrides in the
+Events preview.
+
+
+### Twitch lifecycle and startup recovery
+
+Refresh broadcaster authorization to include the read-only subscription scope. Dedicated EventSub subscriptions provide subscription starts, gifts, recipient and end lifecycle, resubscription messages and anonymous cheers; chat-native notices remain a fallback for unconfirmed subscriptions. Gift recipients and lifecycle end/update events do not create duplicate purchase alerts. Resubscription alerts support months, streak and message evidence when supplied. Dedicated subscription events do not distinguish Prime from other tier-1 purchases, and Twitch does not deliver an automatic renewal notification for every renewal.
+
+The local relay retrieves authorized current polls, predictions, goals, charity campaigns, Hype Train status and custom reward definitions at startup. Joining browser sources receive current widget snapshots, not historical alerts; a fresh upstream session resets stale broadcast state, while a Twitch socket handoff preserves it. Multiple creator goals can coexist. In Chat or Wall → Triggers → Commands and channel events, choose Load Twitch rewards, select a reward and effect, then Add reward trigger. Exact reward IDs remain editable and the test button affects only the preview. Catalog changes are reflected on reload. This picker uses the local authenticated relay, not a remote reward-catalog service.
+
+Free built-in Power-ups have no documented delivery in the selected EventSub transports. Private moderation/management scopes are not requested. The local fixture relay and Chromium tests verify the implemented behavior, but real broadcaster authorization, live delivery and native OBS CEF still require an authenticated runtime check.

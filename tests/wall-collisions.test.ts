@@ -205,3 +205,49 @@ describe('emote wall collision path and lifecycle',()=>{
     expect(clock.pending()).toBe(0);
   });
 });
+
+it('reads geometry only on invalidation, including delayed artwork, resize and relocation',()=>{
+  const clock=frameClock();
+  let notify:ResizeObserverCallback;
+  const observed=new Set<Element>();
+  class Observer {
+    constructor(callback:ResizeObserverCallback){notify=callback;}
+    observe(element:Element){observed.add(element);}
+    unobserve(element:Element){observed.delete(element);}
+    disconnect(){observed.clear();}
+  }
+  vi.stubGlobal('ResizeObserver',Observer);
+  let reads=0,rootWidth=400,artWidth=0,left=20;
+  const root=document.createElement('div'), item=document.createElement('div');
+  const read=(value:()=>number)=>({get(){reads++;return value();}});
+  Object.defineProperties(root,{clientWidth:read(()=>rootWidth),clientHeight:read(()=>200)});
+  Object.defineProperties(item,{offsetWidth:read(()=>artWidth),offsetHeight:read(()=>40),offsetLeft:read(()=>left),offsetTop:read(()=>20)});
+  root.append(item);
+  const field=createWallCollisions(root);
+  const resize=(target:Element)=>notify!([{target} as ResizeObserverEntry],{} as ResizeObserver);
+  try{
+    field.track('one',item);
+    expect(observed.size).toBe(0);
+    field.setEnabled(true);
+    expect(observed).toEqual(new Set([root,item]));
+    clock.step(16);
+    expect(item.style.translate).toBe('');
+    artWidth=80;resize(item);clock.step(32);
+    expect(item.style.translate).not.toBe('');
+    const initialReads=reads;
+    for(let n=3;n<20;n++)clock.step(n*16);
+    expect(reads).toBe(initialReads);
+    rootWidth=100;resize(root);clock.step(320);
+    expect(reads).toBeGreaterThan(initialReads);
+    expect(Number.parseFloat(item.style.translate)+left).toBeLessThanOrEqual(20.01);
+    left=0;field.relocate('one');clock.step(336);
+    const relocatedReads=reads;
+    clock.step(352);
+    expect(reads).toBe(relocatedReads);
+    field.untrack('one');
+    expect(observed.has(item)).toBe(false);
+    expect(clock.pending()).toBe(0);
+    field.setEnabled(false);
+    expect(observed.size).toBe(0);
+  }finally{field.dispose();}
+});

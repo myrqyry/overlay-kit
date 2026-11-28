@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="128" viewBox="0 0 192 128">
+  <filter id="pigment" x="0" y="0" width="100%" height="100%">
+    <feTurbulence type="fractalNoise" baseFrequency=".045 .065" numOctaves="4" seed="53" stitchTiles="stitch"/>
+    <feColorMatrix type="matrix" values="0 0 0 0 .05  0 0 0 0 .11  0 0 0 0 .15  1.6 0 0 0 -.62"/>
+  </filter>
+  <rect width="192" height="128" filter="url(#pigment)" opacity=".72"/>
+</svg>

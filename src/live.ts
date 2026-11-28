@@ -31,11 +31,10 @@ export function fromChatbusEvent(event: ChatEvent): OverlayLiveEvent | null {
   if (event.type === 'system') {
     const data = record(event.data);
     if (data?.kind === 'chat-clear') return { type: 'clear' };
-    if (data?.kind === 'chat-clear-user' && (event.user?.id || event.user?.username)) {
-      return { type: 'user-clear',
-        ...(event.user?.id ? { userId: event.user.id } : {}),
-        ...(event.user?.username ? { username: event.user.username } : {}),
-      };
+    if (data?.kind === 'chat-clear-user') {
+      const userId=event.user?.id??(typeof data.targetUserId==='string'?data.targetUserId:undefined);
+      const username=event.user?.username??(typeof data.targetUsername==='string'?data.targetUsername:undefined);
+      if(userId||username)return {type:'user-clear',...(userId?{userId}:{}),...(username?{username}:{})};
     }
   }
   if (!event.message || !['message', 'cheer', 'subscription'].includes(event.type)) return null;

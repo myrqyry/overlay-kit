@@ -1,3 +1,4 @@
+import {createResizePool, type ResizePool} from './resize-pool';
 /** Single-wall, opt-in physical motion. The collision path owns only the
  * individual CSS translate property; entrance/exit artwork and style filters
  * remain independent. No external physics engine or per-emote RAF loops.
@@ -83,6 +84,8 @@ type Tracked = {
   baseX: number;
   baseY: number;
   ready: boolean;
+  geometryDirty: boolean;
+  stopResize?: () => void;
 };
 const hash = (value: string) => {
   let result = 2166136261;
@@ -95,8 +98,9 @@ const velocity = (id: string, speed: number) => {
   return { vx: Math.cos(angle) * amount, vy: Math.sin(angle) * amount };
 };
 
-export function createWallCollisions(root: HTMLElement) {
+export function createWallCollisions(root: HTMLElement, pool: ResizePool = createResizePool()) {
   const entries = new Map<string, Tracked>();
+  let rootWidth = 0, rootHeight = 0, rootDirty = true;
   const win = root.ownerDocument.defaultView;
   const media = win?.matchMedia?.('(prefers-reduced-motion: reduce)');
   let enabled = false;
@@ -113,62 +117,94 @@ export function createWallCollisions(root: HTMLElement) {
     for (const entry of entries.values()) {
       entry.element.style.translate = '';
       entry.ready = false;
+      entry.geometryDirty = true;
     }
   };
   const canRun = () => !disposed && enabled && !media?.matches
-    && entries.size > 0 && root.clientWidth > 0 && root.clientHeight > 0
+    && entries.size > 0
     && typeof win?.requestAnimationFrame === 'function';
   const schedule = () => {
-    if (!canRun() || frame !== undefined) return;
+    if (!canRun() || frame !== undefined || (!rootDirty && !(rootWidth > 0 && rootHeight > 0))) return;
     frame = win!.requestAnimationFrame(tick);
   };
   const tick = (time: number) => {
     frame = undefined;
     if (!canRun()) return;
+    if (rootDirty || !pool.available) {
+      rootWidth = root.clientWidth;
+      rootHeight = root.clientHeight;
+      rootDirty = false;
+    }
+    if (!(rootWidth > 0 && rootHeight > 0)) { lastTime = undefined; return; }
     const elapsed = lastTime === undefined ? 1 / 60 : (time - lastTime) / 1000;
     lastTime = time;
     const ready: Tracked[] = [];
     for (const entry of entries.values()) {
       if (!entry.element.isConnected && root.isConnected) continue;
-      const width = entry.element.offsetWidth, height = entry.element.offsetHeight;
-      if (width <= 0 || height <= 0) continue;
-      if (!entry.ready) {
-        entry.baseX = entry.element.offsetLeft;
-        entry.baseY = entry.element.offsetTop;
-        entry.body.x = entry.baseX;
-        entry.body.y = entry.baseY;
-        entry.ready = true;
+      // Layout is sampled only when a resize or explicit relocation invalidates
+      // the cached geometry. Read all changed bodies before writing translates.
+      // Older hosts without ResizeObserver retain the previous polling behavior.
+      if (entry.geometryDirty || !pool.available) {
+        entry.geometryDirty = false;
+        entry.body.width = entry.element.offsetWidth;
+        entry.body.height = entry.element.offsetHeight;
+        if (entry.body.width > 0 && entry.body.height > 0 && !entry.ready) {
+          entry.baseX = entry.element.offsetLeft;
+          entry.baseY = entry.element.offsetTop;
+          entry.body.x = entry.baseX;
+          entry.body.y = entry.baseY;
+          entry.ready = true;
+        }
       }
-      entry.body.width = width;
-      entry.body.height = height;
-      ready.push(entry);
+      if (entry.ready && entry.body.width > 0 && entry.body.height > 0) ready.push(entry);
     }
-    advanceWallCollisions(ready.map(entry => entry.body), root.clientWidth, root.clientHeight, elapsed);
+    advanceWallCollisions(ready.map(entry => entry.body), rootWidth, rootHeight, elapsed);
     for (const entry of ready) {
       const dx = entry.body.x - entry.baseX, dy = entry.body.y - entry.baseY;
       entry.element.style.translate = `${dx.toFixed(2)}px ${dy.toFixed(2)}px`;
     }
-    schedule();
+    if (ready.length || !pool.available) schedule();
+    else lastTime = undefined;
   };
   const onPreferenceChange = () => {
     stop();
     if (media?.matches) reset();
-    else schedule();
+    else { rootDirty = true; schedule(); }
   };
   media?.addEventListener?.('change', onPreferenceChange);
-  const observer = typeof ResizeObserver !== 'undefined'
-    ? new ResizeObserver(() => { if (canRun()) schedule(); }) : undefined;
-  let observing = false;
+  let stopRootResize: (() => void) | undefined;
+  const observeEntry = (entry: Tracked) => {
+    entry.stopResize = pool.subscribe([entry.element], () => {
+      entry.geometryDirty = true;
+      schedule();
+    });
+  };
+  const stopObserving = () => {
+    stopRootResize?.();
+    stopRootResize = undefined;
+    for (const entry of entries.values()) {
+      entry.stopResize?.();
+      entry.stopResize = undefined;
+    }
+  };
 
   return {
     track(id: string, element: HTMLElement) {
       if (disposed) return;
       const vector = velocity(id, speed);
-      entries.set(id, {
+      const previous = entries.get(id);
+      if (previous) {
+        previous.stopResize?.();
+        previous.element.style.translate = '';
+      }
+      const entry: Tracked = {
         element,
         body: { x: 0, y: 0, width: 0, height: 0, ...vector },
-        baseX: 0, baseY: 0, ready: false,
-      });
+        baseX: 0, baseY: 0, ready: false, geometryDirty: true,
+      };
+      entries.set(id, entry);
+      if (enabled && pool.available) observeEntry(entry);
+      if (!pool.available) rootDirty = true;
       schedule();
     },
     relocate(id: string) {
@@ -176,6 +212,8 @@ export function createWallCollisions(root: HTMLElement) {
       if (!entry) return;
       entry.element.style.translate = '';
       entry.ready = false;
+      entry.geometryDirty = true;
+      if (!pool.available) rootDirty = true;
       schedule();
     },
     untrack(id: string, preserveExitPosition = false) {
@@ -184,6 +222,7 @@ export function createWallCollisions(root: HTMLElement) {
       // Expiring visuals keep their last physical position until the separate
       // artwork exit completes. Moderation/removal clears the transform.
       if (!preserveExitPosition) entry.element.style.translate = '';
+      entry.stopResize?.();
       entries.delete(id);
       if (!entries.size) stop();
     },
@@ -202,8 +241,11 @@ export function createWallCollisions(root: HTMLElement) {
       stop();
       reset();
       // Do not add even a passive resize observer to default CSS paths.
-      if (next && observer && !observing) { observer.observe(root); observing = true; }
-      else if (!next && observing) { observer?.disconnect(); observing = false; }
+      rootDirty = true;
+      if (next && pool.available) {
+        stopRootResize = pool.subscribe([root], () => { rootDirty = true; schedule(); });
+        for (const entry of entries.values()) observeEntry(entry);
+      } else stopObserving();
       schedule();
     },
     dispose() {
@@ -211,9 +253,8 @@ export function createWallCollisions(root: HTMLElement) {
       disposed = true;
       stop();
       reset();
+      stopObserving();
       entries.clear();
-      if (observing) observer?.disconnect();
-      observing = false;
       media?.removeEventListener?.('change', onPreferenceChange);
     },
   };

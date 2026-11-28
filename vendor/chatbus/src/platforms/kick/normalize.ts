@@ -149,7 +149,7 @@ export function normalizeKickEvent(
         ...base,
         id: event.data.id,
         type: 'message-delete',
-        data: { messageId: event.data.message?.id },
+        data: { messageId: event.data.message?.id ?? event.data.id },
       };
     case 'UserBanned': {
       const user = event.data.user?.username
@@ -181,7 +181,7 @@ export function normalizeKickEvent(
           username: event.data.username,
           displayName: event.data.username,
         },
-        data: { months: event.data.months },
+        data: { months: event.data.months,...(typeof event.data.months==='number'&&event.data.months>1?{subscriptionPhase:'resub'}:{}) },
       };
     case 'GiftedSubscriptions':
       return {
@@ -194,8 +194,38 @@ export function normalizeKickEvent(
               displayName: event.data.gifter_username,
             }
           : undefined,
-        data: { giftedUsernames: event.data.gifted_usernames ?? [] },
+        data: { giftedUsernames: event.data.gifted_usernames ?? [],subscriptionPhase:'gift',...(Array.isArray(event.data.gifted_usernames)&&event.data.gifted_usernames.length&&event.data.gifted_usernames.every(n=>typeof n==='string'&&n.trim())?{count:event.data.gifted_usernames.length}:{}) },
       };
+    case 'KicksGifted': {
+      const {gift_transaction_id:transaction,sender,gift,message,created_at}=event.data;
+      const text=(v:unknown,max:number)=>typeof v==='string'&&v.trim()&&v.length<=max?v.trim():undefined;
+      if(!text(transaction,128)||!isRecord(sender)||!isRecord(gift))return null;
+      const username=text(sender.username,64);
+      const userId=typeof sender.id==='number'&&Number.isSafeInteger(sender.id)&&sender.id>0?String(sender.id):text(sender.id,128);
+      const amount=gift.amount;
+      if(!username||!userId||typeof amount!=='number'||!Number.isSafeInteger(amount)||amount<=0)return null;
+      return {
+        ...base,id:text(transaction,128),type:'donation',
+        timestamp:timestampFrom(typeof created_at==='string'?created_at:undefined,now),
+        user:{platform:'kick',id:userId,username,displayName:username,...(text(sender.username_color,16)?{color:text(sender.username_color,16)}:{})},
+        data:{source:'kick-native',kickGift:{amount,name:text(gift.name,100),type:text(gift.type,64),tier:text(gift.tier,64),quote:typeof message==='string'?message.slice(0,240):undefined}},
+      };
+    }
+    case 'RewardRedeemed': {
+      const p=event.data,r=isRecord(p.reward)?p.reward:{};
+      const text=(v:unknown,max:number)=>typeof v==='string'&&v.trim()&&v.length<=max?v.trim():undefined;
+      const numericId=(v:unknown)=>typeof v==='number'&&Number.isSafeInteger(v)&&v>0?String(v):typeof v==='string'&&/^[1-9][0-9]{0,19}$/.test(v)?v:undefined;
+      const userId=numericId(p.user_id),username=text(p.username,64);
+      const flatId=text(p.reward_id,128),nestedId=text(r.id,128);
+      const title=text(p.reward_title,100)??text(r.title,100);
+      if(!userId||!username||!title||(flatId&&nestedId&&flatId!==nestedId))return null;
+      if(p.channel_id!==undefined&&(!numericId(p.channel_id)||context.channelId&&numericId(p.channel_id)!==context.channelId))return null;
+      const redemptionId=text(p.redemption_id,128);
+      const cost=typeof r.cost==='number'&&Number.isSafeInteger(r.cost)&&r.cost>=0?r.cost:undefined;
+      return {...base,type:'reward-redemption',id:redemptionId,
+        user:{platform:'kick',id:userId,username,displayName:username},
+        data:{source:'kick-native',redemptionId,userInput:typeof p.user_input==='string'?p.user_input.slice(0,240):undefined,reward:{id:flatId??nestedId,title,cost}}};
+    }
     case 'ChannelSubscription':
       return {
         ...base,
@@ -213,19 +243,40 @@ export function normalizeKickEvent(
           ? { platform: 'kick', username: event.data.gifter_username, displayName: event.data.gifter_username }
           : undefined,
         data: {
-          kind: 'lucky-gift-subscriptions',
+          kind: 'lucky-gift-subscriptions',subscriptionPhase:'gift',
+          ...(Array.isArray(event.data.gifted_usernames)&&event.data.gifted_usernames.length&&event.data.gifted_usernames.every(n=>typeof n==='string'&&n.trim())?{count:event.data.gifted_usernames.length}:{}),
           giftedUsernames: event.data.gifted_usernames ?? [],
           event: event.data,
         },
       };
+    case 'StreamerIsLive':
+    case 'StopStreamBroadcast': {
+      const stream=event.data.livestream;
+      if(!isRecord(stream))return null;
+      const numericId=(v:unknown)=>typeof v==='number'&&Number.isSafeInteger(v)&&v>0?String(v):typeof v==='string'&&/^[1-9][0-9]{0,19}$/.test(v)?v:undefined;
+      const streamId=numericId(stream.id),owner=stream.channel_id,nestedOwner=isRecord(stream.channel)?stream.channel.id:undefined;
+      if(!streamId||(!numericId(owner)&&!numericId(nestedOwner)))return null;
+      for(const value of [owner,nestedOwner])if(value!==undefined&&(!numericId(value)||context.channelId&&numericId(value)!==context.channelId))return null;
+      const live=event.type==='StreamerIsLive';
+      return {...base,type:live?'stream-online':'stream-offline',data:{source:'kick-native',streamId,title:live&&typeof stream.session_title==='string'?stream.session_title.trim().slice(0,200):undefined}};
+    }
     case 'StreamHost':
       return { ...base, type: 'system', data: { kind: 'host', ...event.data } };
     case 'UserUnbanned':
       return { ...base, id: event.data.id, type: 'system', data: { kind: 'user-unbanned', ...event.data } };
-    case 'PinnedMessageCreated':
-      return { ...base, type: 'system', data: { kind: 'pinned-message-created', ...event.data } };
+    case 'PinnedMessageCreated': {
+      const p=event.data.message;
+      if(!isRecord(p)||typeof p.id!=='string'||!p.id.trim()||p.id.length>128||
+         typeof p.content!=='string'||!p.content.trim()||!isRecord(p.sender)||
+         typeof p.sender.username!=='string'||!p.sender.username.trim())return null;
+      const text=parseKickMessageContent(p.content.slice(0,4096)).text.slice(0,500);
+      const duration=event.data.duration;
+      return {...base,type:'message-pin',data:{source:'kick-native',messageId:p.id,text,username:p.sender.username.slice(0,64),
+        pinnedBy:typeof event.data.pinnedBy?.username==='string'?event.data.pinnedBy.username.slice(0,64):undefined,
+        expiresAtMs:typeof duration==='number'&&Number.isSafeInteger(duration)&&duration>0&&duration<=86400?base.timestamp+duration*1000:undefined}};
+    }
     case 'PinnedMessageDeleted':
-      return { ...base, id: event.data.id, type: 'system', data: { kind: 'pinned-message-deleted', ...event.data } };
+      return {...base,type:'message-unpin',data:{source:'kick-native',messageId:event.data.message?.id??event.data.id}};
     case 'PollUpdate':
       return { ...base, type: 'system', data: { kind: 'poll-update', ...event.data } };
     case 'PollDelete':

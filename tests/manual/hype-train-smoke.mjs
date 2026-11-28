@@ -1,0 +1,45 @@
+// Real studio/isolated source; synthetic event sequence never leaks.
+import assert from 'node:assert/strict';
+import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {createServer} from 'vite';
+const root=resolve(import.meta.dirname,'../..');
+const {chromium}=await import(pathToFileURL(resolve(process.env.PLAYWRIGHT_ENTRY??resolve(root,'../neural-field-notes/node_modules/playwright/index.mjs'))).href);
+const server=await createServer({root,cacheDir:'node_modules/.vite-hype-smoke',server:{host:'127.0.0.1',port:0},logLevel:'error'});
+let browser;
+try{
+ await server.listen();
+ browser=await chromium.launch({executablePath:process.env.BROWSER_BIN??'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
+ const page=await browser.newPage({viewport:{width:1440,height:1000}}),source=await browser.newPage();
+ const errors=[];for(const p of [page,source])p.on('pageerror',e=>errors.push(e.message));
+ const base=server.resolvedUrls.local[0];
+ await source.goto(base+'events.html?live=0&hypeTrain=1');
+ await page.addInitScript(()=>localStorage.setItem('myrqyry-overlay-kit-preview-enabled-v1',JSON.stringify({wall:false,chat:false,avatars:false,events:true})));
+ await page.goto(base+'?hypeTrain=1&eventQuote=1&eventMotion=none&eventExit=none');
+ await page.locator('#edit-events').click();
+ await page.locator('#events-preview[data-preview-ready=true]').waitFor();
+ const frame=page.frameLocator('#events-preview');
+ await page.evaluate(()=>{const f=document.querySelector('#events-preview');const u=new URL(f.src);u.searchParams.set('live','0');f.dataset.previewReady='false';f.src=u.href;});
+ await page.locator('#events-preview[data-preview-ready=true]').waitFor();
+ const test=page.locator('#send-hype'),card=frame.locator('.overlay-hype-train-card');
+ await test.click();await card.getByText('Level 1',{exact:true}).waitFor();
+ await card.evaluate(el=>window.hypeProbe=el);
+ assert.equal(await card.locator('progress').evaluate(el=>el.value/el.max),.2);
+ await test.click();await card.getByText('450 / 500 points',{exact:true}).waitFor();
+ assert.equal(await card.evaluate(el=>el===window.hypeProbe),true);
+ await test.click();await card.getByText('Level 2',{exact:true}).waitFor();
+ await page.locator('#search-options').fill('Hype Train placement');
+ await page.locator('#opt-eventHypePosition').selectOption('bottom');
+ await frame.locator('.overlay-hype-trains[data-position=bottom]').waitFor();
+ assert.equal(await card.evaluate(el=>el===window.hypeProbe),true);
+ await test.click();await card.getByText('Hype Train complete · preview',{exact:true}).waitFor();
+ assert.equal(await card.locator('progress').count(),0);
+ await page.evaluate(()=>{const f=document.querySelector('#events-preview'),now=Date.now();f.contentWindow.postMessage({type:'overlay-kit-event-preview',replace:true,signal:{schemaVersion:1,producer:'chatbus',source:{platform:'twitch',channelName:'preview',origin:'test'},event:{type:'reward-redemption',id:'reward',occurredAtMs:now,receivedAtMs:now},actor:{platform:'twitch',username:'Fox'},reward:{title:'Pick a song',cost:500,input:'<b>Play jazz</b>'}}},location.origin);});
+ await frame.locator('.overlay-event-message').getByText('Fox redeemed Pick a song!',{exact:true}).waitFor();
+ assert.equal(await frame.locator('.overlay-event-quote').textContent(),'<b>Play jazz</b>');
+ assert.equal(await frame.locator('.overlay-event-quote b').count(),0);
+ await card.waitFor({state:'detached'});
+ assert.equal(await source.locator('.overlay-hype-train-card,.overlay-event-alert').count(),0);
+ assert.deepEqual(errors,[]);
+ console.log({realWidget:true,progressInPlace:true,placementHotUpdate:true,completedAndRemoved:true,rewardTitleAndLiteralInput:true,sourceIsolation:true});
+}finally{await browser?.close();await server.close();}

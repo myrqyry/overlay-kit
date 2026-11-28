@@ -1,3 +1,4 @@
+import {EVENT_SOUNDS} from '../src/event-chimes';
 import {
   ALERT_KINDS, EVENT_ACCENTS, EVENT_ENTRANCES, EVENT_EXITS, EVENT_FAMILIES, EVENT_STYLES,
   parseEventOverrides, serializeEventOverrides,
@@ -6,7 +7,7 @@ import {
 
 const TYPE_LABELS: Record<AlertKind,string> = {
   subscription:'Subscription', 'gift-subscription':'Gift subscription', raid:'Raid',
-  follow:'Follow', cheer:'Cheer', donation:'Donation', 'reward-redemption':'Reward redemption',
+  follow:'Follow', cheer:'Cheer', donation:'Donation', 'reward-redemption':'Reward redemption',shoutout:'Shoutout','ad-break':'Ad break',
 };
 const FIELDS: readonly {key:keyof EventVisualSettings;label:string;choices?:readonly string[];min?:number;max?:number;step?:number}[] = [
   {key:'style',label:'Appearance',choices:EVENT_STYLES},
@@ -17,10 +18,11 @@ const FIELDS: readonly {key:keyof EventVisualSettings;label:string;choices?:read
   {key:'exit',label:'Exit',choices:EVENT_EXITS},
   {key:'exitMs',label:'Exit duration',min:100,max:1500,step:20},
   {key:'fontSize',label:'Text size',min:16,max:80,step:1},
+  {key:'sound',label:'Chime',choices:EVENT_SOUNDS},
 ];
 
 /** Compact, dependency-free repeater for presentation-only event overrides. */
-export function createEventOverridesEditor(onChange:(serialized:string)=>void){
+export function createEventOverridesEditor(onChange:(serialized:string)=>void,onTest?:(override:EventOverride)=>void){
   const element=document.createElement('div');
   element.className='event-overrides-editor';
   let overrides:EventOverride[]=[];
@@ -77,7 +79,7 @@ export function createEventOverridesEditor(onChange:(serialized:string)=>void){
     if(!overrides.length){
       const empty=document.createElement('p');
       empty.className='event-override-empty';
-      empty.textContent='Add a rule to change appearance or motion for one event type, or for a specific subscription tier.';
+      empty.textContent='Add a rule to change appearance, motion or chime for one event type, or for a specific subscription tier.';
       element.append(empty);
       return;
     }
@@ -136,6 +138,11 @@ export function createEventOverridesEditor(onChange:(serialized:string)=>void){
         grid.append(field(definition.label,control));
       }
       card.append(grid);
+      if(onTest){
+        const test=document.createElement('button');test.type='button';test.className='event-override-test';
+        test.textContent='Test this override';test.addEventListener('click',()=>onTest(override));
+        card.append(test);
+      }
       element.append(card);
     });
   };

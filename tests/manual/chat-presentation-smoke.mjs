@@ -1,0 +1,57 @@
+// Real preview settings, relative clock, artwork sizing and channel labels.
+import assert from 'node:assert/strict';
+import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {createServer} from 'vite';
+const root=resolve(import.meta.dirname,'../..');
+const {chromium}=await import(pathToFileURL(resolve(process.env.PLAYWRIGHT_ENTRY??resolve(root,'../neural-field-notes/node_modules/playwright/index.mjs'))).href);
+const server=await createServer({root,cacheDir:'node_modules/.vite-chat-presentation-smoke',server:{host:'127.0.0.1',port:0},logLevel:'error'});
+let browser;
+try{
+ await server.listen();
+ browser=await chromium.launch({executablePath:process.env.BROWSER_BIN??'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
+ const page=await browser.newPage({viewport:{width:1440,height:1000}});
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(server.resolvedUrls.local[0]+'?ttl=120&enter=none&size=40');
+ await page.locator('#edit-chat').click();
+ await page.locator('#chat-preview[data-preview-ready=true]').waitFor();
+ const frame=page.frameLocator('#chat-preview');
+ await page.evaluate(()=>{
+  const channel=new BroadcastChannel('myrqyry-overlay-kit-v1');
+  const art={type:'emote',emote:{id:'k',code:'Kappa',url:'/assets/smile.svg',overlays:[],modifiers:[]}};
+  const message={id:'jumbo',timestamp:Date.now(),platform:'twitch',channelName:'streamer-one',user:{name:'Viewer',badges:[]},parts:[art,{type:'text',text:' '},art]};
+  channel.postMessage({type:'message',message});
+  channel.postMessage({type:'message',message:{...message,id:'mixed',channelName:'streamer-two',parts:[art,{type:'text',text:'hello'}]}});
+  channel.close();
+ });
+ const row=frame.locator('[data-message-id=jumbo]'),mixed=frame.locator('[data-message-id=mixed]');
+ await row.waitFor();await mixed.waitFor();
+ await row.locator('img').first().evaluate(el=>el.decode());
+ await row.evaluate(el=>window.presentationProbe={row:el,body:el.querySelector('.overlay-message-content'),art:el.querySelector('.overlay-emote')});
+ assert.equal(await row.locator('.overlay-emote').first().evaluate(el=>el.getBoundingClientRect().height),40);
+ await page.locator('#search-options').fill('Jumbo emote reactions');await page.locator('#opt-jumboEmotes').selectOption('2x');
+ await page.waitForFunction(()=>document.querySelector('#chat-preview').contentDocument.querySelector('[data-message-id=jumbo] .overlay-emote').style.height==='80px');
+ assert.equal(await row.locator('.overlay-emote').first().evaluate(el=>el.getBoundingClientRect().height),80);
+ assert.equal(await mixed.locator('.overlay-emote').first().evaluate(el=>el.getBoundingClientRect().height),40);
+ await page.locator('#search-options').fill('Channel labels');await page.locator('#opt-showChannel').check();
+ await row.locator('.overlay-channel-label').waitFor();
+ assert.equal(await row.locator('.overlay-channel-label').textContent(),'streamer-one');
+ assert.equal(await mixed.locator('.overlay-channel-label').textContent(),'streamer-two');
+ await page.locator('#search-options').fill('Timestamps');await page.locator('#opt-showTimestamp').check();
+ await row.locator('time').waitFor();
+ await page.locator('#search-options').fill('Timestamp format');await page.locator('#opt-timestampFormat').selectOption('relative');
+ await page.waitForFunction(()=>/ago|now/.test(document.querySelector('#chat-preview').contentDocument.querySelector('[data-message-id=jumbo] time')?.textContent??''));
+ const before=await row.locator('time').textContent();
+ await page.waitForFunction(before=>document.querySelector('#chat-preview').contentDocument.querySelector('[data-message-id=jumbo] time')?.textContent!==before,before);
+ const after=await row.locator('time').textContent();
+ assert.notEqual(after,before);
+ assert.ok(await row.evaluate(el=>window.presentationProbe.row===el&&window.presentationProbe.body===el.querySelector('.overlay-message-content')&&window.presentationProbe.art===el.querySelector('.overlay-emote')));
+ const url=new URL(await page.locator('#chat-url').evaluate(el=>el.href));
+ assert.equal(url.searchParams.get('jumboEmotes'),'2x');assert.equal(url.searchParams.get('timestampFormat'),'relative');assert.equal(url.searchParams.get('channelLabel'),'1');
+ await page.locator('#opt-timestampFormat').selectOption('24h');
+ await page.waitForFunction(()=>/^\d\d:\d\d$/.test(document.querySelector('#chat-preview').contentDocument.querySelector('[data-message-id=jumbo] time')?.textContent??''));
+ await page.locator('#search-options').fill('Jumbo emote reactions');await page.locator('#opt-jumboEmotes').selectOption('off');
+ await page.waitForFunction(()=>document.querySelector('#chat-preview').contentDocument.querySelector('[data-message-id=jumbo] .overlay-emote').style.height==='40px');
+ assert.deepEqual(errors,[]);
+ console.log({jumboHeight:80,mixedHeight:40,channels:['streamer-one','streamer-two'],relativeBefore:before,relativeAfter:after,sameNodes:true,urlRoundTrip:true});
+}finally{await browser?.close();await server.close();}

@@ -49,3 +49,9 @@
     drop-shadow(-1px -1px 0 rgba(255, 253, 241, .77))
     drop-shadow(2px 2px 1px rgba(44, 37, 53, .47));
 }
+
+/* Colorway supplies the optional halo hue, without recoloring source pixels. */
+body[data-colorway] [data-wall-finish="halo"] {
+ --wall-edge-filter:drop-shadow(0 0 3px color-mix(in srgb,var(--cw-primary) 80%,transparent))
+ drop-shadow(0 0 9px color-mix(in srgb,var(--cw-primary-light) 45%,transparent));
+}

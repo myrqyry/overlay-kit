@@ -1,3 +1,4 @@
+import type {EventSubHealth} from '../src/live-client';
 /** Transport-neutral live presentation/mixer core shared by Node relay and
  * static browser clients. No Node APIs or provider credentials. */
 import {mergeBadges,createKickBadgeCatalog,type KickBadgeCatalog,type Badge,type BadgeRef,type ChatConnectionState,type ChatEvent,type EmoteSet,type SocialSignalV1} from '@myrqyry/chatbus';
@@ -10,6 +11,7 @@ import {normalizeLiveChannel,type LivePlatform} from '../src/live-platform';
 
 export type HubState = ChatConnectionState;
 export interface LiveHubStatus {
+  eventSub?:EventSubHealth;
   platform: LivePlatform|null;
   channel: string | null;
   state: HubState;
@@ -30,6 +32,7 @@ export interface LiveSource {
     onEvent: (event: ChatEvent) => void;
     onStateChange?: (state: ChatConnectionState) => void;
     onError?: (error: Error) => void;
+    onEventSubHealth?: (health:EventSubHealth)=>void;
   }): { close(): void };
   emotes(channel: string, platform?:LivePlatform): Promise<{ emotes: EmoteSet; complete: boolean }>;
 }
@@ -86,7 +89,7 @@ export function createLiveHub(
     cosmeticsResolver=null;
     awaiting.clear();
     emit({type:'event',event:{type:'clear'}});
-    update({platform:null,channel:null,state:'disconnected',emotes:'idle',badges:'idle',error:null});
+    update({platform:null,channel:null,state:'disconnected',emotes:'idle',badges:'idle',error:null,eventSub:undefined});
   };
   return {
     status: () => ({...status}),
@@ -102,7 +105,7 @@ export function createLiveHub(
       kickBadgeCatalog=platform==='kick'?makeKickBadges():null;
       cosmeticsResolver=platform==='twitch'?(makeCosmetics?.() ?? null):null;
       update({platform,channel,state:'connecting',emotes:'loading',
-        badges:'loading',error:null});
+        badges:'loading',error:null,eventSub:undefined});
       const valid=()=>generation===current && status.platform===platform && status.channel===channel;
       let sourceAvatarUrl:string|null=null;
       let sourceAvatarColor:string|undefined;
@@ -180,9 +183,12 @@ export function createLiveHub(
             if(event.type==='system' && (event.data as {kind?:string}|undefined)?.kind==='chat-clear')awaiting.clear();
             if(event.type==='user-ban'||event.type==='user-timeout' ||
               (event.type==='system' && (event.data as {kind?:string}|undefined)?.kind==='chat-clear-user')) {
+              const target=event.data as {targetUserId?:unknown;targetUsername?:unknown}|undefined;
+              const userId=event.user?.id??(typeof target?.targetUserId==='string'?target.targetUserId:undefined);
+              const username=event.user?.username??(typeof target?.targetUsername==='string'?target.targetUsername:undefined);
               for(const [id,item] of awaiting) {
-                if((event.user?.id && event.user.id===item.userId) ||
-                   (event.user?.username && event.user.username.toLowerCase()===item.username.toLowerCase()))
+                if((userId && userId===item.userId) ||
+                   (username && username.toLowerCase()===item.username.toLowerCase()))
                   awaiting.delete(id);
               }
             }
@@ -256,8 +262,9 @@ export function createLiveHub(
             }
           },
           onStateChange: state => {
-            if(valid())update(state==='connected'?{state,error:null}:{state});
+            if(valid())update(state==='connected'?{state,error:null}:{state,eventSub:undefined});
           },
+          onEventSubHealth: health => {if(valid())update({eventSub:health});},
           onError: error => { if (valid()) update({error:error.message}); },
         });
       } catch (error) {
@@ -318,7 +325,10 @@ export function createLiveMixer(
     let child!:ReturnType<typeof createLiveHub>;
     child=createLiveHub(source,packet=>{
       if(packet.type==='status'){emitStatus();return;}
-      if(packet.type!=='event'){emit(packet);return;}
+      if(packet.type==='signal'){
+        // YouTube returns the broadcaster title, not the selected video ID.
+        emit(platform==='youtube'?{...packet,signal:{...packet.signal,source:{...packet.signal.source,channelName:channel}}}:packet);return;
+      }
       const event=packet.event;
       if(event.type==='message'){
         emit({type:'event',event:{type:'message',message:{...event.message,

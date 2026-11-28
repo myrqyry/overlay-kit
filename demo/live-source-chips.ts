@@ -4,7 +4,7 @@ import type {ViewerSource} from '../src/channel-choice';
 import {hydrateMingcuteIcons} from './mingcute-icons';
 
 export type SourceAction='reconnect'|'disconnect';
-type Readiness={state:string;emotes:string;badges?:string;error?:string|null};
+type Readiness={state:string;emotes:string;badges?:string;error?:string|null;eventSub?:import('../src/live-client').EventSubHealth};
 const labels={twitch:'Twitch',kick:'Kick',youtube:'YouTube',tiktok:'TikTok'};
 const definitions=[['Connection','signal'],['Emotes','emoji'],['Badges','badge']] as const;
 export function createLiveSourceChips({root,menu,onAction,onSelect}:{
@@ -95,7 +95,7 @@ export function createLiveSourceChips({root,menu,onAction,onSelect}:{
     const description=definitions.map(([label],i)=>label+': '+states[i]);
     entry.chip.dataset.selected=String(selected!==null&&sourceKey(selected)===key);
     entry.chip.disabled=busy.has(key);
-    entry.chip.title=labels[source.platform]+' '+source.channel+' · '+description.join(' · ')+(status?.error?' · '+status.error:'');
+    entry.chip.title=labels[source.platform]+' '+source.channel+' · '+description.join(' · ')+(status?.eventSub?' · EventSub: '+status.eventSub.reason+' ('+status.eventSub.active.join(', ')+')':'')+(status?.error?' · '+status.error:'');
     entry.chip.setAttribute('aria-label',entry.chip.title+' · Source actions');
     entry.dots.forEach((dot,i)=>{dot.dataset.state=states[i];dot.title=description[i]!;dot.setAttribute('aria-label',description[i]!);});
     if(entry.chip.disabled&&activeKey===key)close();

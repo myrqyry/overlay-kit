@@ -21,7 +21,9 @@ export function applyLiveEvent(consumer: LiveConsumer, event: OverlayLiveEvent):
     case 'clear': event.sourceId ? consumer.removeSource?.(event.sourceId) : consumer.clear(); break;
   }
 }
+export interface EventSubHealth {reason:'subscribed'|'degraded'|'revoked'|'repaired';active:string[]}
 export interface WireLiveSourceStatus {
+  eventSub?:EventSubHealth;
   platform?: ViewerPlatform|null;
   channel: string | null;
   state: 'idle'|'connecting'|'connected'|'reconnecting'|'disconnected'|'error';
@@ -31,6 +33,7 @@ export interface WireLiveSourceStatus {
 }
 export interface WireLiveStatus extends WireLiveSourceStatus {
   sources?:WireLiveSourceStatus[];
+  widgetSnapshot?:boolean;
 }
 /** An independent source client: WebSocket receives a server-owned stream.
  * It never needs the editor or its BroadcastChannel to stay open. */

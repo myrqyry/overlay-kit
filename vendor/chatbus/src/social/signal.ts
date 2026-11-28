@@ -1,4 +1,4 @@
-import type { ChatEvent, ChatEventType, ChatPlatform, ChatUser } from '../types/chat';
+import type { ChatEvent, ChatEventType, ChatPlatform, ChatUser, HypeTrainPhase } from '../types/chat';
 
 /** JSON-only evidence handoff to social consumers. Stable on the wire as v1. */
 export interface SocialSignalV1 {
@@ -34,6 +34,18 @@ export interface SocialSignalV1 {
     parentMessageId?: string;
     threadMessageId?: string;
   };
+  /** Optional typed, bounded provider evidence; not raw event payloads. */
+  hypeTrain?: {id:string;phase:HypeTrainPhase;level:number;total:number;progress?:number;goal?:number;expiresAtMs?:number};
+  engagement?: EngagementEvidence;
+  stream?:{live:boolean;id?:string;title?:string;startedAtMs?:number;endedAtMs?:number};
+  pin?: {phase:'set'|'remove';messageId?:string;text?:string;username?:string;pinnedBy?:string;expiresAtMs?:number};
+  subscription?:{phase:'start'|'resub'|'gift'|'end';gift?:boolean;anonymous?:boolean;months?:number;streakMonths?:number;durationMonths?:number;expiresAtMs?:number;quote?:string};
+  cheer?:{anonymous?:boolean;quote?:string};
+  reward?: {id?:string;title?:string;cost?:number;input?:string;kind?:'automatic'|'power-up'|'custom-power-up';type?:string;status?:string;redemptionId?:string;enabled?:boolean;redeemedAtMs?:number;description?:string};
+  shoutout?:{direction:'sent'|'received';channelId:string;channelName:string;displayName?:string};
+  adBreak?:{durationSeconds?:number;startedAtMs?:number;automatic?:boolean};
+  charityDonation?:{campaignId?:string;name?:string};
+  kickGift?:{amount:number;name?:string;type?:string;tier?:string;quote?:string;pinnedSeconds?:number};
   /** A source-provided correlation key, not proof of semantic equivalence. */
   upstreamBatchId?: string;
   /** Only explicitly recognized measurements; monetary amounts are NOT converted. */
@@ -45,6 +57,14 @@ export interface SocialSignalV1 {
   };
 }
 
+export interface MoneyEvidence {value:number;decimalPlaces:number;currency:string}
+export interface EngagementEvidence {
+  kind:'poll'|'prediction'|'goal'|'charity';id:string;phase:'begin'|'progress'|'lock'|'end';
+  title?:string;status?:string;expiresAtMs?:number;winnerId?:string;
+  choices?:{id:string;title:string;votes?:number;users?:number;points?:number}[];
+  goalType?:string;current?:number;target?:number;achieved?:boolean;
+  currentMoney?:MoneyEvidence;targetMoney?:MoneyEvidence;
+}
 export interface SocialSignalOptions {
   /** Local wall-clock receipt time; upstream timestamps are not local receipt time. */
   receivedAtMs?: number;
@@ -63,9 +83,70 @@ const boundedText = (candidate: unknown, limit: number): string | undefined =>
   typeof candidate === 'string' && candidate.trim()
     ? candidate.trim().slice(0, limit) : undefined;
 
+const record = (value:unknown):Record<string,unknown> =>
+  value && typeof value==='object' && !Array.isArray(value) ? value as Record<string,unknown> : {};
+function moneyEvidence(value:unknown):MoneyEvidence|undefined {
+  const row=record(value),amount=nonnegativeCount(row.value),decimalPlaces=nonnegativeCount(row.decimal_places),currency=typeof row.currency==='string'?row.currency:undefined;
+  if(amount===undefined||decimalPlaces===undefined||decimalPlaces>9||!currency||!/^([A-Z]{3})$/.test(currency))return undefined;
+  return {value:amount,decimalPlaces,currency};
+}
+/** Convert minor units using strings, not floating point rounding. */
+export function formatMoneyEvidence(value:MoneyEvidence):string {
+  const digits=String(value.value).padStart(value.decimalPlaces+1,'0');
+  return value.decimalPlaces?digits.slice(0,-value.decimalPlaces)+'.'+digits.slice(-value.decimalPlaces):digits;
+}
+function engagementEvidence(kind:ChatEventType,data:Record<string,unknown>):EngagementEvidence|undefined {
+  if(kind!=='poll'&&kind!=='prediction'&&kind!=='goal'&&kind!=='charity')return undefined;
+  const id=boundedText(data.id,128),phase=data.phase;
+  if(!id||(phase!=='begin'&&phase!=='progress'&&phase!=='end'&&!(kind==='prediction'&&phase==='lock')))return undefined;
+  const result:EngagementEvidence={kind,id,phase};
+  const title=boundedText(kind==='charity'?data.charity_name:kind==='goal'?data.description:data.title,160),status=boundedText(data.status,32);
+  if(title)result.title=title;if(status)result.status=status;
+  const end=kind==='prediction'?data.locks_at:data.ends_at;
+  const expiry=typeof end==='string'?Date.parse(end):NaN;
+  if(Number.isSafeInteger(expiry)&&expiry>=0)result.expiresAtMs=expiry;
+  if(kind==='charity'){
+    const currentMoney=moneyEvidence(data.current_amount),targetMoney=moneyEvidence(data.target_amount);
+    if(currentMoney)result.currentMoney=currentMoney;if(targetMoney)result.targetMoney=targetMoney;
+  }else if(kind==='goal'){
+    const goalType=boundedText(data.type,48),current=nonnegativeCount(data.current_amount),target=nonnegativeCount(data.target_amount);
+    if(goalType)result.goalType=goalType;if(current!==undefined)result.current=current;if(target!==undefined)result.target=target;
+    if(typeof data.is_achieved==='boolean')result.achieved=data.is_achieved;
+  }else{
+    const rows=kind==='poll'?data.choices:data.outcomes;
+    if(Array.isArray(rows))result.choices=rows.slice(0,10).flatMap(value=>{
+      const row=record(value),id=boundedText(row.id,128),title=boundedText(row.title,100);
+      if(!id||!title)return [];
+      const votes=kind==='poll'?nonnegativeCount(row.votes):undefined,users=kind==='prediction'?nonnegativeCount(row.users):undefined,points=kind==='prediction'?nonnegativeCount(row.channel_points):undefined;
+      return [{id,title,...(votes!==undefined?{votes}:{}),...(users!==undefined?{users}:{}),...(points!==undefined?{points}:{})}];
+    });
+    const winner=kind==='prediction'&&phase==='end'&&status==='resolved'?boundedText(data.winning_outcome_id,128):undefined;
+    if(winner)result.winnerId=winner;
+  }
+  return result;
+}
+function hypeEvidence(data:Record<string,unknown>):SocialSignalV1['hypeTrain'] {
+  const id=boundedText(data.id,128),phase=data.phase,level=nonnegativeCount(data.level),total=nonnegativeCount(data.total);
+  if(!id||(phase!=='begin'&&phase!=='progress'&&phase!=='end')||level===undefined||level<1||total===undefined)return undefined;
+  const progress=nonnegativeCount(data.progress),goal=nonnegativeCount(data.goal);
+  const expiry=typeof data.expiresAt==='string'?Date.parse(data.expiresAt):NaN;
+  return {id,phase,level,total,...(progress!==undefined?{progress}:{}),...(goal!==undefined&&goal>0?{goal}:{}),
+    ...(Number.isSafeInteger(expiry)&&expiry>=0?{expiresAtMs:expiry}:{})};
+}
+const dateMs=(v:unknown):number|undefined=>{const n=typeof v==='string'?Date.parse(v):NaN;return Number.isSafeInteger(n)&&n>=0?n:undefined;};
+function rewardEvidence(data:Record<string,unknown>):SocialSignalV1['reward'] {
+  const reward=record(data.reward),id=boundedText(reward.id,128),title=boundedText(reward.title,100),
+    cost=nonnegativeCount(reward.cost),input=boundedText(data.userInput,240);
+  const type=boundedText(reward.type,64),kind=reward.kind;
+  const status=boundedText(data.status,32),redemptionId=boundedText(data.redemptionId,128);
+  const redeemedAtMs=dateMs(data.redeemedAt),description=boundedText(reward.description,512);
+  const evidence:NonNullable<SocialSignalV1['reward']>={...(redeemedAtMs!==undefined?{redeemedAtMs}:{}),...(description?{description}:{}),...(status?{status}:{}),...(redemptionId?{redemptionId}:{}),...(typeof reward.is_enabled==='boolean'?{enabled:reward.is_enabled}:{}),...(type?{type}:{}),...(kind==='automatic'||kind==='power-up'||kind==='custom-power-up'?{kind}:{}),...(id?{id}:{}),...(title?{title}:{}),...(cost!==undefined?{cost}:{}),...(input?{input}:{})};
+  return Object.keys(evidence).length?evidence:undefined;
+}
+
 /** Known subscription tier only; never inferred from names, badges or prices. */
 function subscriptionTier(event: ChatEvent): string | undefined {
-  if (event.type !== 'subscription' && event.type !== 'gift-subscription') return undefined;
+  if (!['subscription','gift-subscription','subscription-received','subscription-end'].includes(event.type)) return undefined;
   if (!event.data || typeof event.data !== 'object' || Array.isArray(event.data)) return undefined;
   const data = event.data as Record<string, unknown>;
   const nested = data.event && typeof data.event === 'object' && !Array.isArray(data.event)
@@ -109,8 +190,11 @@ export function toSocialSignal(
   const data = event.data && typeof event.data === 'object' && !Array.isArray(event.data)
     ? event.data as Record<string, unknown> : {};
   const measurements: NonNullable<SocialSignalV1['measurements']> = {};
-  if (typeof data.amount === 'string') measurements.amount = data.amount;
-  if (typeof data.currency === 'string') measurements.currency = data.currency;
+  const charityDonation=event.type==='donation'&&data.charityDonation===true;
+  const money=charityDonation?moneyEvidence(data.money):undefined;
+  if(money){measurements.amount=formatMoneyEvidence(money);measurements.currency=money.currency;}
+  if (!charityDonation&&typeof data.amount === 'string') measurements.amount = data.amount;
+  if (!charityDonation&&typeof data.currency === 'string') measurements.currency = data.currency;
   const bits = nonnegativeCount(data.bits);
   const count = nonnegativeCount(data.count);
   if (bits !== undefined) measurements.bits = bits;
@@ -122,6 +206,41 @@ export function toSocialSignal(
   const upstreamBatchId = safeId(data.streamlabsEventId);
   const actor = fromUser(event.user ?? event.message?.user);
   const message = event.message;
+  const hypeTrain=event.type==='hype-train'?hypeEvidence(data):undefined;
+  const engagement=engagementEvidence(event.type,data);
+  const otherId=boundedText(data.otherId,128),otherName=boundedText(data.otherName,64),direction=data.direction;
+  const shoutout:SocialSignalV1['shoutout']=event.type==='shoutout'&&otherId&&otherName&&(direction==='received'||direction==='sent')
+    ?{direction,channelId:otherId,channelName:otherName,...(boundedText(data.displayName,64)?{displayName:boundedText(data.displayName,64)}:{})}:undefined;
+  const durationSeconds=nonnegativeCount(data.durationSeconds),startedAtMs=typeof data.startedAt==='string'?Date.parse(data.startedAt):NaN;
+  const adBreak:SocialSignalV1['adBreak']=event.type==='ad-break'?{
+    ...(durationSeconds!==undefined&&durationSeconds>0?{durationSeconds}:{}),
+    ...(Number.isSafeInteger(startedAtMs)&&startedAtMs>=0?{startedAtMs}:{}),
+    ...(typeof data.automatic==='boolean'?{automatic:data.automatic}:{}),
+  }:undefined;
+  const reward=['reward-redemption','reward-update','reward-catalog'].includes(event.type)?rewardEvidence(data):undefined;
+  const phase=data.subscriptionPhase,months=nonnegativeCount(data.months),streakMonths=nonnegativeCount(data.streakMonths),durationMonths=nonnegativeCount(data.durationMonths),quote=boundedText(data.quote,240);
+  const expiresAtMs=dateMs(data.expiresAt);
+  const subscription:SocialSignalV1['subscription']=['subscription','gift-subscription','subscription-received','subscription-end'].includes(event.type)&&(phase==='start'||phase==='resub'||phase==='gift'||phase==='end')?{
+    phase,...(typeof data.gift==='boolean'?{gift:data.gift}:{}),...(typeof data.anonymous==='boolean'?{anonymous:data.anonymous}:{}),
+    ...(months!==undefined?{months}:{}),...(streakMonths!==undefined?{streakMonths}:{}),...(durationMonths!==undefined?{durationMonths}:{}),...(expiresAtMs!==undefined?{expiresAtMs}:{}),...(quote?{quote}:{}),
+  }:undefined;
+  const gift=record(data.kickGift),giftAmount=nonnegativeCount(gift.amount);
+  const kickGift:SocialSignalV1['kickGift']=event.platform==='kick'&&event.type==='donation'&&giftAmount!==undefined&&giftAmount>0?{
+    amount:giftAmount,...(boundedText(gift.name,100)?{name:boundedText(gift.name,100)}:{}),...(boundedText(gift.type,64)?{type:boundedText(gift.type,64)}:{}),
+    ...(boundedText(gift.tier,64)?{tier:boundedText(gift.tier,64)}:{}),...(boundedText(gift.quote,240)?{quote:boundedText(gift.quote,240)}:{}),
+    ...(nonnegativeCount(gift.pinnedSeconds)!==undefined?{pinnedSeconds:nonnegativeCount(gift.pinnedSeconds)}:{})
+  }:undefined;
+  const stream:SocialSignalV1['stream']=event.type==='stream-online'||event.type==='stream-offline'?{
+    live:event.type==='stream-online',...(boundedText(data.streamId,128)?{id:boundedText(data.streamId,128)}:{}),
+    ...(boundedText(data.title,200)?{title:boundedText(data.title,200)}:{}),
+    ...(dateMs(data.startedAt)!==undefined?{startedAtMs:dateMs(data.startedAt)}:{}),
+    ...(dateMs(data.endedAt)!==undefined?{endedAtMs:dateMs(data.endedAt)}:{})
+  }:undefined;
+  const pinId=boundedText(data.messageId,128),pinText=boundedText(data.text,500),pinUser=boundedText(data.username,64);
+  const pin:SocialSignalV1['pin']=event.platform==='kick'?
+    event.type==='message-pin'&&pinId&&pinText&&pinUser?{phase:'set',messageId:pinId,text:pinText,username:pinUser,...(boundedText(data.pinnedBy,64)?{pinnedBy:boundedText(data.pinnedBy,64)}:{}),...(nonnegativeCount(data.expiresAtMs)!==undefined?{expiresAtMs:nonnegativeCount(data.expiresAtMs)}:{})}:
+    event.type==='message-unpin'||event.type==='message-delete'&&pinId?{phase:'remove',...(pinId?{messageId:pinId}:{})}:undefined:undefined;
+  const cheer:SocialSignalV1['cheer']=event.type==='cheer'&&(typeof data.anonymous==='boolean'||quote)?{...(typeof data.anonymous==='boolean'?{anonymous:data.anonymous}:{}),...(quote?{quote}:{})}:undefined;
   return {
     schemaVersion: 1,
     producer: 'chatbus',
@@ -155,6 +274,16 @@ export function toSocialSignal(
         threadMessageId: message.reply?.threadMessageId,
       } : {}),
     } } : {}),
+    ...(charityDonation?{charityDonation:{campaignId:boundedText(data.campaignId,128),name:boundedText(data.charityName,100)}}:{}),
+    ...(kickGift?{kickGift}:{}),
+    ...(subscription?{subscription}:{}),...(cheer?{cheer}:{}),
+    ...(shoutout?{shoutout}:{}),
+    ...(adBreak?{adBreak}:{}),
+    ...(engagement?{engagement}:{}),
+    ...(pin?{pin}:{}),
+    ...(stream?{stream}:{}),
+    ...(hypeTrain?{hypeTrain}:{}),
+    ...(reward?{reward}:{}),
     ...(upstreamBatchId ? { upstreamBatchId } : {}),
     ...(Object.keys(measurements).length ? { measurements } : {}),
   };

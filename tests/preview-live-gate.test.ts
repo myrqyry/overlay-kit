@@ -33,3 +33,16 @@ describe('preview live gate',()=>{
     expect(enter).not.toHaveBeenCalled();expect(leave).not.toHaveBeenCalled();
   });
 });
+
+it('keeps live content through retry states but returns to fixtures after terminal removal',async()=>{
+ const {hasLiveSourceIntent}=await import('../src/preview-live');
+ const leave=vi.fn(),gate=createPreviewLiveGate({preview:true,onEnter:vi.fn(),onLeave:leave});
+ gate.contentArrived();
+ for(const state of ['reconnecting','connecting','connected'] as const){
+  gate.connectivityChanged(hasLiveSourceIntent(state));
+  expect(gate.isLive()).toBe(true);
+ }
+ expect(leave).not.toHaveBeenCalled();
+ gate.connectivityChanged(hasLiveSourceIntent('error'));
+ expect(leave).toHaveBeenCalledOnce();
+});

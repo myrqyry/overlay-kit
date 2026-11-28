@@ -23,7 +23,7 @@ describe('loopback OAuth callback and control protection',()=>{
    const state=authUrl.searchParams.get('state');
    expect(state).toBeTruthy();
    const invalid=await fetch(base+'/api/oauth/callback?state=bad&code=code',{redirect:'manual'});
-   expect(invalid.headers.get('location')).toBe('/?oauth=failed');
+   expect(invalid.headers.get('location')).toBe(base+'/?oauth=failed');
    const callback=await fetch(base+'/api/oauth/callback?state='+state+'&code=code',{redirect:'manual'});
    expect(callback.headers.get('location')).toBe('/?oauth=connected');
    const status=await fetch(base+'/api/oauth/status').then(r=>r.text());
@@ -69,4 +69,42 @@ describe('Kick app credentials in local relay',()=>{
    expect(after).not.toContain('kick-secret');
   }finally{await server.close();rmSync(dir,{recursive:true,force:true});}
  });
+});
+
+describe('Twitch broadcaster events opt-in',()=>{
+ it('requests additional read scopes only from explicit broadcaster authorization, persists consent, and exposes no credentials',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'overlay-twitch-events-'));
+  vi.stubEnv('OVERLAY_TWITCH_CLIENT_ID','client');vi.stubEnv('OVERLAY_TWITCH_CLIENT_SECRET','secret');
+  const fetcher=vi.fn(async()=>Response.json({access_token:'private',refresh_token:'private-refresh',expires_in:3600,token_type:'Bearer',scope:['user:read:chat','moderator:read:followers','channel:read:redemptions','channel:read:hype_train','channel:read:polls','channel:read:predictions','channel:read:goals','channel:read:charity','bits:read','moderator:read:shoutouts','channel:read:ads','channel:read:subscriptions']}));
+  const server=await createLiveServer({port:0,restore:false,oauthFile:join(dir,'oauth.json'),oauthFetch:fetcher});
+  try{
+   const base=server.address;
+   const start=async(events:boolean)=>new URL((await fetch(base+'/api/oauth/start',{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify({provider:'twitch',broadcasterEvents:events})}).then(r=>r.json())).url);
+   expect((await start(false)).searchParams.get('scope')).toBe('user:read:chat');
+   const expanded=await start(true);
+   const redirect=new URL(expanded.searchParams.get('redirect_uri')!);
+   expect(redirect.href).toBe(base.replace('127.0.0.1','localhost')+'/api/oauth/callback');
+   expect(expanded.searchParams.get('scope')?.split(' ')).toEqual(['user:read:chat','moderator:read:followers','channel:read:redemptions','channel:read:hype_train','channel:read:polls','channel:read:predictions','channel:read:goals','channel:read:charity','bits:read','moderator:read:shoutouts','channel:read:ads','channel:read:subscriptions']);
+   const callback=await fetch(redirect.href+'?state='+expanded.searchParams.get('state')+'&code=code',{redirect:'manual'});
+   expect(callback.headers.get('location')).toBe(base+'/?oauth=connected');
+   const status=await fetch(base+'/api/oauth/status').then(r=>r.json());
+   expect(status.twitchEvents).toMatchObject({enabled:true,scopes:['moderator:read:followers','channel:read:redemptions','channel:read:hype_train','channel:read:polls','channel:read:predictions','channel:read:goals','channel:read:charity','bits:read','moderator:read:shoutouts','channel:read:ads','channel:read:subscriptions']});
+   expect(JSON.stringify(status)).not.toContain('private');
+  }finally{await server.close();rmSync(dir,{recursive:true,force:true});vi.unstubAllEnvs();}
+ });
+});
+
+
+it('uses the visible dev port for Twitch and returns to the canonical editor on failure',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'overlay-twitch-dev-'));
+ vi.stubEnv('OVERLAY_TWITCH_CLIENT_ID','client');vi.stubEnv('OVERLAY_TWITCH_CLIENT_SECRET','secret');
+ const publicOrigin='http://127.0.0.1:5178';
+ const server=await createLiveServer({port:0,publicOrigin,restore:false,oauthFile:join(dir,'oauth.json')});
+ try{
+  const res=await fetch(server.address+'/api/oauth/start',{method:'POST',headers:{origin:publicOrigin,'content-type':'application/json'},body:JSON.stringify({provider:'twitch'})});
+  expect(res.status).toBe(200);
+  expect(new URL((await res.json()).url).searchParams.get('redirect_uri')).toBe('http://localhost:5178/api/oauth/callback');
+  const denied=await fetch(server.address+'/api/oauth/callback?error=access_denied',{headers:{host:'localhost:5178'},redirect:'manual'});
+  expect(denied.headers.get('location')).toBe(publicOrigin+'/?oauth=failed');
+ }finally{await server.close();rmSync(dir,{recursive:true,force:true});vi.unstubAllEnvs();}
 });

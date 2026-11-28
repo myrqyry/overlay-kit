@@ -6,7 +6,7 @@ import {resolve} from 'node:path';
 export interface KickOAuthClient {clientId:string;clientSecret:string}
 
 /** Reads a private user-owned config. Silently leaves Kick sign-in disabled on invalid input. */
-export function readKickClientConfig(file=resolve(homedir(),'.config/chatbus/kick-app.json')):KickOAuthClient|undefined {
+export function readPrivateOAuthClient(file:string):KickOAuthClient|undefined {
  try {
   const st=statSync(file);
   if(!st.isFile()||(st.mode&0o077)!==0||
@@ -18,4 +18,8 @@ export function readKickClientConfig(file=resolve(homedir(),'.config/chatbus/kic
      typeof input.clientSecret!=='string'||!input.clientSecret.trim())return undefined;
   return {clientId:input.clientId.trim(),clientSecret:input.clientSecret.trim()};
  }catch{return undefined;}
+}
+
+export function readKickClientConfig(file=resolve(homedir(),'.config/chatbus/kick-app.json')):KickOAuthClient|undefined {
+ return readPrivateOAuthClient(file);
 }

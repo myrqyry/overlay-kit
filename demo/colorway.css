@@ -1,0 +1,115 @@
+/* Colorway roles mapped to the existing Expressive UI contract. Scoped to the
+ * studio, and only present for an explicit palette choice. */
+html[data-colorway][data-colorway-scheme="dark"]{color-scheme:dark;}
+html[data-colorway][data-colorway-scheme="light"]{color-scheme:light;}
+html[data-colorway] {
+ --eui-bg:var(--cw-window);--eui-surface:var(--cw-dock);--eui-surface-raised:var(--cw-button);
+ --eui-surface-inset:var(--cw-input);--eui-surface-soft:var(--cw-base);
+ --eui-line:var(--cw-border);--eui-line-strong:var(--cw-input-border);
+ --eui-text:var(--cw-readable-text);--eui-muted:var(--cw-readable-muted);--eui-quiet:var(--cw-readable-muted);
+ --eui-accent:var(--cw-primary);--eui-accent-strong:var(--cw-readable-accent);--eui-accent-on:var(--cw-on-accent);
+ --eui-success:var(--cw-success-text);--eui-warning:var(--cw-warning-text);--eui-danger:var(--cw-danger-text);
+ --eui-focus-ring:2px solid var(--cw-readable-accent);
+}
+html[data-colorway][data-colorway-scheme="light"]{
+ --eui-shadow-raised:inset 0 1px 0 #ffffff90,0 2px 5px #00000018;
+ --eui-shadow-soft:inset 0 1px 0 #ffffff70,0 6px 18px #00000012;
+ --eui-shadow-inset:inset 0 1px 3px #00000012,0 1px 0 #ffffff60;
+}
+html[data-colorway] body.editor-surface{
+ --control-face:var(--cw-button);--control-well:var(--cw-input);--control-edge:var(--cw-input-border);
+ --wall-accent:var(--cw-readable-accent);--chat-accent:var(--cw-surface-accent);
+ --avatars-accent:var(--cw-warning-text);--events-accent:var(--cw-readable-accent);
+ --cue-mint:var(--cw-success-text);--cue-blue:var(--cw-surface-accent);--cue-cyan:var(--cw-surface-accent);
+ --cue-gold:var(--cw-warning-text);--cue-rose:var(--cw-danger-text);--cue-violet:var(--cw-readable-accent);
+ color:var(--cw-readable-text);background:var(--cw-window);accent-color:var(--cw-primary);
+}
+html[data-colorway] body.editor-surface :is(.app-chrome,.workbench-brand,.live-session,.panel,.option-tools,.preview-space){
+ background:var(--cw-base);color:var(--cw-readable-text);border-color:var(--cw-border);
+}
+html[data-colorway] body.editor-surface :is(.option-section,.preview-card,.event-override-card,.editor-dialog,#accounts-dialog,.live-platform-menu,.live-source-menu,.workspace-tab-actions,.option-help-tooltip,.font-picker-popup){
+ background:var(--cw-dock);color:var(--cw-surface-text);border-color:var(--cw-border);box-shadow:var(--eui-shadow-soft);
+}
+html[data-colorway] body.editor-surface :is(.option-section,.workspace-tab){
+ --section-tint:var(--cw-hover);--tab-tint:var(--cw-hover);
+}
+html[data-colorway] body.editor-surface .option-section summary{color:var(--cw-surface-text);border-color:var(--cw-border);background:transparent;}
+html[data-colorway] body.editor-surface .option-section[open] summary{background:color-mix(in srgb,var(--cw-primary) 10%,var(--cw-dock));}
+html[data-colorway] body.editor-surface .option-row{color:var(--cw-surface-text);border-color:var(--cw-border);}
+html[data-colorway] body.editor-surface .option-row:is(:hover,:focus-within){background:color-mix(in srgb,var(--cw-hover) 30%,var(--cw-dock));}
+html[data-colorway] body.editor-surface :is(.option-value,.option-cue-icon,.option-section-marker,.option-help-trigger,.tab-indicator){
+ color:var(--cw-surface-accent);background:var(--cw-input);border-color:var(--cw-input-border);box-shadow:none;
+}
+html[data-colorway] body.editor-surface :is(.option-row small,.option-help-tooltip,.account-row p,.accounts-notice,#accounts-feedback,.account-state,.event-override-header,.event-override-empty,.event-override-field,.editor-dialog label,.brand-muted,.chrome-status,.preview-enable,.font-picker-info,.font-result small){
+ color:var(--cw-surface-muted);
+}
+html[data-colorway] body.editor-surface :is(input:not([type=range]):not([type=checkbox]),select,textarea,.live-source-field,.font-specimen){
+ background:var(--cw-input);color:var(--cw-input-text);border-color:var(--cw-input-border);box-shadow:var(--eui-shadow-inset);
+}
+html[data-colorway] body.editor-surface :is(input,textarea)::placeholder{color:var(--cw-readable-muted);}
+html[data-colorway] body.editor-surface :is(input,select,textarea,button,a):focus-visible{outline:2px solid var(--cw-readable-accent);outline-offset:2px;}
+html[data-colorway] body.editor-surface :is(button:not(.workspace-tab):not(.live-status-dot),.source-copy-chip,a.source-action){
+ background:var(--cw-button);color:var(--cw-surface-text);border-color:var(--cw-border);box-shadow:var(--eui-shadow-raised);
+}
+html[data-colorway] body.editor-surface :is(button:not(.workspace-tab):not(.live-status-dot),.source-copy-chip,a.source-action):hover:not(:disabled){
+ background:var(--cw-button-hover);color:var(--cw-surface-text);border-color:var(--cw-primary);
+}
+html[data-colorway] body.editor-surface .workspace-tab{color:var(--cw-readable-muted);background:transparent;border-color:transparent;}
+html[data-colorway] body.editor-surface .workspace-tab:hover{background:var(--cw-hover);color:var(--cw-readable-text);}
+html[data-colorway] body.editor-surface .workspace-tab[aria-selected="true"]{background:var(--cw-selected);color:var(--cw-on-selected);border-color:var(--cw-primary);box-shadow:inset 0 2px 0 var(--cw-primary);}
+html[data-colorway] body.editor-surface .workspace-tab[aria-selected="true"] .tab-indicator,
+html[data-colorway] body.editor-surface .brand-glyph{color:var(--cw-on-accent);background:var(--cw-primary);border-color:var(--cw-primary);}
+html[data-colorway] body.editor-surface .live-source-chip{background:var(--cw-input);color:var(--cw-input-text);border-color:var(--cw-input-border);}
+html[data-colorway] body.editor-surface .live-source-chip[data-selected="true"],
+html[data-colorway] body.editor-surface .live-platform-menu button[aria-checked="true"]{background:var(--cw-selected);color:var(--cw-on-selected);border-color:var(--cw-primary);}
+html[data-colorway] body.editor-surface .live-status-dot{background:var(--cw-input);border-color:var(--cw-input-border);color:var(--cw-readable-muted);}
+html[data-colorway] body.editor-surface .live-status-dot:is([data-state="connected"],[data-state="ready"]){color:var(--cw-success-text);}
+html[data-colorway] body.editor-surface .live-status-dot:is([data-state="connecting"],[data-state="reconnecting"],[data-state="loading"]){color:var(--cw-warning-text);}
+html[data-colorway] body.editor-surface .live-status-dot:is([data-state="degraded"],[data-state="error"]){color:var(--cw-danger-text);}
+html[data-colorway] body.editor-surface .toggle-option input[type=checkbox],
+html[data-colorway] body.editor-surface .preview-enable input{background:var(--cw-input);border-color:var(--cw-input-border);box-shadow:none;}
+html[data-colorway] body.editor-surface .toggle-option input[type=checkbox]:checked,
+html[data-colorway] body.editor-surface .preview-enable input:checked{background:var(--cw-primary);border-color:var(--cw-primary);}
+html[data-colorway] body.editor-surface .toggle-option input[type=checkbox]::before{background:var(--cw-readable-muted);}
+html[data-colorway] body.editor-surface .toggle-option input[type=checkbox]:checked::before,
+html[data-colorway] body.editor-surface .preview-enable input:checked::after{background:var(--cw-on-accent);}
+html[data-colorway] body.editor-surface .option-row input[type=range]{background:linear-gradient(90deg,var(--cw-primary) 0 var(--range-progress,0%),var(--cw-input) var(--range-progress,0%) 100%);border-color:var(--cw-input-border);}
+html[data-colorway] body.editor-surface .option-row input[type=range]::-webkit-slider-thumb{background:var(--cw-on-accent);border-color:var(--cw-primary);}
+html[data-colorway] body.editor-surface .preview-card[data-active="true"]{border-color:var(--cw-primary);}
+html[data-colorway] body.editor-surface :is(.preview-card-header,.preview-toolbar,.preview-canvas-tools,.preview-viewport){border-color:var(--cw-border);}
+html[data-colorway] body.editor-surface :is(.account-row,.sample-asset-library,.event-playback-controls,.source-profiles-panel,.preview-simulator){border-color:var(--cw-border);}
+html[data-colorway] body.editor-surface .event-override-remove{color:var(--cw-danger-text)!important;}
+html[data-colorway] body.editor-surface :is(.editor-dialog,.source-profiles-panel) a{color:var(--cw-surface-accent);}
+#colorway-dialog {display:none;}
+#colorway-dialog[open]{display:grid;gap:10px;}
+#colorway-dialog h2,#colorway-dialog p{margin:0;}
+#colorway-dialog label{display:grid;gap:5px;}
+#colorway-dialog input,#colorway-dialog select{width:100%;min-width:0;padding:7px;font:inherit;border-radius:6px;}
+#colorway-dialog select{height:190px;}
+#colorway-dialog [data-colorway-swatches]{display:flex;gap:5px;min-height:20px;}
+#colorway-dialog [data-colorway-swatches] span{width:24px;height:24px;border:1px solid currentColor;border-radius:5px;}
+html[data-colorway] body.editor-surface :is(.app-chrome,.workbench-brand,.live-session,.panel,.option-tools,.preview-space){color:var(--cw-base-text);}
+html[data-colorway] body.editor-surface :is(button:not(.workspace-tab):not(.live-status-dot),.source-copy-chip,a.source-action){color:var(--cw-button-text);}
+html[data-colorway] body.editor-surface :is(button:not(.workspace-tab):not(.live-status-dot),.source-copy-chip,a.source-action):hover:not(:disabled){color:var(--cw-button-hover-text);}
+html[data-colorway] body.editor-surface :is(input,textarea)::placeholder{color:var(--cw-input-muted);}
+html[data-colorway] body.editor-surface .preview-viewport{background:var(--cw-preview);}
+html[data-colorway] body.editor-surface .preview-card-label{background:var(--cw-dock);color:var(--cw-surface-text);border-color:var(--cw-border);}
+html[data-colorway] body.editor-surface :is(.preview-canvas-tools,.source-profiles-panel,.preview-simulator,.event-playback-controls){color:var(--cw-surface-text);}
+html[data-colorway] body.editor-surface .font-result{color:var(--cw-surface-text);}
+html[data-colorway] body.editor-surface .font-result:hover{background:var(--cw-hover);}
+html[data-colorway] body.editor-surface .trigger-rules-report[data-invalid="true"]{color:var(--cw-warning-text);}
+/* Scoped workspace tints must win over the original per-view hardcoded hues. */
+html[data-colorway] body.editor-surface .option-section[data-scope]{--section-tint:var(--cw-hover);background:var(--cw-dock);}
+html[data-colorway] body.editor-surface .workspace-tab[data-view]{--tab-tint:var(--cw-hover);}
+html[data-colorway] body.editor-surface .option-section .option-row{background:transparent;}
+html[data-colorway] body.editor-surface .option-section .option-row:is(:hover,:focus-within){background:color-mix(in srgb,var(--cw-hover) 30%,var(--cw-dock));}
+html[data-colorway] body.editor-surface .option-section summary::after{border-color:var(--cw-surface-muted);}
+html[data-colorway] body.editor-surface .option-section[open] .option-section-marker{background:var(--cw-input);}
+html[data-colorway] body.editor-surface .live-source-field .live-platform-trigger{background:var(--cw-button);color:var(--cw-button-text);border-color:var(--cw-input-border);box-shadow:none;}
+html[data-colorway] body.editor-surface .live-source-field .live-toggle{background:transparent;box-shadow:none;}
+html[data-colorway] body.editor-surface .live-source-field .live-platform-trigger:hover,
+html[data-colorway] body.editor-surface .live-source-field .live-toggle:hover:not(:disabled){background:var(--cw-input-hover);}
+html[data-colorway] body.editor-surface .live-source-menu-title{color:var(--cw-surface-muted);}
+html[data-colorway] body.editor-surface .option-row[data-cue-tone] input[type=checkbox]:checked{background:var(--cw-primary);border-color:var(--cw-primary);}
+html[data-colorway] body.editor-surface .option-row[data-cue-tone] input[type=checkbox]:checked::before{background:var(--cw-on-accent);}
+html[data-colorway] body.editor-surface .option-help-tooltip{color:var(--cw-surface-text);}

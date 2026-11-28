@@ -14,6 +14,7 @@ const browser=await chromium.launch({executablePath:process.env.BROWSER_BIN??'/u
 try{
  const ctx=await browser.newContext({viewport:{width:1440,height:900}});
  const missing=[],errors=[],relay=[],sockets=[];
+ const metadataRequests=[];
  // Only the site's own files are supplied by the local static build. All
  // provider requests and WebSocket traffic are real browser network traffic.
  if(process.env.OVERLAY_SMOKE_DEPLOYED!=='1')await ctx.route(origin+prefix+'**',async r=>{
@@ -23,9 +24,18 @@ try{
   const mime={'.js':'text/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.json':'application/json','.txt':'text/plain'}[extname(local)];
   return r.fulfill({path:local,contentType:mime});
  });
- ctx.on('request',r=>{const u=new URL(r.url());if(u.origin===origin&&u.pathname.startsWith('/api/'))relay.push(u.pathname)});
+ ctx.on('request',r=>{const u=new URL(r.url());if(platform==='kick'&&u.origin==='https://kick.com'&&u.pathname==='/api/v2/channels/'+channel)metadataRequests.push(Date.now());if(u.origin===origin&&u.pathname.startsWith('/api/'))relay.push(u.pathname)});
  const track=p=>{p.on('pageerror',e=>errors.push(e.message));p.on('websocket',w=>sockets.push(w.url()));};
  const editor=await ctx.newPage();track(editor);
+ let failedLookups=0,firstFailureAt=0;
+ if(process.env.OVERLAY_SMOKE_FAIL_KICK_LOOKUP==='1'){
+  assert.equal(platform,'kick');
+  await editor.route('https://kick.com/api/v2/channels/'+channel,async route=>{
+   if(!firstFailureAt)firstFailureAt=Date.now();
+   if(Date.now()-firstFailureAt<1500){failedLookups++;return route.abort('internetdisconnected');}
+   return route.continue();
+  });
+ }
  await editor.goto(origin+prefix);
  await editor.waitForFunction(()=>document.querySelector('#live-status')?.textContent?.includes('Browser-direct'));
  assert.equal(await editor.locator('#live-platform option:disabled').count(),1);
@@ -37,13 +47,17 @@ try{
  await editor.locator('#live-channel').fill(channel);
  await editor.locator('#live-toggle').click();
  await editor.waitForFunction(({platform,channel})=>document.querySelector('#live-status')?.textContent?.includes(platform+' '+channel+': connected'),{platform,channel},{timeout:20000});
+ if(process.env.OVERLAY_SMOKE_FAIL_KICK_LOOKUP==='1'){assert.ok(failedLookups>=2);console.log('Recovered after injected lookup failures:',failedLookups);}
  const href=await editor.locator("a[href*='chat.html']").first().getAttribute("href");
  console.log('editor connected, source link:',href);
+ if(platform==='kick')console.log('Editor channel metadata requests:',metadataRequests.length);
+ const editorRequests=metadataRequests.length;
  await editor.close();
  const source=await ctx.newPage();track(source);
  await source.goto(origin+prefix+'chat.html?source='+platform+':'+channel);
  await source.locator('.overlay-chat-message[data-message-id^="'+platform+':'+channel+':"]').first().waitFor({timeout:35000});
  console.log('independent source live message count',await source.locator('.overlay-chat-message[data-message-id^="'+platform+':'+channel+':"]').count());
+ if(platform==='kick')console.log('Independent source channel metadata requests:',metadataRequests.length-editorRequests);
  assert.ok(sockets.some(s=>s.includes(platform==='twitch'?'irc-ws.chat.twitch.tv':'.pusher.com')));
  assert.deepEqual(missing,[]);
  assert.deepEqual(relay,[]);

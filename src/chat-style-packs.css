@@ -3,7 +3,7 @@
  * identical regardless of style. No runtime CSS strings or remote scripts.
  * Keep decoration entirely scoped to the selected chat root.
  */
-[data-chat-style="paper"] > .overlay-chat-message {
+:is([data-chat-style="paper"] > .overlay-chat-message,[data-chat-style="paper"] .overlay-event-material) {
   --overlay-paper-ink: #473b3b;
   position: relative;
   color: var(--overlay-paper-ink);
@@ -11,14 +11,14 @@
   border-radius: 7px 13px 9px 11px !important;
   box-shadow: 1px 2px 0 rgba(72, 55, 48, calc(var(--chat-bg-alpha, .72) * .28)), 3px 4px 8px rgba(22, 16, 14, calc(var(--chat-bg-alpha, .72) * .17)) !important;
 }
-[data-chat-style="paper"] > .overlay-chat-message[data-message-background="theme"] {
+:is([data-chat-style="paper"] > .overlay-chat-message,[data-chat-style="paper"] .overlay-event-material)[data-message-background="theme"] {
   background-color: rgba(247, 238, 218, var(--chat-bg-alpha, .72)) !important;
   background-image:
     repeating-linear-gradient(0deg, transparent 0px, transparent 22px,
       rgba(167, 135, 116, calc(var(--chat-bg-alpha, .72) * .12)) 23px, transparent 24px),
     linear-gradient(114deg, rgba(249, 247, 234, calc(var(--chat-bg-alpha, .72) * .62)), rgba(213, 191, 167, calc(var(--chat-bg-alpha, .72) * .25))) !important;
 }
-[data-chat-style="paper"] > .overlay-chat-message[data-message-background="theme"]::after {
+:is([data-chat-style="paper"] > .overlay-chat-message,[data-chat-style="paper"] .overlay-event-material)[data-message-background="theme"]::after {
   content: "";
   position: absolute;
   inset: 2px;
@@ -37,7 +37,7 @@
   color: #6e6060;
   opacity: .85;
 }
-[data-chat-style="phosphor"] > .overlay-chat-message {
+:is([data-chat-style="phosphor"] > .overlay-chat-message,[data-chat-style="phosphor"] .overlay-event-material) {
   position: relative;
   color: #d6f1b5;
   border: 1px solid rgba(147, 205, 133, var(--chat-bg-alpha, .72));
@@ -46,11 +46,11 @@
   box-shadow: inset 0 0 12px rgba(102, 160, 86, calc(var(--chat-bg-alpha, .72) * .14)),
     0 2px 12px rgba(3, 13, 7, calc(var(--chat-bg-alpha, .72) * .31)) !important;
 }
-[data-chat-style="phosphor"] > .overlay-chat-message[data-message-background="theme"] {
+:is([data-chat-style="phosphor"] > .overlay-chat-message,[data-chat-style="phosphor"] .overlay-event-material)[data-message-background="theme"] {
   background-color: rgba(10, 24, 19, var(--chat-bg-alpha, .72)) !important;
   background-image: linear-gradient(140deg, rgba(48, 83, 53, calc(var(--chat-bg-alpha, .72) * .33)), rgba(6, 19, 13, calc(var(--chat-bg-alpha, .72) * .39))) !important;
 }
-[data-chat-style="phosphor"] > .overlay-chat-message[data-message-background="theme"]::after {
+:is([data-chat-style="phosphor"] > .overlay-chat-message,[data-chat-style="phosphor"] .overlay-event-material)[data-message-background="theme"]::after {
   content: "";
   position: absolute;
   inset: 0;

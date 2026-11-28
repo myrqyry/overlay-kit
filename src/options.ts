@@ -1,3 +1,7 @@
+import {COLORWAY_CHOICES,findColorway} from './colorway';
+import {EVENT_SOUNDS,type EventSound} from './event-chimes';
+import {serializeEventTemplates} from './event-templates';
+import type {ChatTimestampFormat} from './chat-time';
 /**
  * Single source of truth for the first Overlay Kit controls.
  * UI, presets, links, and renderer settings derive from this contract.
@@ -20,9 +24,18 @@ export type OptionSection = 'Chat • Capacity' | 'Chat • Artwork' | 'Chat •
   'Chat • Layout' | 'Chat • Styling' | 'Chat • Animations' | 'Chat • Triggers' | 'Wall • Capacity' | 'Wall • Artwork' | 'Wall • Content' | 'Wall • Movement' | 'Wall • Placement' | 'Wall • Triggers' | 'Avatars • Population' | 'Avatars • Content' | 'Avatars • Behavior' | 'Events • Presentation' | 'Events • Triggers';
 
 export interface OverlayOptions {
+  chatPalette:string;
+  wallPalette:string;
+  avatarPalette:string;
+  eventPalette:string;
   chatTriggerRules:string;
   wallTriggerRules:string;
   eventDuration:number;
+  eventPriority:boolean;
+  eventMaxQueued:number;
+  eventMinCheerBits:number;
+  eventMinRaidViewers:number;
+  eventMinGiftCount:number;
   eventFont:number;
   eventPosition:'top'|'center'|'bottom';
   eventStyle:EventStyle;
@@ -32,7 +45,32 @@ export interface OverlayOptions {
   eventMotionMs:number;
   eventExit:EventExit;
   eventExitMs:number;
+  eventSound:EventSound;
+  eventVolume:number;
   eventOverrides:string;
+  eventTemplates:string;
+  eventShowQuote:boolean;
+  eventShowProgress:boolean;
+  eventHypeTrain:boolean;
+  eventWidgetStyle:EventStyle;
+  eventWidgetMotion:EventEntrance;
+  eventWidgetMotionMs:number;
+  eventWidgetExit:EventExit;
+  eventWidgetExitMs:number;
+  eventPoll:boolean;
+  eventPinnedMessage:boolean;
+  eventStreamStatus:boolean;
+  eventPrediction:boolean;
+  eventGoal:boolean;
+  eventCharity:boolean;
+  eventCharityDonations:boolean;
+  eventAutomaticRewards:boolean;
+  eventPowerUps:boolean;
+  eventEngagementPosition:'top'|'bottom';
+  eventHypePosition:'top'|'bottom';
+  eventRewards:boolean;
+  eventShoutouts:boolean;
+  eventAdBreaks:boolean;
   eventSubs:boolean;
   eventFollows:boolean;
   eventRaids:boolean;
@@ -43,10 +81,14 @@ export interface OverlayOptions {
   avatarActivity: 'calm' | 'playful';
   avatarNames: boolean;
   chatIgnoredUsers:string;
+  chatHideCommands:boolean;
+  chatHideEmoteOnly:boolean;
   max: number;
   ttl: number;
   size: number;
   wallMax: number;
+  wallMaxPerMessage:number;
+  wallMaxDuplicates:number;
   wallTtl: number;
   wallSize: number;
   wallEmojiService: WallEmojiService;
@@ -64,6 +106,7 @@ export interface OverlayOptions {
   wallFinish: WallFinish;
   font: number;
   usernameSize: number;
+  identityContrast:boolean;
   textColorSource: 'theme' | 'user-color' | 'name-paint';
   fontFamily: 'system' | 'rounded' | 'mono' | 'serif';
   googleFont: string;
@@ -78,6 +121,12 @@ export interface OverlayOptions {
   showCosmeticBadges: boolean;
   showNames: boolean;
   showTimestamp: boolean;
+  timestampFormat:ChatTimestampFormat;
+  showChannel:boolean;
+  jumboEmotes:'off'|'1.5x'|'2x';
+  showReplies:boolean;
+  showMessageTraits:boolean;
+  showCheerBits:boolean;
   /** Presentation only: compact URL labels are not clickable in OBS. */
   linkDisplay:'compact'|'domain'|'hidden'|'full';
   align: 'left' | 'center' | 'right';
@@ -135,15 +184,16 @@ export interface OverlayOptions {
 export const OPTIONS_VERSION = 1 as const;
 export const DEFAULT_OPTIONS: Readonly<OverlayOptions> = Object.freeze({
   chatTriggerRules:'',wallTriggerRules:'',
-  eventDuration:6,eventFont:36,eventPosition:'center',eventStyle:'soft',eventAccent:'theme',eventFamily:'system',eventMotion:'rise',eventMotionMs:340,eventExit:'fade',eventExitMs:300,eventOverrides:'',
+  chatPalette:'theme',eventPalette:'theme',wallPalette:'theme',avatarPalette:'theme',eventDuration:6,eventFont:36,eventPosition:'center',eventStyle:'soft',eventAccent:'theme',eventFamily:'system',eventMotion:'rise',eventMotionMs:340,eventExit:'fade',eventExitMs:300,eventSound:'off',eventVolume:35,eventOverrides:'',eventTemplates:'',eventShowQuote:false,eventShowProgress:false,eventHypeTrain:false,eventWidgetStyle:'soft',eventWidgetMotion:'none',eventWidgetMotionMs:340,eventWidgetExit:'none',eventWidgetExitMs:300,eventPoll:false,eventPinnedMessage:false,eventStreamStatus:false,eventPrediction:false,eventGoal:false,eventCharity:false,eventCharityDonations:true,eventAutomaticRewards:true,eventPowerUps:true,eventEngagementPosition:'bottom',eventHypePosition:'top',eventRewards:true,eventShoutouts:false,eventAdBreaks:false,
+  eventPriority:false,eventMaxQueued:8,eventMinCheerBits:0,eventMinRaidViewers:0,eventMinGiftCount:0,
   eventSubs:true,eventFollows:true,eventRaids:true,eventCheers:true,
   avatarsMax: 24, avatarSize: 54, avatarActivity: 'playful', avatarNames: true, avatarIgnoredUsers:'',
-  chatIgnoredUsers:'', max: 40, ttl: 15, size: 48, wallMax: 40, wallTtl: 15, wallSize: 48, wallIgnoredUsers:'',
+  chatIgnoredUsers:'', chatHideCommands:false,chatHideEmoteOnly:false,wallMaxPerMessage:0,wallMaxDuplicates:0, max: 40, ttl: 15, size: 48, wallMax: 40, wallTtl: 15, wallSize: 48, wallIgnoredUsers:'',
   chatEmojiService:'system', wallEmojiService:'off', wallGifs:false, motion: 'float',
-  font: 20, usernameSize:0, textColorSource:'theme', fontFamily: 'system', googleFont: '', showBadges: true,
+  font: 20, usernameSize:0, identityContrast:false,textColorSource:'theme', fontFamily: 'system', googleFont: '', showBadges: true,
   showPlatformBadges:true,showSourceBadges:true,showViewerBadges:true,showRoleBadges:true,
   showSubscriberBadges:true,showGifterBadges:true,showCosmeticBadges:true,showNames: true,
-  showTimestamp: false, linkDisplay:'compact', align: 'left', textAlign:'left', vertical: 'bottom', chatLayout: 'stack', repeatMode:'off',repeatMatch:'exact',repeatScope:'sender',repeatWindow:15,repeatShowCount:true, nameplateStyle:'inline', newLineAfterUsername:true, stripRows: 'double', chatStyle: 'plain',
+  showTimestamp: false, timestampFormat:'locale',showChannel:false,jumboEmotes:'off', showReplies:false,showMessageTraits:false,showCheerBits:false, linkDisplay:'compact', align: 'left', textAlign:'left', vertical: 'bottom', chatLayout: 'stack', repeatMode:'off',repeatMatch:'exact',repeatScope:'sender',repeatWindow:15,repeatShowCount:true, nameplateStyle:'inline', newLineAfterUsername:true, stripRows: 'double', chatStyle: 'plain',
   spacing: 8, padding: 18, maxMessageWidth:0, uniformMessageWidth:false, lineHeight: 1.45,
   backgroundAlpha: 72, messageBackground:'theme', messagePaintBlur:0, messageOutline:0, radius: 12, edgeFade:0, edgeFadeStyle:'linear', edgeFadeUnit:'percent', edgeFadePixels:120, edgeFadeOpacity:0, edgeFadeHold:0, edgeFadeSteps:4, edgeFadePattern:'none', edgeFadePatternSize:6, stroke: 0, shadow: 'soft',
   enter: 'rise', exit: 'fade', enterMs: 320, exitMs: 260,
@@ -154,7 +204,7 @@ export const DEFAULT_OPTIONS: Readonly<OverlayOptions> = Object.freeze({
   wallEnter: 'none', wallExit: 'none', wallEnterMs: 340, wallExitMs: 260,
   wallField: 'none', wallChorus:false, wallStyle: 'original', wallColor:'original', wallFinish:'none',
 });
-type OptionKind = 'range' | 'toggle' | 'select' | 'font' | 'user-list' | 'overrides' | 'trigger-rules';
+type OptionKind = 'range' | 'toggle' | 'select' | 'font' | 'user-list' | 'overrides' | 'trigger-rules' | 'event-templates';
 export interface OptionDefinition<K extends keyof OverlayOptions = keyof OverlayOptions> {
   key: K;
   query: string;
@@ -174,6 +224,10 @@ export const OPTION_DEFINITIONS: readonly OptionDefinition[] = [
   {key:'eventDuration',query:'eventDuration',section:'Events • Presentation',kind:'range',label:'Alert duration',hint:'Seconds before the next notification starts.',min:1,max:30,step:1,unit:'s'},
   {key:'eventFont',query:'eventFont',section:'Events • Presentation',kind:'range',label:'Alert text size',hint:'Main notification text size in pixels.',min:16,max:80,step:1,unit:'px'},
   {key:'eventPosition',query:'eventPosition',section:'Events • Presentation',kind:'select',label:'Placement',hint:'Where notifications appear in the source.',choices:choices('top','center','bottom')},
+  {key:'eventPalette',query:'eventPalette',section:'Events • Presentation',kind:'select',label:'Colorway palette',hint:'Use actual Colorway theme roles on Soft alerts and widgets. Material-specific styles retain their own colors.',choices:[{value:"theme",label:"Use control room theme"},...COLORWAY_CHOICES]},
+  {key:'wallPalette',query:'wallPalette',section:'Wall • Artwork',kind:'select',label:'Colorway palette',hint:'Colorway accents for wall halo, triggers and cue particles. Emote artwork retains its actual source colors.',choices:[{value:"theme",label:"Use control room theme"},...COLORWAY_CHOICES]},
+  {key:'avatarPalette',query:'avatarPalette',section:'Avatars • Population',kind:'select',label:'Colorway palette',hint:'Theme thought bubbles and viewer nameplates without replacing each viewer’s creature colors.',choices:[{value:"theme",label:"Use control room theme"},...COLORWAY_CHOICES]},
+  {key:'chatPalette',query:'chatPalette',section:'Chat • Styling',kind:'select',label:'Colorway palette',hint:'Apply Colorway colors to Classic chat bubbles; Paper, Phosphor and viewer paints retain their own appearance.',choices:[{value:"theme",label:"Use control room theme"},...COLORWAY_CHOICES]},
   {key:'eventStyle',query:'eventStyle',section:'Events • Presentation',kind:'select',label:'Appearance',hint:'Background and typography treatment.',choices:choices(...EVENT_STYLES)},
   {key:'eventAccent',query:'eventAccent',section:'Events • Presentation',kind:'select',label:'Accent',hint:'Heading, rim and glow color, independent of the appearance and event type.',choices:choices(...EVENT_ACCENTS)},
   {key:'eventFamily',query:'eventFamily',section:'Events • Presentation',kind:'select',label:'Typeface',hint:'Font family for both the heading and message, independent of text size.',choices:choices(...EVENT_FAMILIES)},
@@ -181,13 +235,43 @@ export const OPTION_DEFINITIONS: readonly OptionDefinition[] = [
   {key:'eventMotionMs',query:'eventMotionMs',section:'Events • Presentation',kind:'range',label:'Entrance duration',hint:'How long each alert takes to arrive. None skips the entrance.',min:100,max:1500,step:20,unit:'ms'},
   {key:'eventExit',query:'eventExit',section:'Events • Presentation',kind:'select',label:'Exit',hint:'Animate out after each alert expires, even with nothing queued.',choices:choices(...EVENT_EXITS)},
   {key:'eventExitMs',query:'eventExitMs',section:'Events • Presentation',kind:'range',label:'Exit duration',hint:'Time to animate away before the next alert.',min:100,max:1500,step:20,unit:'ms'},
-  {key:'eventOverrides',query:'overrides',section:'Events • Presentation',kind:'overrides',label:'Type and tier overrides',hint:'Layer visual settings over the base Events settings for one event type, or for one provider tier such as Twitch 3, Prime, or a YouTube member level. The most specific matching rule wins; later rules win ties.'},
-  {key:'chatTriggerRules',query:'chatTriggers',section:'Chat • Triggers',kind:'trigger-rules',label:'Commands and channel events',hint:'One rule per line: !hype -> confetti @mods 6s or raid -> spotlight 8s. Click Load examples for ready-made recipes. Commands require moderator/broadcaster by default; @any explicitly allows everyone.'},
-  {key:'wallTriggerRules',query:'wallTriggers',section:'Wall • Triggers',kind:'trigger-rules',label:'Commands and channel events',hint:'One rule per line: !hype -> confetti @mods 6s or subscription -> holo-foil 8s. Click Load examples for ready-made recipes. Commands require moderator/broadcaster by default; @any explicitly allows everyone.'},
+  {key:'eventTemplates',query:'eventTemplates',section:'Events • Presentation',kind:'event-templates',label:'Alert text templates',hint:'One rule per line: raid title = Welcome, {viewer}! or raid message = {viewer} brought {count} viewers. Fields: viewer, channel, platform, count, bits, amount, currency, tier, reward, cost, target, direction, duration, months, streak, kicks, gift. Missing values fall back to the original wording.'},
+  {key:'eventWidgetStyle',query:'widgetStyle',section:'Events • Presentation',kind:'select',label:'Persistent widget appearance',hint:'Apply the same local Chat and Wall material packs to Hype Train, poll, prediction and goal cards, independently of alerts.',choices:choices(...EVENT_STYLES)},
+  {key:'eventWidgetMotion',query:'widgetMotion',section:'Events • Presentation',kind:'select',label:'Persistent widget entrance',hint:'One-shot animation for newly displayed widgets.',choices:choices(...EVENT_ENTRANCES)},
+  {key:'eventWidgetMotionMs',query:'widgetMotionMs',section:'Events • Presentation',kind:'range',label:'Widget entrance duration',hint:'Time for the selected entrance.',min:100,max:1500,step:20,unit:'ms'},
+  {key:'eventWidgetExit',query:'widgetExit',section:'Events • Presentation',kind:'select',label:'Persistent widget completion exit',hint:'One-shot exit at the end of the five-second completion hold.',choices:choices(...EVENT_EXITS)},
+  {key:'eventWidgetExitMs',query:'widgetExitMs',section:'Events • Presentation',kind:'range',label:'Widget exit duration',hint:'Time for the selected completion exit.',min:100,max:1500,step:20,unit:'ms'},
+  {key:'eventStreamStatus',query:'streamStatus',section:'Events • Presentation',kind:'toggle',label:'Stream status widget',hint:'Show the last reported live/offline state for connected Kick and Twitch sources.'},
+  {key:'eventPinnedMessage',query:'pinnedMessage',section:'Events • Presentation',kind:'toggle',label:'Pinned message widget',hint:'Show native Kick pinned messages in the persistent widget lane.'},
+  {key:'eventPoll',query:'poll',section:'Events • Presentation',kind:'toggle',label:'Poll widget',hint:'Display Twitch, Kick and official YouTube poll choices and reported vote totals.'},
+  {key:'eventPrediction',query:'prediction',section:'Events • Presentation',kind:'toggle',label:'Prediction widget',hint:'Display Channel Points stakes, participants, lock and result.'},
+  {key:'eventCharity',query:'charity',section:'Events • Presentation',kind:'toggle',label:'Charity campaign widget',hint:'Show campaign progress in the original currency; stays visible until the campaign stops.'},
+  {key:'eventShoutouts',query:'eventShoutouts',section:'Events • Triggers',kind:'toggle',label:'Shoutouts',hint:'Show incoming and outgoing Twitch shoutouts. Requires broadcaster authorization.'},
+  {key:'eventAdBreaks',query:'eventAdBreaks',section:'Events • Triggers',kind:'toggle',label:'Ad break starts',hint:'Show the reported start and duration, not a guarantee of what every viewer sees. Requires broadcaster authorization.'},
+  {key:'eventCharityDonations',query:'charityDonations',section:'Events • Triggers',kind:'toggle',label:'Charity donations',hint:'Show Twitch charity donations independently of ordinary donations.'},
+  {key:'eventAutomaticRewards',query:'automaticRewards',section:'Events • Triggers',kind:'toggle',label:'Automatic rewards',hint:'Show automatic Channel Points rewards when channel reward alerts are enabled.'},
+  {key:'eventPowerUps',query:'powerUps',section:'Events • Triggers',kind:'toggle',label:'Power-ups',hint:'Show built-in paid and custom Twitch Power-ups when channel reward alerts are enabled.'},
+  {key:'eventGoal',query:'goal',section:'Events • Presentation',kind:'toggle',label:'Creator goal widget',hint:'Display progress and actual goal completion.'},
+  {key:'eventEngagementPosition',query:'engagementPosition',section:'Events • Presentation',kind:'select',label:'Engagement widget placement',hint:'Independent placement for polls, predictions, goals and charity campaigns.',choices:choices('top','bottom')},
+  {key:'eventHypeTrain',query:'hypeTrain',section:'Events • Presentation',kind:'toggle',label:'Hype Train widget',hint:'Persistent progress by Twitch channel; updates in place and disappears at expiry or after completion. Requires broadcaster events.'},
+  {key:'eventHypePosition',query:'hypePosition',section:'Events • Presentation',kind:'select',label:'Hype Train placement',hint:'Independent of alert placement.',choices:choices('top','bottom')},
+  {key:'eventRewards',query:'eventRewards',section:'Events • Triggers',kind:'toggle',label:'Channel point rewards',hint:'Show provider-delivered channel reward redemptions.'},
+  {key:'eventShowProgress',query:'eventProgress',section:'Events • Presentation',kind:'toggle',label:'Alert duration indicator',hint:'Show a thin countdown line for the remaining display time. Pauses with the queue and disappears during exit. Off by default.'},
+  {key:'eventShowQuote',query:'eventQuote',section:'Events • Presentation',kind:'toggle',label:'Viewer message quote',hint:'Display a short excerpt of the actual event message when supplied by Chatbus. Off by default.'},
+  {key:'eventSound',query:'eventSound',section:'Events • Presentation',kind:'select',label:'Alert chime',hint:'Locally synthesized notification sound. Auto selects a cue by event type. Off is silent. Preview audio only plays when you click Audition.',choices:choices(...EVENT_SOUNDS)},
+  {key:'eventVolume',query:'eventVolume',section:'Events • Presentation',kind:'range',label:'Chime volume',hint:'Volume shared across every alert type, including overrides. Zero mutes all chimes.',min:0,max:100,step:1,unit:'%'},
+  {key:'eventOverrides',query:'overrides',section:'Events • Presentation',kind:'overrides',label:'Type and tier overrides',hint:'Layer appearance, motion and chime settings over the base Events settings for one event type, or for one provider tier such as Twitch 3, Prime, or a YouTube member level. The most specific matching rule wins; later rules win ties.'},
+  {key:'chatTriggerRules',query:'chatTriggers',section:'Chat • Triggers',kind:'trigger-rules',label:'Commands and channel events',hint:'One rule per line: !hype -> confetti @mods 6s or raid -> spotlight 8s. Stream transitions: stream-online -> pulse 5s. Reward-specific syntax: reward-redemption:REWARD-ID -> pulse 5s. Click Load examples for ready-made recipes. Commands require moderator/broadcaster by default; @any explicitly allows everyone.'},
+  {key:'wallTriggerRules',query:'wallTriggers',section:'Wall • Triggers',kind:'trigger-rules',label:'Commands and channel events',hint:'One rule per line: !hype -> confetti @mods 6s or subscription -> holo-foil 8s. Stream transitions: stream-online -> pulse 5s. Reward-specific syntax: reward-redemption:REWARD-ID -> pulse 5s. Click Load examples for ready-made recipes. Commands require moderator/broadcaster by default; @any explicitly allows everyone.'},
+  {key:'eventPriority',query:'eventPriority',section:'Events • Triggers',kind:'toggle',label:'Prioritize milestone alerts',hint:'Raids, subscriptions, gifts and donations jump ahead of queued ordinary alerts, never interrupting the current card. Under pressure, ordinary alerts are discarded before milestones.'},
+  {key:'eventMaxQueued',query:'eventMaxQueued',section:'Events • Triggers',kind:'range',label:'Maximum waiting alerts',hint:'Bound the waiting queue separately from the active alert. Oldest waiting alerts are dropped first within their priority group.',min:1,max:24,step:1},
+  {key:'eventMinCheerBits',query:'eventMinCheerBits',section:'Events • Triggers',kind:'range',label:'Minimum cheer bits',hint:'Zero allows all cheers. A positive minimum requires a known provider-supplied amount.',min:0,max:10000,step:1,unit:' bits'},
+  {key:'eventMinRaidViewers',query:'eventMinRaidViewers',section:'Events • Triggers',kind:'range',label:'Minimum raid viewers',hint:'Zero allows all raids. Positive minimums require a known viewer count.',min:0,max:1000,step:1},
+  {key:'eventMinGiftCount',query:'eventMinGiftCount',section:'Events • Triggers',kind:'range',label:'Minimum gift subscriptions',hint:'Zero allows all gift-subscription alerts. Positive minimums require a known gift count; donations are unaffected.',min:0,max:100,step:1},
   {key:'eventSubs',query:'eventSubs',section:'Events • Triggers',kind:'toggle',label:'Subscriptions and gifts',hint:'New subscriptions and gift events when Chatbus receives them.'},
   {key:'eventFollows',query:'eventFollows',section:'Events • Triggers',kind:'toggle',label:'New follows',hint:'Requires Twitch authorization; anonymous chat alone cannot report follows.'},
   {key:'eventRaids',query:'eventRaids',section:'Events • Triggers',kind:'toggle',label:'Raids',hint:'Incoming raid signals from Chatbus.'},
-  {key:'eventCheers',query:'eventCheers',section:'Events • Triggers',kind:'toggle',label:'Cheers and donations',hint:'Show bits and donation events that Chatbus actually delivers.'},
+  {key:'eventCheers',query:'eventCheers',section:'Events • Triggers',kind:'toggle',label:'Cheers and donations',hint:'Show cheers, Kicks gifts and donation events that Chatbus actually delivers.'},
   { key:'avatarsMax', query:'avatarsMax', section:'Avatars • Population', kind:'range', label:'Maximum viewers', hint:'Characters persist per viewer, with a bounded population.', min:1, max:80, step:1 },
   { key:'avatarSize', query:'avatarSize', section:'Avatars • Population', kind:'range', label:'Character size', hint:'Pixel creature scale in the browser source.', min:18, max:110, step:1, unit:'px' },
   { key:'avatarNames', query:'avatarNames', section:'Avatars • Population', kind:'toggle', label:'Viewer names', hint:'Draw the viewer name beneath each character.' },
@@ -202,6 +286,8 @@ export const OPTION_DEFINITIONS: readonly OptionDefinition[] = [
   { key:'wallStyle', query:'wallStyle', section:'Wall • Artwork', kind:'select', label:'Material', hint:'Unmodified, cut paper, ink wash, or silhouette-masked holo foil. Combines with color and edge treatments.', choices:listWallStylePacks().map(pack=>({value:pack.id,label:pack.name})) },
   { key:'wallColor', query:'wallColor', section:'Wall • Artwork', kind:'select', label:'Color treatment', hint:'Color treatment independent of the material and motion.', choices:WALL_COLOR_CHOICES },
   { key:'wallFinish', query:'wallFinish', section:'Wall • Artwork', kind:'select', label:'Edge finish', hint:'A separate soft halo or tactile rim. Mix with material and color.', choices:WALL_FINISH_CHOICES },
+  {key:'wallMaxPerMessage',query:'wallMaxPerMessage',section:'Wall • Capacity',kind:'range',label:'Emotes per message',hint:'Zero is unlimited. Caps message-derived emotes, GIFs and Unicode artwork; optional chorus effects have their own budget.',min:0,max:20,step:1},
+  {key:'wallMaxDuplicates',query:'wallMaxDuplicates',section:'Wall • Capacity',kind:'range',label:'Identical emotes per message',hint:'Zero is unlimited. Counts the same base emote even when its overlay layers differ.',min:0,max:20,step:1},
   { key:'wallMax', query:'wallMax', section:'Wall • Capacity', kind:'range', label:'Maximum wall emotes', hint:'Independent wall limit, unaffected by chat.', min:1, max:300, step:1 },
   { key:'wallTtl', query:'wallTtl', section:'Wall • Capacity', kind:'range', label:'Wall emote lifetime', hint:'Independent wall lifetime in seconds.', min:1, max:600, step:1, unit:'s' },
   { key:'wallSize', query:'wallSize', section:'Wall • Artwork', kind:'range', label:'Wall emote height', hint:'Independent rendered emote height.', min:12, max:180, step:1, unit:'px' },
@@ -216,15 +302,24 @@ export const OPTION_DEFINITIONS: readonly OptionDefinition[] = [
   { key:'showSubscriberBadges', query:'subscriberBadges', section:'Chat • Badges', kind:'toggle', label:'Subscriber badges', hint:'Channel subscriptions and founder milestones.' },
   { key:'showGifterBadges', query:'gifterBadges', section:'Chat • Badges', kind:'toggle', label:'Gift badges', hint:'Subscription gifter counts and milestones.' },
   { key:'showCosmeticBadges', query:'cosmeticBadges', section:'Chat • Badges', kind:'toggle', label:'Cosmetic badges', hint:'7TV, BTTV, FFZ, and Kick collectible/level cosmetics.' },
+  {key:'showReplies',query:'replies',section:'Chat • Content',kind:'toggle',label:'Reply context',hint:'Show a compact quoted parent message when the provider supplies it. No additional fetch.'},
+  {key:'showMessageTraits',query:'messageTraits',section:'Chat • Content',kind:'toggle',label:'Message traits',hint:'Mark first chats, highlighted messages and reward redemptions; italicize action messages. Only provider-supplied traits are shown.'},
+  {key:'showCheerBits',query:'cheerBits',section:'Chat • Content',kind:'toggle',label:'Cheermote bit counts',hint:'Show the actual bit amount beside cheermote artwork.'},
+  {key:'showChannel',query:'channelLabel',section:'Chat • Content',kind:'toggle',label:'Channel labels',hint:'Identify the originating chat room in multi-channel streams, using the provider-supplied channel name.'},
+  {key:'timestampFormat',query:'timestampFormat',section:'Chat • Content',kind:'select',label:'Timestamp format',hint:'Local clock time or a live relative age. Enable Timestamps to display it.',choices:[{value:'locale',label:'System locale'},{value:'24h',label:'24-hour (HH:MM)'},{value:'12h',label:'12-hour (h:mm AM/PM)'},{value:'seconds',label:'24-hour with seconds'},{value:'relative',label:'Relative age'}]},
+  {key:'jumboEmotes',query:'jumboEmotes',section:'Chat • Artwork',kind:'select',label:'Jumbo emote reactions',hint:'Enlarge messages containing only 1–3 ordinary channel emotes. Mixed text and paid cheers keep their original size.',choices:[{value:'off',label:'Off'},{value:'1.5x',label:'1.5×'},{value:'2x',label:'2×'}]},
   { key:'showTimestamp', query:'timestamps', section:'Chat • Content', kind:'toggle', label:'Timestamps', hint:'Show the original message time.' },
   { key:'linkDisplay', query:'links', section:'Chat • Content', kind:'select', label:'Link display',
     hint:'OBS viewers cannot click links. Compact shows the destination domain and short path without tracking query strings; Domain shows only the host; Hide shows a link marker; Full preserves every character. The actual URL stays in the DOM metadata.',
     choices:[{value:'compact',label:'Compact (domain + path)'},{value:'domain',label:'Domain only'},
       {value:'hidden',label:'Hide URL (link marker)'},{value:'full',label:'Full URL'}] },
+  {key:'chatHideCommands',query:'hideCommands',section:'Chat • Content',kind:'toggle',label:'Hide bot commands',hint:'Hide leading !commands from chat display. Authorized overlay triggers still run.'},
+  {key:'chatHideEmoteOnly',query:'hideEmoteOnly',section:'Chat • Content',kind:'toggle',label:'Hide emote-only messages',hint:'Hide messages containing only channel emotes and whitespace. Keep paid cheers, Unicode emoji, mentions and mixed text.'},
   { key:'chatIgnoredUsers', query:'chatIgnore', section:'Chat • Content', kind:'user-list', label:'Ignored usernames', hint:'Comma-separated usernames whose messages should never appear.' },
 
   { key:'font', query:'font', section:'Chat • Typography', kind:'range', label:'Message text size', hint:'Message lettering in pixels; the existing font setting and OBS source link remain compatible.', min:9, max:64, step:1, unit:'px' },
   { key:'usernameSize', query:'usernameSize', section:'Chat • Typography', kind:'range', label:'Username size', hint:'Set independently in pixels. Zero keeps usernames matched to message text size, preserving old presets.', min:0, max:64, step:1, unit:'px' },
+  {key:'identityContrast',query:'identityContrast',section:'Chat • Typography',kind:'toggle',label:'Readable identity colors',hint:'Adjust solid username and mention colors to 4.5:1 against known opaque fills; use a contrasting edge on transparent, textured or floating labels. Keeps name paints unchanged.'},
   { key:'textColorSource', query:'textColorSource', section:'Chat • Typography', kind:'select', label:'Message text color source', hint:'Theme keeps the style-pack color. User color follows the chatter; Name paint renders their safe 7TV paint colors/gradients with user-color fallback. Does not recolor usernames or emote images.', choices:[{value:'theme',label:'Theme'},{value:'user-color',label:'User color'},{value:'name-paint',label:'Name paint'}] },
   { key:'googleFont', query:'gfont', section:'Chat • Typography', kind:'font', label:'Google Font', hint:'Search the full Google Fonts catalog. Only the selected font is downloaded for the chat source.' },
   { key:'fontFamily', query:'family', section:'Chat • Typography', kind:'select', label:'Fallback typeface', hint:'Used when no Google Font is chosen or while it loads.', choices:choices('system','rounded','mono','serif') },
@@ -309,6 +404,8 @@ export function normalizeOptions(input: unknown): OverlayOptions {
       result[def.key]=normalizeIgnoredUsers(value);
     } else if (def.kind === 'overrides') {
       result[def.key] = serializeEventOverrides(parseEventOverrides(value));
+    } else if(def.kind==='event-templates'){
+      result[def.key]=serializeEventTemplates(value);
     } else if(def.kind==='trigger-rules'){
       result[def.key]=serializeTriggerRules(value,def.key==='chatTriggerRules'?'chat':'wall');
     } else if (def.kind === 'toggle') {
@@ -378,6 +475,21 @@ export function writeOptions(settings: OverlayOptions, view?: OverlayEditorView)
   return params.toString();
 }
 export type OverlayEditorView = 'wall' | 'chat' | 'avatars' | 'events';
+const paletteKeys={chat:'chatPalette',wall:'wallPalette',avatars:'avatarPalette',events:'eventPalette'} as const;
+export function overlayPaletteKey(view:OverlayEditorView){return paletteKeys[view];}
+/** Keep inheritance in editor settings; resolve only at the source boundary.
+ * A snapshot must work in a separate OBS browser storage context. */
+export function resolveOverlayPalette(settings:OverlayOptions,view:OverlayEditorView,studioPalette:string):OverlayOptions{
+  const key=paletteKeys[view];
+  return settings[key]==='theme'?{...settings,[key]:findColorway(studioPalette)?studioPalette:'original'}:settings;
+}
+/** Earlier builds stored Original automatically on every normalized record.
+ * Legacy records cannot distinguish that default from an explicit choice. */
+export function migratePaletteInheritance(input:unknown):OverlayOptions{
+  const value=normalizeOptions(input);
+  for(const key of Object.values(paletteKeys))if(value[key]==='original')value[key]='theme';
+  return value;
+}
 const viewSection=(view:OverlayEditorView) => view==='chat'?'Chat •':view==='wall'?'Wall •':view==='avatars'?'Avatars •':'Events •';
 /** Reusable panel scope: every option belongs to exactly one overlay.
  * All settings are visible by default; search only narrows within the selected editor.

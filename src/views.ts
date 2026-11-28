@@ -1,7 +1,9 @@
+import {createRelativeChatClock} from './chat-time';
+import {createResizePool} from './resize-pool';
 import {createRepeatDetector,type RepeatMatch,type RepeatSenderScope,type RepeatObservation} from '@myrqyry/chatbus';
 import {createChatEdgeTreatment,type ChatEdgeFadeSettings} from './chat-edge-fade';
 import type { DisplayMessage, EmoteArtwork,DisplayBadge,DisplayNamePaint } from './chatbus';
-import { createChatMessageElement, createEmoteArtwork, extractEmotes, setChatBadgeImages, setChatMessageBackground, setChatMessageTextColor, setChatNamePaint, safeColor, updateChatMentionColors, observeFloatingNameplateNotch, stopFloatingNameplateNotch, syncFloatingNameplateNotch, type ChatAppearance } from './renderers';
+import { createChatMessageElement, createEmoteArtwork, extractEmotes, setChatBadgeImages, setChatMessageBackground, setChatMessageTextColor, setChatNamePaint, safeColor, updateChatMentionColors, observeFloatingNameplateNotch, stopFloatingNameplateNotch, syncFloatingNameplateNotch, updateChatVisualAppearance, syncChatIdentityContrast, syncMessagePaintGeometry, type ChatAppearance } from './renderers';
 import { emojiImageUrl, splitEmojiText, type WallEmojiService } from './emoji-service';
 import { createScene, type OverflowPolicy } from './scene';
 import { startChatExit } from './chat-motion';
@@ -65,6 +67,8 @@ const matchingSource=(sourceId:string|undefined,targetSourceId:string|undefined)
   !targetSourceId || sourceId===targetSourceId;
 export type WallMotion = 'still' | 'float' | 'bounce' | 'burst' | 'orbit' | 'sway' | 'flutter' | 'collide';
 export interface EmoteWallSettings extends ViewSettings {
+  maxPerMessage?:number;
+  maxDuplicatesPerMessage?:number;
   emojiService?: WallEmojiService;
   /** Opt-in, bounded Twitch GIPHY subscriber media on the emote wall. */
   wallGifs?:boolean;
@@ -97,6 +101,30 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
     ...settings,
     newLineAfterUsername:settings.newLineAfterUsername ?? settings.stripRows!=='single',
   };
+  const relativeClock=createRelativeChatClock();
+  const relativeLabels=new WeakMap<HTMLElement,HTMLTimeElement>();
+  const untrackTimestamp=(row:HTMLElement)=>{
+    const time=relativeLabels.get(row);
+    if(time){relativeClock.remove(time);relativeLabels.delete(row);}
+  };
+  const trackTimestamp=(row:HTMLElement,message:DisplayMessage)=>{
+    untrackTimestamp(row);
+    if(appearance.showTimestamp&&appearance.timestampFormat==='relative'){
+      const time=row.querySelector<HTMLTimeElement>('.overlay-message-body > time');
+      if(time){relativeClock.add(time,message.timestamp);relativeLabels.set(row,time);}
+    }
+  };
+  const rowPresentation = new WeakMap<HTMLElement,{applied:ChatAppearance;stopMotion:()=>void}>();
+  const structuralAppearanceKeys = [
+    'kickRoleArtwork','emojiService','showBadges','showPlatformBadges','showSourceBadges','showViewerBadges',
+    'showRoleBadges','showSubscriberBadges','showGifterBadges','showCosmeticBadges','showNames',
+    'linkDisplay','nameplateStyle','newLineAfterUsername','enter','exit','enterMs','exitMs','letterEnter','letterEnterMs','letterExit',
+    'resolveMentionColor',
+  ] as const satisfies readonly (keyof ChatAppearance)[];
+  const visualAppearanceKeys = [
+    'showTimestamp','timestampFormat','showChannel','jumboEmotes','identityContrast','stylePack','showReplies','showMessageTraits','showCheerBits','fontSize','usernameSize','textColorSource','googleFont','emoteSize','textAlign','background','textColor',
+    'fontFamily','stroke','shadow','lineHeight','backgroundAlpha','themeBackground','messageBackground','messagePaintBlur','messageOutline','radius',
+  ] as const satisfies readonly (keyof ChatAppearance)[];
   let renderMessage = settings.renderMessage;
   let deleteEffect: ChatDeletionEffect = settings.deleteEffect ?? 'mixed';
   let deleteMs = clamp(settings.deleteMs ?? 350, 120, 700, 350);
@@ -352,7 +380,7 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
   };
   const repeatInput=(message:DisplayMessage)=>{
     // Do not collapse replies, reward/paid messages, or special message traits.
-    if(message.reply||message.traits?.highlighted||message.traits?.firstMessage||message.traits?.customRewardId||
+    if(message.reply||message.traits?.highlighted||message.traits?.firstMessage||message.traits?.customRewardId||message.traits?.messageType==='action'||
        message.parts.some(part=>part.type==='emote'&&part.bits!==undefined))return;
     const text=message.parts.map(part=>part.type==='emote'?part.emote.code:part.text).join('');
     const variant=message.parts.some(part=>part.type!=='text')?JSON.stringify(message.parts.map(part=>{
@@ -398,9 +426,8 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
       pruneClippedMessages();
     });
   };
-  const resizeObserver=typeof ResizeObserver !== 'undefined'
-    ? new ResizeObserver(schedulePrune) : null;
-  resizeObserver?.observe(root);
+  const resizePool=createResizePool();
+  const stopPruneResize=resizePool.subscribe([root],schedulePrune);
   const scene = createScene<DisplayMessage>({
     beforeDomChange: reflow.beforeChange,
     afterDomChange: () => { reflow.afterChange(); schedulePrune(); },
@@ -416,18 +443,22 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
         return {...mounted,dispose:()=>{releaseGroup(msg.id);mounted.dispose?.();}};
       }
       const element = createChatMessageElement(msg, current);
+      trackTimestamp(element,msg);
       watchMentions(msg,element);
-      observeFloatingNameplateNotch(element);
+      observeFloatingNameplateNotch(element,resizePool);
       const stopScramble = (current.letterEnter === 'scramble' || current.letterEnter === 'split-flap')
         ? beginScramble(element, current.letterEnterMs ?? current.enterMs ?? 320)
         : () => undefined;
       const stopTypewriter = current.letterEnter === 'typewriter'
         ? beginTypewriter(element, current.letterEnterMs ?? current.enterMs ?? 320)
         : () => undefined;
+      const stopMotion=()=>{stopScramble();stopTypewriter();};
+      rowPresentation.set(element,{applied:appearance,stopMotion});
       return {
         element,
-        dispose: () => {releaseGroup(msg.id);stopScramble();stopTypewriter();stopFloatingNameplateNotch(element);unregisterMentions(msg.id);},
+        dispose: () => {untrackTimestamp(element);rowPresentation.delete(element);releaseGroup(msg.id);stopMotion();stopFloatingNameplateNotch(element);unregisterMentions(msg.id);},
         exit: (done: () => void) => {
+          untrackTimestamp(element);
           stopScramble(); // Restore the real text before natural letter exit.
           stopTypewriter();
           return startChatExit(element, current.exit ?? 'fade', current.exitMs ?? 260, done);
@@ -463,6 +494,14 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
     // Removing logical chat also cancels its scene timers / asset ownership.
     return scene.remove(id);
   };
+  const syncMountedPaint=(message:DisplayMessage)=>{
+    scene.patch(message.id,(_value,element)=>{
+      if(!rowPresentation.has(element))return;
+      syncMessagePaintGeometry(element);
+      // Geometry must also be initialized on embedded runtimes without RO.
+      if(!resizePool.available)syncFloatingNameplateNotch(element);
+    });
+  };
   return {
     receive(message:DisplayMessage){
       if(disposed||scene.has(message.id)||aliases.has(message.id))return false;
@@ -494,13 +533,13 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
             }
           }
           const accepted=scene.emit({id:message.id,value:message});
-          if(accepted)observeAuthor(message,scene);
+          if(accepted){syncMountedPaint(message);observeAuthor(message,scene);}
           else repeats.forget(input.scope,observation.firstId);
           return accepted;
         }
       }
       const accepted=scene.emit({id:message.id,value:message});
-      if(accepted)observeAuthor(message,scene);
+      if(accepted){syncMountedPaint(message);observeAuthor(message,scene);}
       return accepted;
     },
     configure(patch: ChatFeedSettings) {
@@ -510,6 +549,12 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
         appliedStyle = applyChatStylePack(root,patch.stylePack);
       }
       appearance = { ...appearance, ...patch };
+      if(patch.stylePack!==undefined)for(const item of scene.snapshot())scene.patch(item.id,(message,element)=>{
+        if(!rowPresentation.has(element))return;
+        syncMessagePaintGeometry(element);
+        syncFloatingNameplateNotch(element);
+        if(appearance.identityContrast)syncChatIdentityContrast(element,message,appearance);
+      });
       const resetRepeats=(['repeatMode','repeatMatch','repeatScope','repeatWindowMs'] as const).some(key=>
         patch[key]!==undefined&&patch[key]!==layoutSettings[key]);
       layoutSettings = { ...layoutSettings, ...patch };
@@ -535,12 +580,21 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
       scene.configure({ ...patch, maxActive:sceneCapacity() });
     },
     refreshAppearance() {
-      // Existing rows keep their scene item, lifetime and exit ownership. Rebuild
-      // only their presentation, suppressing entrance animation for content that
-      // is already on screen.
-      for (const stop of [...activeScrambles]) stop();
-      for (const stop of [...activeTypewriters]) stop();
+      // Each row remembers the settings it was rendered with, including rows
+      // delivered between configure and refresh. Custom renderers own their DOM.
       for (const item of scene.snapshot()) scene.patch(item.id,(message,element)=>{
+        const state=rowPresentation.get(element);
+        if(!state)return;
+        const structural=structuralAppearanceKeys.some(key=>appearance[key]!==state.applied[key]);
+        const changed=new Set<keyof ChatAppearance>(visualAppearanceKeys.filter(key=>appearance[key]!==state.applied[key]));
+        state.applied=appearance;
+        if(!structural){
+          if(changed.size)updateChatVisualAppearance(element,message,appearance,changed);
+          if(changed.has('showTimestamp')||changed.has('timestampFormat'))trackTimestamp(element,message);
+          return;
+        }
+        // Structural changes retain scene ownership but replace presentation.
+        state.stopMotion();
         const next=createChatMessageElement(message,{...appearance,enter:'none',letterEnter:'none',
           resolveMentionColor:identity=>resolveMention(message,identity)});
         stopFloatingNameplateNotch(element);
@@ -554,8 +608,11 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
         }
         element.dataset.messageId=message.id;
         element.replaceChildren(...Array.from(next.childNodes));
+        syncMessagePaintGeometry(element);
+        trackTimestamp(element,message);
+        unregisterMentions(message.id);watchMentions(message,element);
         paintRepeat(message.id,element);
-        observeFloatingNameplateNotch(element);
+        observeFloatingNameplateNotch(element,resizePool);
       });
     },
     snapshot: scene.snapshot,
@@ -578,6 +635,7 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
           setChatNamePaint(element,identity.namePaint);
           setChatMessageBackground(element,message,appearance);
           setChatMessageTextColor(element,message,appearance);
+          syncChatIdentityContrast(element,message,appearance);
           syncFloatingNameplateNotch(element);
         }
       });
@@ -606,9 +664,10 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
     },
     dispose() {
       disposed=true;
+      relativeClock.dispose();
       if(pruneFrame !== undefined && typeof cancelAnimationFrame === 'function')cancelAnimationFrame(pruneFrame);
       pruneFrame=undefined;
-      resizeObserver?.disconnect();
+      stopPruneResize();
       appliedStyle.dispose();
       cancelAfterimages();
       scene.dispose();repeats.clear();grouped.clear();aliases.clear();
@@ -625,6 +684,10 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
   let size = clamp(settings.size ?? 48, 12, 240, 48);
   let emojiService: WallEmojiService = settings.emojiService ?? 'off';
   let wallGifs=settings.wallGifs===true;
+  const cap=(value:number)=>Math.floor(clamp(value,0,20,0));
+  let maxPerMessage=cap(settings.maxPerMessage??0);
+  let maxDuplicates=cap(settings.maxDuplicatesPerMessage??0);
+
   let motion: WallMotion = settings.motion ?? 'float';
   let renderArtwork = settings.renderArtwork;
   let entrance: WallEntrance = settings.wallEnter ?? 'none';
@@ -644,9 +707,10 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
   let appliedAesthetics=applyWallAesthetics(root,color,finish);
   const MAX_ECHO_PRINTS = 12;
   const MAX_COMPLEX_ANIMATIONS = 8;
-  const field = createConstellationField(root);
+  const resizePool=createResizePool();
+  const field = createConstellationField(root,resizePool);
   field.setEnabled(fieldMode === 'constellation');
-  const collisions = createWallCollisions(root);
+  const collisions = createWallCollisions(root,resizePool);
   collisions.setSpeed(speed);
   collisions.setEnabled(motion === 'collide' && fieldMode === 'none');
   const relocate = new Map<string, () => void>();
@@ -753,10 +817,7 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
         }
       };
       relocate.set(id, contain);
-      const observer = typeof ResizeObserver !== 'undefined'
-        ? new ResizeObserver(contain) : null;
-      observer?.observe(root);
-      observer?.observe(element);
+      const stopContainResize=resizePool.subscribe([root,element],contain);
       return {
         element,
         exit: (done: () => void) => {
@@ -783,7 +844,7 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
           field.untrack(id);
           collisions.untrack(id);
           stopEcho?.();
-          observer?.disconnect();
+          stopContainResize();
           artwork.dispose?.();
         },
       };
@@ -825,9 +886,19 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
           if (added > 24) break;
         }
       }
-      arts.forEach((art, index) => {
+      const copies=maxDuplicates>0?new Map<string,number>():undefined;
+      let admitted=0;
+      for(const [index,art] of arts.entries()){
+        if(maxPerMessage>0&&admitted>=maxPerMessage)break;
+        if(copies){
+          const key=JSON.stringify([art.provider??'',art.provider==='twitch-gif'?art.url:art.id||art.url]);
+          const count=copies.get(key)??0;
+          if(count>=maxDuplicates)continue;
+          copies.set(key,count+1);
+        }
+        admitted++;
         if (scene.emit({ id: message.id + ':emote:' + index, value: { art, index, user: message.user, sourceId:message.sourceId } })) accepted++;
-      });
+      }
       return accepted;
     },
     /** Optional bounded visual reaction. No synthetic chat message is emitted. */
@@ -862,6 +933,8 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
       }
       if (patch.emojiService !== undefined) emojiService = patch.emojiService;
       if (patch.wallGifs !== undefined) wallGifs=patch.wallGifs===true;
+      if (patch.maxPerMessage !== undefined) maxPerMessage=cap(patch.maxPerMessage);
+      if (patch.maxDuplicatesPerMessage !== undefined) maxDuplicates=cap(patch.maxDuplicatesPerMessage);
       if (patch.motion !== undefined) motion = patch.motion;
       if (patch.wallEnter !== undefined) entrance = patch.wallEnter;
       if (patch.wallExit !== undefined) exit = patch.wallExit;

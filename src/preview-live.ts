@@ -1,3 +1,9 @@
+import type {WireLiveSourceStatus} from './live-client';
+
+/** An established live preview should not return to synthetic samples while a
+ * selected source is retrying. Connection state is not stream state. */
+export const hasLiveSourceIntent=(state:WireLiveSourceStatus['state']|undefined)=>state==='connected'||state==='connecting'||state==='reconnecting';
+
 export interface PreviewLiveGateOptions {
   preview:boolean;
   onEnter():void;

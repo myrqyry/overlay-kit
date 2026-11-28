@@ -1,3 +1,4 @@
+import {gsap} from 'gsap';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEmoteWall } from '../src/views';
 import { DEFAULT_OPTIONS, normalizeOptions, readOptions, writeOptions } from '../src/options';
@@ -86,6 +87,15 @@ describe('experimental wall choreography',()=>{
    expect(read).not.toHaveBeenCalled();
    field.dispose();
    expect(root.childElementCount).toBe(0);
+ });
+ it('does not invoke GSAP transform cleanup when Constellation never owned the sprite',()=>{
+   const root=document.createElement('div');
+   const set=vi.spyOn(gsap,'set');
+   const wall=createEmoteWall(root,{motion:'collide',wallEnter:'none'});
+   wall.receive(packet('one'));
+   wall.removeMessage('one');
+   wall.dispose();
+   expect(set).not.toHaveBeenCalled();
  });
  it('no constellation or echo animations start in the default wall',()=>{
    const root=document.createElement('div');

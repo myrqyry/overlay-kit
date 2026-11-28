@@ -1,3 +1,6 @@
+import {formatChatTimestamp,type ChatTimestampFormat} from './chat-time';
+import {readableIdentityColor,identityOutline} from './chat-contrast';
+import {createResizePool, type ResizePool} from './resize-pool';
 import {kickRoleArtworkKey,kickRoleImageUrl} from '@myrqyry/chatbus/kick-artwork';
 import { loadGoogleFont, normalizeGoogleFontFamily } from './google-fonts';
 import { appendEmojiText, createEmojiNode, type EmojiService } from './emoji-service';
@@ -147,6 +150,7 @@ export interface ChatAppearance {
   kickRoleArtwork?: KickRoleArtwork;
   fontSize?: number;
   usernameSize?: number;
+  themeBackground?:string;
   textColorSource?: 'theme' | 'user-color' | 'name-paint';
   googleFont?: string;
   emoteSize?: number;
@@ -161,6 +165,14 @@ export interface ChatAppearance {
   showCosmeticBadges?: boolean;
   showNames?: boolean;
   showTimestamp?: boolean;
+  timestampFormat?:ChatTimestampFormat;
+  showChannel?:boolean;
+  jumboEmotes?:'off'|'1.5x'|'2x';
+  identityContrast?:boolean;
+  stylePack?:string;
+  showReplies?:boolean;
+  showMessageTraits?:boolean;
+  showCheerBits?:boolean;
   linkDisplay?:'compact'|'domain'|'hidden'|'full';
   nameplateStyle?: 'inline' | 'floating';
   newLineAfterUsername?: boolean;
@@ -208,6 +220,7 @@ function createMentionElement(
 ):HTMLElement {
   const span=document.createElement('span');
   span.dataset.mention='true';
+  span.dir='auto';
   if(identity.username){
     span.dataset.mentionUsername=identity.username;
     // Preserve the preexisting DOM attribute for Chatbus-supplied mentions;
@@ -219,6 +232,7 @@ function createMentionElement(
   // overrides the inherited fill only when its target color is verified.
   const color=safeColor(appearance.resolveMentionColor?.(identity));
   if(color){
+    span.dataset.rawIdentityColor=color;
     span.style.color=color;
     span.style.webkitTextFillColor=color;
   }
@@ -319,6 +333,7 @@ function appendOverlayLinks(
     if(start>cursor)appendTextWithMentions(content,text.slice(cursor,start),appearance,mentions);
     const span=document.createElement('span');
     span.dataset.overlayLink='true';
+    span.dir='ltr';
     span.dataset.originalUrl=literal;
     span.dataset.linkHost=parsed.hostname;
     span.title=literal;
@@ -343,8 +358,8 @@ export function updateChatMentionColors(
       username:span.dataset.mentionUsername,
       userId:span.dataset.mentionUserId,
     }));
-    span.style.color=color??'';
-    span.style.webkitTextFillColor=color??'';
+    if(color)span.dataset.rawIdentityColor=color;else delete span.dataset.rawIdentityColor;
+    applyIdentityColor(span,color,row.dataset.identityContrast==='true',row.dataset.identityBackground,false,true);
   }
 }
 
@@ -371,7 +386,7 @@ export function badgeVisible(badge:DisplayBadge,appearance:ChatAppearance={}):bo
  * rebuilding a live message or leaving a phantom floating header gap.
  */
 function syncChatHeaderOccupancy(header:HTMLElement):void {
-  const empty=!header.querySelector('[data-username],.overlay-badge,.overlay-service-badge');
+  const empty=!header.querySelector('[data-username],.overlay-badge,.overlay-service-badge,.overlay-channel-label');
   header.dataset.empty=String(empty);
   const message=header.closest<HTMLElement>('.overlay-chat-message');
   if(message)message.dataset.nameplateEmpty=String(empty);
@@ -407,14 +422,50 @@ export function roundedFloatingNotchShape(
   return segments.join(', ');
 }
 
+/** The positioned containing block starts at the padding edge, but a paint
+ * ring must share the outer border box. Read the actual CSS border widths:
+ * Chromium snaps fractional borders to device pixels independently of inset
+ * and padding. Align every layer to that same box and clip fill to the inner
+ * rounded edge. No viewport rectangles or transform-dependent measurements. */
+export function syncMessagePaintGeometry(element:HTMLElement):void {
+  const layers=Array.from(element.querySelectorAll<HTMLElement>(
+    ':scope > [data-message-paint-outline], :scope > [data-message-paint-layer], :scope > [data-message-paint-surface]',
+  ));
+  if(!layers.length||!element.isConnected)return;
+  const style=getComputedStyle(element);
+  const widths=[style.borderTopWidth,style.borderRightWidth,style.borderBottomWidth,style.borderLeftWidth]
+    .map(value=>Math.max(0,Number.parseFloat(value)||0));
+  const shorthand=(values:number[])=>values.every(v=>v===values[0])?values[0]+'px':values.map(v=>v+'px').join(' ');
+  const inset=shorthand(widths.map(value=>-value)),stroke=shorthand(widths);
+  for(const layer of layers){
+    if(layer.style.inset!==inset)layer.style.inset=inset;
+    if(layer.dataset.messagePaintOutline==='true'){
+      // Native solid border and gradient mask use exactly the same snapped
+      // thickness, including asymmetric style-pack border widths.
+      if(layer.style.borderStyle==='solid')layer.style.borderWidth=stroke;
+      else layer.style.padding=stroke;
+    }else{
+      layer.style.borderWidth=stroke;
+      layer.style.borderStyle='solid';
+      layer.style.borderColor='transparent';
+      layer.style.backgroundOrigin='border-box';
+      layer.style.backgroundClip='padding-box';
+    }
+  }
+}
 /** Notch the painted outline instead of painting an opaque label backing.
  * Normal bubble borders keep their rounded-corner geometry. Each paint ring
  * is clipped to create a true, transparent gap around the live header.
  */
 export function syncFloatingNameplateNotch(element:HTMLElement):void {
   if(element.dataset.nameplate!=='floating')return;
+  const rings=Array.from(element.querySelectorAll<HTMLElement>('[data-message-paint-outline]'));
+  if(!rings.length)return;
   const header=element.querySelector<HTMLElement>('.overlay-message-header');
-  if(!header||header.dataset.empty==='true')return;
+  if(!header||header.dataset.empty==='true'){
+    for(const ring of rings)ring.style.clipPath='';
+    return;
+  }
   const bounds=header.getBoundingClientRect();
   // Entrance transforms can temporarily scale a message down to zero. Its
   // *layout* still has dimensions, and ResizeObserver doesn't fire when only
@@ -425,11 +476,11 @@ export function syncFloatingNameplateNotch(element:HTMLElement):void {
   // Notch around the badge/name *ink* plus a small stroke allowance, not
   // around that padding plus half the font size. Large headers otherwise
   // erase the entire top-left straight segment beside the first badge.
-  const outline=Number.parseFloat(element.style.borderWidth)||0;
+  const outline=Number.parseFloat(element.isConnected?getComputedStyle(element).borderTopWidth:element.style.borderWidth)||0;
   const clearance=Math.max(2,Math.min(6,outline+1));
   const paddingLeft=Number.parseFloat(getComputedStyle(header).paddingLeft)||0;
   const paddingRight=Number.parseFloat(getComputedStyle(header).paddingRight)||0;
-  for(const ring of Array.from(element.querySelectorAll<HTMLElement>('[data-message-paint-outline]'))){
+  for(const ring of rings){
     const frame=ring.getBoundingClientRect();
     // Layout offsets are in local CSS pixels even while the row is being
     // scaled/rotated by entrance/exit animations. Viewport rectangles are
@@ -463,21 +514,13 @@ export function stopFloatingNameplateNotch(element:HTMLElement):void {
   nameplateObservers.get(element)?.();
   nameplateObservers.delete(element);
 }
-export function observeFloatingNameplateNotch(element:HTMLElement):void {
+export function observeFloatingNameplateNotch(element:HTMLElement,pool:ResizePool=createResizePool()):void {
   stopFloatingNameplateNotch(element);
   if(element.dataset.nameplate!=='floating')return;
   const header=element.querySelector<HTMLElement>('.overlay-message-header');
   if(!header)return;
-  if(typeof ResizeObserver==='undefined'){
-    syncFloatingNameplateNotch(element);
-    return;
-  }
-  const resizeObserver=new ResizeObserver(()=>syncFloatingNameplateNotch(element));
-  resizeObserver.observe(element);
-  resizeObserver.observe(header);
   // CSS font replacement and late-loading badge artwork both affect header size.
-  // ResizeObserver owns geometry updates; no per-frame polling.
-  const cleanup=()=>resizeObserver.disconnect();
+  const cleanup=pool.subscribe([element,header],()=>syncFloatingNameplateNotch(element));
   nameplateObservers.set(element,cleanup);
   syncFloatingNameplateNotch(element);
 }
@@ -741,7 +784,7 @@ export function setChatMessageBackground(element:HTMLElement,message:DisplayMess
   const requested=appearance.messageBackground??'theme';
   const userColor=safeColor(message.user.color);
   const userFill=hexWithOpacity(userColor,alpha);
-  const themeFill='rgba(16, 18, 27, '+alpha+')';
+  const themeFill=hexWithOpacity(safeColor(appearance.themeBackground),alpha)??'rgba(16, 18, 27, '+alpha+')';
   element.style.backgroundImage='';element.style.backgroundColor='';
   let effective:NonNullable<ChatAppearance['messageBackground']>=requested;
   const paint=message.user.namePaint;
@@ -788,6 +831,7 @@ export function setChatMessageBackground(element:HTMLElement,message:DisplayMess
   }else{
     element.style.borderStyle='';element.style.borderWidth='';element.style.borderColor='';
   }
+  syncMessagePaintGeometry(element);
 }
 /** CSS is constructed from a strictly projected paint contract, never remote CSS. */
 export function setChatNamePaint(element:HTMLElement,paint?:DisplayNamePaint):void {
@@ -817,6 +861,7 @@ export function setChatNamePaint(element:HTMLElement,paint?:DisplayNamePaint):vo
   name.style.webkitTextStrokeColor='';
   name.style.textShadow='';
   if(!paint)return;
+  delete name.dataset.identityOutline;
 
   const sizePercent=(value:number):string=>String(Number((Math.max(0,Math.min(1,value))*100).toFixed(3)))+'%';
   const stopPercent=(value:number):string=>String(Number((Math.max(-5,Math.min(5,value))*100).toFixed(3)))+'%';
@@ -851,6 +896,7 @@ export function setChatNamePaint(element:HTMLElement,paint?:DisplayNamePaint):vo
       if(!background)continue;
       const layerNode=document.createElement('strong');
       layerNode.dataset.namePaintLayer='true';
+      layerNode.dir='auto';
       layerNode.setAttribute('aria-hidden','true');
       layerNode.textContent=name.textContent??'';
       layerNode.style.gridArea='1 / 1';
@@ -940,12 +986,8 @@ export function setChatNamePaint(element:HTMLElement,paint?:DisplayNamePaint):vo
   }
 }
 
-export function createChatMessageElement(message: DisplayMessage, appearance: ChatAppearance = {}): HTMLElement {
-  const root = document.createElement('div');
-  root.className = 'overlay-chat-message';
-  root.dataset.messageId = message.id;
-  root.dataset.nameplate = appearance.nameplateStyle==='floating'?'floating':'inline';
-  root.dataset.newLine=String(root.dataset.nameplate==='floating'||appearance.newLineAfterUsername!==false);
+/** Shared typography rules for fresh rows and non-destructive visual edits. */
+function applyChatTypography(root:HTMLElement,appearance:ChatAppearance):void {
   const textAlign=appearance.textAlign==='center'||appearance.textAlign==='right'?appearance.textAlign:'left';
   root.dataset.textAlign=textAlign;
   root.style.textAlign=textAlign;
@@ -963,6 +1005,8 @@ export function createChatMessageElement(message: DisplayMessage, appearance: Ch
     root.style.webkitTextStrokeWidth = stroke * 2 + 'px';
     root.style.webkitTextStrokeColor = 'rgba(12, 15, 21, .8)';
     root.style.paintOrder = 'stroke fill';
+  } else {
+    root.style.webkitTextStrokeWidth='';root.style.webkitTextStrokeColor='';root.style.paintOrder='';
   }
   root.style.textShadow = appearance.shadow === 'strong'
     ? '0 2px 8px rgba(0,0,0,.95), 0 0 3px rgba(0,0,0,.7)'
@@ -975,22 +1019,11 @@ export function createChatMessageElement(message: DisplayMessage, appearance: Ch
   root.style.boxShadow = alpha === 0 && !appearance.background
     ? 'none' : '0 2px 14px rgba(0,0,0,.14)';
   root.style.borderRadius = between(appearance.radius, 12, 0, 40) + 'px';
-  root.style.position='relative';
-  root.dataset.enter = appearance.enter ?? 'rise';
-  root.dataset.exit = appearance.exit ?? 'fade';
-  root.style.setProperty('--chat-enter-duration', between(appearance.enterMs, 320, 120, 1200) + 'ms');
-  const letterDuration = between(appearance.letterEnterMs ?? appearance.enterMs,320,120,1200);
-  root.style.setProperty('--chat-letter-enter-duration', letterDuration+'ms');
-  // Typewriter uses this control as typing cadence, rather than holding each
-  // letter invisible for the full entrance duration before a rapid reveal.
-  if (appearance.letterEnter === 'typewriter')
-    root.style.setProperty('--letter-typing-step',typewriterStepMs(letterDuration)+'ms');
-  root.style.setProperty('--chat-exit-duration', between(appearance.exitMs, 260, 100, 1000) + 'ms');
-  if (appearance.textColor) root.style.color = appearance.textColor;
-  const header = document.createElement('div');
-  header.className = 'overlay-message-header';
-  // Move the entire identity group, not just its text glyphs: right-aligned
-  // usernames must carry the platform icon and badges to the same edge.
+  root.style.color=appearance.textColor??'';
+}
+
+function applyChatHeaderTypography(root:HTMLElement,header:HTMLElement,appearance:ChatAppearance):void {
+  const textAlign=root.dataset.textAlign;
   header.style.justifyContent=textAlign==='left'?'flex-start':textAlign==='center'?'center':'flex-end';
   const usernameSize=between(appearance.usernameSize,0,0,64);
   if(root.dataset.nameplate==='floating'){
@@ -1014,6 +1047,202 @@ export function createChatMessageElement(message: DisplayMessage, appearance: Ch
     // using the header's actual scale, not the message text's font size.
     root.style.setProperty('--chat-nameplate-overhang',Number((usernameSize*.7).toFixed(2))+'px');
   }
+  if(usernameSize===0){header.style.fontSize='';root.style.removeProperty('--chat-nameplate-overhang');}
+  const nameWrap=header.querySelector<HTMLElement>('[data-username-wrap]');
+  if(nameWrap)nameWrap.style.fontSize=usernameSize>0?usernameSize+'px':'';
+}
+
+// Metadata is deliberately separate from the animated message lettering.
+const boundedMetadata=(value:unknown,max:number):string=>{
+  if(typeof value!=='string')return '';
+  const clean=value.slice(0,max*4).replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/gu,' ').trim();
+  const chars=Array.from(clean);
+  return chars.length>max?chars.slice(0,max-1).join('')+'…':clean;
+};
+function syncChatMetadata(root:HTMLElement,message:DisplayMessage,appearance:ChatAppearance):void {
+  const body=root.querySelector<HTMLElement>('.overlay-message-body');
+  if(!body)return;
+  body.querySelector(':scope > .overlay-chat-metadata')?.remove();
+  delete root.dataset.chatAction;
+  delete root.dataset.chatHighlighted;
+  const metadata=document.createElement('div');
+  metadata.className='overlay-chat-metadata';
+  if(appearance.showMessageTraits){
+    const traits=message.traits;
+    const labels: [string,string,boolean][]=[
+      ['first','First chat',traits?.firstMessage===true],
+      ['highlighted','Highlighted',traits?.highlighted===true],
+      ['reward','Reward',typeof traits?.customRewardId==='string'&&!!traits.customRewardId.trim()],
+    ];
+    if(labels.some(([, ,enabled])=>enabled)){
+      const row=document.createElement('div');row.className='overlay-message-traits';
+      for(const [key,label,enabled] of labels){
+        if(!enabled)continue;
+        const pill=document.createElement('span');pill.dataset.trait=key;pill.textContent=label;row.append(pill);
+      }
+      metadata.append(row);
+    }
+    if(traits?.messageType==='action')root.dataset.chatAction='true';
+    if(traits?.highlighted===true)root.dataset.chatHighlighted='true';
+  }
+  if(appearance.showReplies&&message.reply){
+    const parent=boundedMetadata(message.reply.parentDisplayName,40)||boundedMetadata(message.reply.parentUsername,40);
+    const quote=boundedMetadata(message.reply.parentMessageBody,80);
+    if(parent||quote){
+      const line=document.createElement('div');line.className='overlay-reply-context';
+      line.dir='auto';
+      line.textContent='↳ '+(parent?'@'+parent+(quote?': ':''):'')+quote;
+      metadata.append(line);
+    }
+  }
+  if(metadata.childElementCount)body.prepend(metadata);
+  const content=body.querySelector('.overlay-message-content');
+  if(!content)return;
+  content.querySelectorAll('.overlay-cheer-bits').forEach(node=>node.remove());
+  if(appearance.showCheerBits){
+    for(const art of Array.from(content.querySelectorAll<HTMLElement>('[data-cheer-value]'))){
+      const count=document.createElement('span');count.className='overlay-cheer-bits';
+      count.textContent=art.dataset.cheerValue!;
+      count.setAttribute('aria-label',count.textContent+' bits');
+      art.after(count);
+    }
+  }
+}
+/** An opaque, known uniform fill can support a measured ratio. Translucency,
+ * paint images/gradients, floating names and custom style packs cannot. */
+function identityBackground(message:DisplayMessage,appearance:ChatAppearance,root:HTMLElement):string|undefined{
+  if((appearance.backgroundAlpha??72)<100||appearance.background)return;
+  const style=appearance.stylePack??'plain';
+  if(!['plain','paper','phosphor'].includes(style))return;
+  const mode=root.dataset.messageBackground;
+  if(mode==='user-color')return safeColor(message.user.color);
+  if(mode==='name-paint')return;
+  if((appearance.stylePack??'plain')==='plain')return safeColor(appearance.themeBackground)??'#10121b';
+  // Paper/Phosphor include texture and gradient layers, even at 100% fill.
+  return;
+}
+function applyIdentityColor(node:HTMLElement,raw:string|undefined,enabled:boolean,background:string|undefined,floating:boolean,mention=false){
+  delete node.dataset.identityOutline;
+  const adjusted=enabled&&!floating&&background&&raw?readableIdentityColor(raw,background):undefined;
+  const color=adjusted??raw??'';
+  node.style.color=color;
+  if(mention)node.style.webkitTextFillColor=color;
+  if(enabled&&raw&&!adjusted){
+    const outline=identityOutline(raw);
+    if(outline)node.dataset.identityOutline=outline;
+  }
+}
+export function syncChatIdentityContrast(root:HTMLElement,message:DisplayMessage,appearance:ChatAppearance):void{
+  const enabled=appearance.identityContrast===true;
+  if(!enabled&&root.dataset.identityContrast!=='true')return;
+  const background=enabled?identityBackground(message,appearance,root):undefined;
+  if(enabled)root.dataset.identityContrast='true';else delete root.dataset.identityContrast;
+  if(background)root.dataset.identityBackground=background;else delete root.dataset.identityBackground;
+  const name=root.querySelector<HTMLElement>('.overlay-message-header [data-username]');
+  if(name){
+    if(message.user.namePaint)delete name.dataset.identityOutline;
+    else applyIdentityColor(name,safeColor(message.user.color),enabled,background,root.dataset.nameplate==='floating');
+  }
+  for(const span of Array.from(root.querySelectorAll<HTMLElement>('[data-mention="true"]')))
+    applyIdentityColor(span,span.dataset.rawIdentityColor,enabled,background,false,true);
+}
+function chatEmoteHeight(message:DisplayMessage,appearance:ChatAppearance):number{
+  const base=between(appearance.emoteSize,36,12,160);
+  const multiplier=appearance.jumboEmotes==='2x'?2:appearance.jumboEmotes==='1.5x'?1.5:1;
+  if(multiplier===1)return base;
+  let count=0;
+  for(const part of message.parts){
+    if(part.type==='emote'&&part.bits===undefined&&part.emote.provider!=='unicode-emoji'){if(++count>3)return base;}
+    else if(part.type!=='text'||part.text.trim())return base;
+  }
+  return count?Math.min(240,base*multiplier):base;
+}
+function syncChatChannel(root:HTMLElement,message:DisplayMessage,appearance:ChatAppearance):void{
+  const header=root.querySelector<HTMLElement>('.overlay-message-header');
+  if(!header)return;
+  const existing=header.querySelector<HTMLElement>('.overlay-channel-label');
+  const channel=appearance.showChannel?boundedMetadata(message.channelName,40):'';
+  if(!channel)existing?.remove();
+  else{
+    const label=existing??document.createElement('span');
+    label.className='overlay-channel-label';label.dir='auto';label.textContent=channel;
+    if(!existing){
+      const anchor=header.querySelector('[data-username-wrap],.overlay-message-separator');
+      header.insertBefore(label,anchor);
+    }
+  }
+  syncChatHeaderOccupancy(header);
+}
+function syncChatTimestamp(root:HTMLElement,message:DisplayMessage,appearance:ChatAppearance):void{
+  const body=root.querySelector<HTMLElement>('.overlay-message-body');if(!body)return;
+  const existing=body.querySelector<HTMLTimeElement>(':scope > time');
+  const text=appearance.showTimestamp?formatChatTimestamp(message.timestamp,appearance.timestampFormat):'';
+  if(!text){existing?.remove();return;}
+  const time=existing??document.createElement('time');
+  time.dir='auto';time.dateTime=new Date(message.timestamp).toISOString();time.textContent=text;
+  if(!existing)body.append(time);
+}
+/** Update only presentation-owned nodes. Never replace the message body,
+ * emote images, letter spans, caret, or name-paint identity. */
+export function updateChatVisualAppearance(root:HTMLElement,message:DisplayMessage,appearance:ChatAppearance,
+  changed:ReadonlySet<keyof ChatAppearance>):void {
+  const has=(...keys:(keyof ChatAppearance)[])=>keys.some(key=>changed.has(key));
+  if(has('fontSize','fontFamily','googleFont','lineHeight','stroke','shadow','backgroundAlpha','background','radius','textColor','textAlign')){
+    applyChatTypography(root,appearance);
+  }
+  const header=root.querySelector<HTMLElement>('.overlay-message-header');
+  if(header&&has('usernameSize','fontSize','radius','textAlign')){
+    applyChatHeaderTypography(root,header,appearance);
+    const badge=header.querySelector<HTMLElement>('.overlay-service-badge');
+    if(badge&&changed.has('radius'))badge.style.borderRadius=(between(appearance.radius,12,0,40)/40*50)+'%';
+  }
+  const body=root.querySelector<HTMLElement>('.overlay-message-body');
+  if(body&&changed.has('textAlign'))body.style.textAlign=root.dataset.textAlign!;
+  if(has('backgroundAlpha','background','messageBackground','messagePaintBlur','messageOutline','themeBackground')){
+    root.style.background='';
+    setChatMessageBackground(root,message,appearance);
+    if(appearance.background&&(appearance.messageBackground??'theme')==='theme')root.style.background=appearance.background;
+  }
+  if(changed.has('textColorSource'))setChatMessageTextColor(root,message,appearance);
+  if(has('identityContrast','stylePack','backgroundAlpha','background','messageBackground','messagePaintBlur','themeBackground'))syncChatIdentityContrast(root,message,appearance);
+  if(has('showReplies','showMessageTraits','showCheerBits'))syncChatMetadata(root,message,appearance);
+  if(has('showChannel'))syncChatChannel(root,message,appearance);
+  if(has('showTimestamp','timestampFormat'))syncChatTimestamp(root,message,appearance);
+  if(has('emoteSize','jumboEmotes')){
+    const size=chatEmoteHeight(message,appearance);
+    for(const emote of Array.from(root.querySelectorAll<HTMLElement>('.overlay-message-content .overlay-emote'))){
+      emote.style.height=size+'px';
+      if(emote.dataset.unicodeEmoji)emote.style.fontSize=`min(${size}px, var(--chat-emote-height-limit, ${size}px))`;
+    }
+  }
+  syncFloatingNameplateNotch(root);
+}
+
+export function createChatMessageElement(message: DisplayMessage, appearance: ChatAppearance = {}): HTMLElement {
+  const root = document.createElement('div');
+  root.className = 'overlay-chat-message';
+  root.dataset.messageId = message.id;
+  root.dataset.nameplate = appearance.nameplateStyle==='floating'?'floating':'inline';
+  root.dataset.newLine=String(root.dataset.nameplate==='floating'||appearance.newLineAfterUsername!==false);
+  applyChatTypography(root,appearance);
+  const textAlign=root.dataset.textAlign!;
+  root.style.position='relative';
+  root.dataset.enter = appearance.enter ?? 'rise';
+  root.dataset.exit = appearance.exit ?? 'fade';
+  root.style.setProperty('--chat-enter-duration', between(appearance.enterMs, 320, 120, 1200) + 'ms');
+  const letterDuration = between(appearance.letterEnterMs ?? appearance.enterMs,320,120,1200);
+  root.style.setProperty('--chat-letter-enter-duration', letterDuration+'ms');
+  // Typewriter uses this control as typing cadence, rather than holding each
+  // letter invisible for the full entrance duration before a rapid reveal.
+  if (appearance.letterEnter === 'typewriter')
+    root.style.setProperty('--letter-typing-step',typewriterStepMs(letterDuration)+'ms');
+  root.style.setProperty('--chat-exit-duration', between(appearance.exitMs, 260, 100, 1000) + 'ms');
+  const header = document.createElement('div');
+  header.className = 'overlay-message-header';
+  // Move the entire identity group, not just its text glyphs: right-aligned
+  // usernames must carry the platform icon and badges to the same edge.
+  applyChatHeaderTypography(root,header,appearance);
+  const usernameSize=between(appearance.usernameSize,0,0,64);
   const body = document.createElement('div');
   body.className = 'overlay-message-body';
   root.append(header, body);
@@ -1043,6 +1272,7 @@ export function createChatMessageElement(message: DisplayMessage, appearance: Ch
   if (appearance.showNames !== false) {
     const name = document.createElement('strong');
     name.dataset.username = 'true';
+    name.dir='auto';
     name.textContent = message.user.name;
     const color = safeColor(message.user.color);
     if (color) name.style.color = color;
@@ -1061,9 +1291,11 @@ export function createChatMessageElement(message: DisplayMessage, appearance: Ch
     header.append(nameWrap, separator);
     setChatNamePaint(root,message.user.namePaint);
   }
-  syncChatHeaderOccupancy(header);
+  if(appearance.showChannel)syncChatChannel(root,message,appearance);else syncChatHeaderOccupancy(header);
   const content = document.createElement('span');
   content.className = 'overlay-message-content';
+  content.dir='auto';
+  const emoteHeight=chatEmoteHeight(message,appearance);
   const mentionCount={value:0};
   const linkCount={value:0};
   for (const part of message.parts) {
@@ -1094,10 +1326,13 @@ export function createChatMessageElement(message: DisplayMessage, appearance: Ch
       // text-bottom uses the whole font descent box. Custom script fonts can
       // leave far less visible ink beneath the baseline, making the image
       // hang low. A small font-relative baseline offset keeps its size intact.
-      content.append(createEmoteArtwork(part.emote,between(appearance.emoteSize,36,12,160),'-0.12em'));
+      const artwork=createEmoteArtwork(part.emote,emoteHeight,'-0.12em');
+      if(typeof part.bits==='number'&&Number.isSafeInteger(part.bits)&&part.bits>0)artwork.dataset.cheerValue=String(part.bits);
+      content.append(artwork);
     }
   }
   body.append(content);
+  syncChatIdentityContrast(root,message,appearance);
   setChatMessageTextColor(root,message,appearance);
   const letterEnter=appearance.letterEnter ?? 'none';
   const letterExit=appearance.letterExit ?? 'none';
@@ -1110,10 +1345,7 @@ export function createChatMessageElement(message: DisplayMessage, appearance: Ch
       root.style.setProperty('--letter-stagger',LETTER_STAGGER_MS+'ms');
     }
   }
-  if (appearance.showTimestamp) {
-    const time = document.createElement('time');
-    time.textContent = new Date(message.timestamp).toLocaleTimeString();
-    body.append(time);
-  }
+  if(appearance.showReplies||appearance.showMessageTraits||appearance.showCheerBits)syncChatMetadata(root,message,appearance);
+  if(appearance.showTimestamp)syncChatTimestamp(root,message,appearance);
   return root;
 }
