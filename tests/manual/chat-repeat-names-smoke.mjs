@@ -29,7 +29,10 @@ try{
    const body=row.querySelector('.overlay-message-content').getBoundingClientRect();
    const header=row.querySelector('.overlay-message-header [data-username]').getBoundingClientRect();
    const bounds=row.getBoundingClientRect();
-   out.push({patch,rects,bodyBottom:body.bottom,headerBottom:header.bottom,bounds:{left:bounds.left,right:bounds.right},message:row.querySelector('.overlay-message-content').textContent,rows:feed.snapshot().length});
+   const badge=row.querySelector('.overlay-repeat-count');
+   const badgeBox=badge?.getBoundingClientRect();
+   const badgeInfo=badge?{text:badge.textContent,font:parseFloat(getComputedStyle(badge).fontSize),bubbleFont:parseFloat(getComputedStyle(row).fontSize),inside:badgeBox.left>=bounds.left-.5&&badgeBox.right<=bounds.right+.5,bodyClear:badgeBox.bottom<=body.top+.5}:null;
+   out.push({patch,rects,badgeInfo,bodyBottom:body.bottom,headerBottom:header.bottom,bounds:{left:bounds.left,right:bounds.right},message:row.querySelector('.overlay-message-content').textContent,rows:feed.snapshot().length});
   }
   // The same live bubble must pack more chips onto each row as its available
   // width grows, rather than using a fixed column count or a vertical stack.
@@ -75,6 +78,8 @@ try{
  for(const r of results.out){
   assert.deepEqual(r.rects.map(x=>x.text),['Moss','Fern','Clover','Willow','+2 more']);
   assert.equal(r.message,'Good morning!');assert.equal(r.rows,1);
+  if(r.patch.repeatShowCount===false)assert.equal(r.badgeInfo,null);
+  else {assert.equal(r.badgeInfo.text,'×7');assert.ok(r.badgeInfo.font>r.badgeInfo.bubbleFont);assert.ok(r.badgeInfo.inside&&r.badgeInfo.bodyClear,JSON.stringify(r));}
   assert.ok(r.rects.every(x=>x.height>0),JSON.stringify(r));
   assert.ok(r.rects.slice(0,-1).every(x=>x.plus==='"+"'&&parseFloat(x.radius)>0),JSON.stringify(r));
   assert.ok(r.rects.some((x,i)=>i>0&&Math.abs(x.top-r.rects[i-1].top)<.5),'chips should share a row');

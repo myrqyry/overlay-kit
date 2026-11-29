@@ -384,7 +384,7 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
     }
     element.dataset.repeatBadge='true';
     const {count,uniqueSenderCount}=group.observation;
-    badge.textContent='×'+count+(uniqueSenderCount>1?' · '+uniqueSenderCount+' chatters':'');
+    badge.textContent='×'+count;
     badge.setAttribute('aria-label',count+' repeated messages from '+uniqueSenderCount+' chatters');
     if(updateNames&&!resizePool.available)syncFloatingNameplateNotch(element);
   };

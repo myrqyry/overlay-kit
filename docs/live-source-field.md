@@ -41,7 +41,7 @@ accessible descriptions and tooltips. Click or right-click a chip, or press
 Enter/Space/ArrowDown, to open its Reconnect / Disconnect menu; selection
 still restores the source field. Keyboard dismissal and navigation work;
 keyed chips retain their DOM identity during readiness changes. The
-compact source row scrolls horizontally when necessary.
+compact source chips wrap onto additional rows. Very large source lists scroll vertically within a bounded area.
 
 Local mode uses the server's per-source status array and a same-origin
 POST /api/live/reconnect operation. Reconnect removes and restarts just
@@ -146,12 +146,12 @@ or deployed Vercel/OBS.
 
 ## Compact control room
 
-The connection field and horizontally scrolling source chips now share the
+The connection field and wrapping source chips now share the
 sticky settings search block. They retain the existing source state and
 provider selection across workspace changes. Empty source lists occupy no
 extra row. Click a source chip for its anchored actions; scrolling keeps the
 menu aligned while any of that chip is visible, and closes it when the chip
-leaves the strip. The desktop brand column and inspector share a width
+leaves the visible list. Empty value pills have been removed from the inspector; slider values are shown as plain numeric readouts. The last visible setting row and section headers have matching rounded corners. The desktop brand column and inspector share a width
 (305px, or 270px at viewports up to 1000px); the title uses 27px lettering.
 The mobile layout keeps the original title size and uses two compact header
 rows, with connections in the Settings panel.

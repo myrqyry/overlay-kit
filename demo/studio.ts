@@ -758,8 +758,8 @@ for (const def of OPTION_DEFINITIONS) {
   heading.append(help);
   const output = document.createElement('output');
   output.className = 'option-value';
-  labels.set(def.key, output);
-  heading.append(output);
+  // Only sliders need a separate numeric readout; other controls show their own state.
+  if(def.kind==='range'){labels.set(def.key,output);heading.append(output);}
   row.append(heading);
   let control: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
   if(def.kind==='overrides'){
@@ -984,8 +984,8 @@ function syncControls() {
     else if(def.kind==='overrides'){control.value=String(value);overridesEditor?.setValue(String(value));}
     else control.value = String(value);
     if(control instanceof HTMLInputElement)syncRangeVisual(control);
-    labels.get(def.key)!.textContent = def.kind==='font'
-      ? (String(value)||'System') : def.key===overlayPaletteKey(selectedView)&&value==='theme' ? (findColorway(studioColorway.value)?.name??'Original') : format(def,value);
+    const output=labels.get(def.key);
+    if(output)output.textContent=format(def,value);
     ruleDiagnostics.get(def.key)?.();
   }
   // Reevaluate dependent option visibility immediately when the username

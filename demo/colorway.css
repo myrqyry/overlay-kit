@@ -37,7 +37,7 @@ html[data-colorway] body.editor-surface .option-section summary{color:var(--cw-s
 html[data-colorway] body.editor-surface .option-section[open] summary{background:color-mix(in srgb,var(--cw-primary) 10%,var(--cw-dock));}
 html[data-colorway] body.editor-surface .option-row{color:var(--cw-surface-text);border-color:var(--cw-border);}
 html[data-colorway] body.editor-surface .option-row:is(:hover,:focus-within){background:color-mix(in srgb,var(--cw-hover) 30%,var(--cw-dock));}
-html[data-colorway] body.editor-surface :is(.option-value,.option-cue-icon,.option-section-marker,.option-help-trigger,.tab-indicator){
+html[data-colorway] body.editor-surface :is(.option-cue-icon,.option-section-marker,.option-help-trigger,.tab-indicator){
  color:var(--cw-surface-accent);background:var(--cw-input);border-color:var(--cw-input-border);box-shadow:none;
 }
 html[data-colorway] body.editor-surface :is(.option-row small,.option-help-tooltip,.account-row p,.accounts-notice,#accounts-feedback,.account-state,.event-override-header,.event-override-empty,.event-override-field,.editor-dialog label,.brand-muted,.chrome-status,.preview-enable,.font-picker-info,.font-result small){
@@ -113,3 +113,5 @@ html[data-colorway] body.editor-surface .live-source-menu-title{color:var(--cw-s
 html[data-colorway] body.editor-surface .option-row[data-cue-tone] input[type=checkbox]:checked{background:var(--cw-primary);border-color:var(--cw-primary);}
 html[data-colorway] body.editor-surface .option-row[data-cue-tone] input[type=checkbox]:checked::before{background:var(--cw-on-accent);}
 html[data-colorway] body.editor-surface .option-help-tooltip{color:var(--cw-surface-text);}
+
+html[data-colorway] body.editor-surface .option-value{color:var(--cw-surface-accent);background:none;border:0;}

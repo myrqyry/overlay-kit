@@ -68,6 +68,37 @@ try{
   if(width<=720)await page.locator('#show-preview').click();
   console.log('Compact shell',width,geometry.header.height);
  }
+ // Exercise the real chip component in the actual editor stylesheet, using
+ // synthetic sources in an isolated list. No provider connection is opened.
+ await page.setViewportSize({width:1024,height:815});
+ const result=await page.evaluate(async()=>{
+  const {createLiveSourceChips}=await import('/demo/live-source-chips.ts');
+  const session=document.querySelector('.live-session');
+  const fixture=document.createElement('div');fixture.className='live-source-chips';
+  const original=session.querySelector('#live-sources');original.hidden=true;
+  session.append(fixture);
+  const menu=document.createElement('div');menu.className='live-source-menu';menu.hidden=true;document.body.append(menu);
+  const controller=createLiveSourceChips({root:fixture,menu,onAction:()=>{},onSelect:()=>{}});
+  try{
+   const sources=['first_channel','second_channel','third_channel','fourth_channel'].map(channel=>({platform:'twitch',channel}));
+   controller.render(sources,new Map(),null,new Set());
+   const rect=fixture.getBoundingClientRect();
+   const chips=[...fixture.querySelectorAll('.live-source-chip')].map(e=>e.getBoundingClientRect());
+   const wrap={rows:new Set(chips.map(r=>r.top)).size,inside:chips.every(r=>r.left>=rect.left&&r.right<=rect.right&&r.bottom<=rect.bottom+.5),overflow:fixture.scrollWidth>fixture.clientWidth};
+   const redundant=[...document.querySelectorAll('.option-row .option-value')].filter(e=>!e.closest('.option-row').querySelector('input[type=range]')).length;
+   const readout=getComputedStyle(document.querySelector('.option-value'));
+   const section=document.querySelector('.option-section:has(#opt-repeatShowCount)');
+   section.open=true;
+   const last=[...section.querySelectorAll(':scope > .option-row:not([hidden])')].at(-1);
+   const corner=getComputedStyle(last).borderBottomLeftRadius;
+   return {wrap,redundant,readoutBorder:readout.borderTopWidth,corner};
+  }finally{controller.dispose();fixture.remove();menu.remove();original.hidden=false;}
+ });
+ assert.ok(result.wrap.rows>=2&&result.wrap.inside&&!result.wrap.overflow,JSON.stringify(result));
+ assert.equal(result.redundant,0);
+ assert.equal(result.readoutBorder,'0px');
+ assert.ok(parseFloat(result.corner)>0);
+ console.log('Inspector polish',result);
  assert.deepEqual(errors,[]);
  console.log('PASS: compact header, aligned sidebar, intact fonts/icons, connection menu, mobile settings/preview');
 }finally{await browser?.close();await server.close();}

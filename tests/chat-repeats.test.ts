@@ -49,7 +49,8 @@ describe('chat repeat presentation',()=>{
  it('collective mode exposes participants and honors moderation of a nonrepresentative sender',()=>{
   const root=document.createElement('div');const f=createChatFeed(root,{repeatMode:'count',repeatScope:'channel',deleteEffect:'none'});
   f.receive(msg('1'));f.receive(msg('2','hello','bob'));
-  expect(root.querySelector('.overlay-repeat-count')?.textContent).toBe('×2 · 2 chatters');
+  expect(root.querySelector('.overlay-repeat-count')?.textContent).toBe('×2');
+  expect(root.querySelector('.overlay-repeat-count')?.getAttribute('aria-label')).toBe('2 repeated messages from 2 chatters');
   f.removeUser({username:'bob',sourceId:'twitch:room'});
   expect(f.snapshot()).toHaveLength(0);f.dispose();
  });

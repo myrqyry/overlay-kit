@@ -512,14 +512,18 @@
   position:relative;
   z-index:4;
   pointer-events:none;
-  padding:.05em .38em;
+  min-width:1.65em;
+  padding:.12em .44em;
   border:1px solid currentColor;
   border-radius:999px;
-  font-size:.75em;
-  font-weight:700;
-  line-height:1.25;
-  white-space:normal;
-  overflow-wrap:anywhere;
+  background:color-mix(in srgb,currentColor 14%,transparent);
+  font-size:1.15em;
+  font-weight:800;
+  line-height:1.2;
+  text-align:center;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
   font-variant-numeric:tabular-nums;
 }
 
@@ -544,6 +548,10 @@
 }
 .overlay-chat-message[data-repeat-badge="true"][data-new-line="true"] > .overlay-message-body {
   grid-area:2 / 1 / 3 / -1;
+}
+/* A taller numeric badge needs clearance from the floating body. */
+.overlay-chat-message[data-repeat-badge="true"][data-nameplate="floating"] > .overlay-message-body {
+  margin-top:0;
 }
 .overlay-chat-message[data-repeat-badge="true"] > .overlay-message-header [data-username-wrap] {
   min-width:0;

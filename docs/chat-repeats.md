@@ -12,7 +12,7 @@ Controls roundtrip through presets and browser-source URLs:
 - repeatMatch=exact|normalized|near
 - repeatScope=sender|channel
 - repeatWindow=15 (seconds of inactivity, 1–120)
-- repeatCount=1 (show counter; 0 hides it)
+- repeatCount=1 (show large numeric ×N badge; 0 hides it)
 - repeatNames=1 (show additional usernames; 0 hides the footer)
 - repeatNameLimit=4 (additional names, 1–50)
 
@@ -25,13 +25,14 @@ events still reach the other consumers. This view keeps one representative row,
 not a reversible archive. Existing grouped rows retain their counts when the
 matching settings change, but future messages start new groups.
 
-Collective mode retains the first sender's visual identity and labels the
+Collective mode retains the first sender's visual identity and displays a
+large numeric message-count badge. The accessible badge label includes the
 number of distinct chatters. By default, additional distinct names appear
 as compact, wrapping +username chips beneath the message in their original
 chat colors (four additional names, with +N more for overflow). Chips share
 a row when the bubble is wide enough, then wrap naturally. A large limit
 can exceed the height of a small browser source. The Chat → Content controls independently
-toggle the footer and counter and adjust the limit from 1 to 50. The first
+toggle the footer and numeric badge and adjust the limit from 1 to 50. The first
 sender does not consume this limit. The first 50 additional identities are
 retained so live limit changes reveal previously hidden names; full bounded
 moderation membership remains independent. Hiding usernames hides the footer.

@@ -30,6 +30,11 @@ describe('per-source chip readiness and actions',()=>{
    expect(menu.hidden).toBe(true);
    chipRect.mockReturnValue(new DOMRect(120,0,70,24));
    second.click();
+   chipRect.mockReturnValue(new DOMRect(120,25,70,24));
+   root.dispatchEvent(new Event('scroll'));
+   expect(menu.hidden).toBe(true);
+   chipRect.mockReturnValue(new DOMRect(120,0,70,24));
+   second.click();
    menu.querySelector<HTMLButtonElement>('[data-action=reconnect]')!.click();
    expect(action).toHaveBeenCalledWith('reconnect',kick);
    expect(menu.hidden).toBe(true);

@@ -71,7 +71,7 @@ export function createLiveSourceChips({root,menu,onAction,onSelect}:{
   // Focus-induced scrolling can arrive after the popup has opened. Keep
   // its anchor while any portion of the chip remains in the strip.
   const chip=entry.chip.getBoundingClientRect(),strip=root.getBoundingClientRect();
-  if(chip.right<=strip.left||chip.left>=strip.right)close();
+  if(chip.right<=strip.left||chip.left>=strip.right||chip.bottom<=strip.top||chip.top>=strip.bottom)close();
   else position();
  },{signal});
  return {
