@@ -21,7 +21,7 @@ import type { EmojiService, WallEmojiService } from './emoji-service';
 import { EVENT_ACCENTS, EVENT_FAMILIES, EVENT_ENTRANCES, EVENT_EXITS, EVENT_STYLES, parseEventOverrides, serializeEventOverrides, type EventAccent, type EventEntrance, type EventExit, type EventFamily, type EventStyle } from './event-overrides';
 
 export type OptionSection = 'Chat • Capacity' | 'Chat • Artwork' | 'Chat • Content' | 'Chat • Badges' | 'Chat • Typography' |
-  'Chat • Layout' | 'Chat • Styling' | 'Chat • Animations' | 'Chat • Triggers' | 'Wall • Capacity' | 'Wall • Artwork' | 'Wall • Content' | 'Wall • Movement' | 'Wall • Placement' | 'Wall • Triggers' | 'Avatars • Population' | 'Avatars • Content' | 'Avatars • Behavior' | 'Events • Presentation' | 'Events • Triggers';
+  'Chat • Layout' | 'Chat • Styling' | 'Chat • Animations' | 'Chat • Triggers' | 'Wall • Capacity' | 'Wall • Artwork' | 'Wall • Content' | 'Wall • Movement' | 'Wall • Recursive trails' | 'Wall • Placement' | 'Wall • Triggers' | 'Avatars • Population' | 'Avatars • Content' | 'Avatars • Behavior' | 'Events • Presentation' | 'Events • Triggers';
 
 export interface OverlayOptions {
   chatPalette:string;
@@ -99,7 +99,9 @@ export interface OverlayOptions {
   wallExit: WallExit;
   wallEnterMs: number;
   wallExitMs: number;
-  wallField: 'none' | 'constellation';
+  wallField: 'none' | 'constellation' | 'recursion';
+  wallTrailHalfLife:number; wallTrailTwist:number; wallTrailZoom:number; wallTrailOpacity:number;
+  wallTrailDensity:number; wallTrailResolution:number; wallTrailSpin:number;
   wallChorus: boolean;
   wallStyle: BuiltinWallStyle;
   wallColor: WallColor;
@@ -204,7 +206,7 @@ export const DEFAULT_OPTIONS: Readonly<OverlayOptions> = Object.freeze({
   smoothReflow: false, reflowMs: 240,
   wallSpeed: 1, wallDistance: 24, spawn: 'full',
   wallEnter: 'none', wallExit: 'none', wallEnterMs: 340, wallExitMs: 260,
-  wallField: 'none', wallChorus:false, wallStyle: 'original', wallColor:'original', wallFinish:'none',
+  wallField: 'none', wallTrailHalfLife:1.2,wallTrailTwist:8,wallTrailZoom:-8,wallTrailOpacity:70,wallTrailDensity:20,wallTrailResolution:50,wallTrailSpin:.6, wallChorus:false, wallStyle: 'original', wallColor:'original', wallFinish:'none',
 });
 type OptionKind = 'range' | 'toggle' | 'select' | 'font' | 'user-list' | 'overrides' | 'trigger-rules' | 'event-templates';
 export interface OptionDefinition<K extends keyof OverlayOptions = keyof OverlayOptions> {
@@ -379,8 +381,15 @@ export const OPTION_DEFINITIONS: readonly OptionDefinition[] = [
   { key:'wallEnterMs', query:'wallEnterMs', section:'Wall • Movement', kind:'range', label:'Entrance duration', hint:'Time for each emote to appear.', min:100, max:1500, step:20, unit:'ms' },
   { key:'wallExit', query:'wallExit', section:'Wall • Movement', kind:'select', label:'Emote exit', hint:'How emotes disappear on natural expiry; moderation remains immediate.', choices:choices('none','fade','shrink','drift','sink','spin','lift','tumble','flip','spring','shatter','vortex','fold-away','color-drain','prism-dissolve','afterglow','blur-out','curtain-close','glitch-split','dissolve','split-flap','fold-collapse') },
   { key:'wallExitMs', query:'wallExitMs', section:'Wall • Movement', kind:'range', label:'Exit duration', hint:'Time before expired artwork is detached.', min:100, max:1500, step:20, unit:'ms' },
-  { key:'wallField', query:'wallField', section:'Wall • Movement', kind:'select', label:'Interactive field', hint:'Constellation connects emotes with living filaments; replaces the individual looping motion while active.', choices:choices('none','constellation') },
+  { key:'wallField', query:'wallField', section:'Wall • Movement', kind:'select', label:'Interactive field', hint:'Constellation connects emotes; Recursive trails creates flying, spinning emotes with image feedback. Either replaces the individual looping motion.', choices:[...choices('none','constellation'),{value:'recursion',label:'Recursive trails'}] },
   { key:'wallChorus', query:'chorus', section:'Wall • Movement', kind:'toggle', label:'Emote chorus reactions', hint:'Opt-in: when 3 different chatters send the same emote within 8 seconds, add up to 6 extra copies. Cooldown and moderation apply.' },
+  {key:'wallTrailHalfLife',query:'wallTrailHalfLife',section:'Wall • Recursive trails',kind:'range',label:'Trail half-life',hint:'Time for the previous image to fade to half its opacity.',min:.2,max:3,step:.1,unit:'s'},
+  {key:'wallTrailTwist',query:'wallTrailTwist',section:'Wall • Recursive trails',kind:'range',label:'Feedback rotation',hint:'Rotate previous frames around the canvas center, in degrees per second.',min:-40,max:40,step:1,unit:'°/s'},
+  {key:'wallTrailZoom',query:'wallTrailZoom',section:'Wall • Recursive trails',kind:'range',label:'Feedback zoom',hint:'Negative shrinks history inward; positive expands it outward, per second.',min:-30,max:30,step:1,unit:'%'},
+  {key:'wallTrailOpacity',query:'wallTrailOpacity',section:'Wall • Recursive trails',kind:'range',label:'Trail opacity',hint:'Opacity of each new artwork impression, independent of the live head.',min:0,max:100,step:1,unit:'%'},
+  {key:'wallTrailDensity',query:'wallTrailDensity',section:'Wall • Recursive trails',kind:'range',label:'Trail density',hint:'Maximum artwork impressions per second.',min:5,max:30,step:1,unit:'/s'},
+  {key:'wallTrailResolution',query:'wallTrailResolution',section:'Wall • Recursive trails',kind:'range',label:'Feedback resolution',hint:'Percentage of canvas size, capped at 921600 pixels and 1280 per side.',min:25,max:100,step:5,unit:'%'},
+  {key:'wallTrailSpin',query:'wallTrailSpin',section:'Wall • Recursive trails',kind:'range',label:'Emote spin',hint:'Turns per second; negative spins in the opposite direction.',min:-2,max:2,step:.1,unit:'rev/s'},
   { key:'spawn', query:'spawn', section:'Wall • Placement', kind:'select', label:'Spawn region', hint:'Distribute emotes across the screen or near an edge.', choices:choices('full','top','bottom','edges') },
 ] as const;
 
@@ -513,8 +522,9 @@ export function isOptionApplicable(
   key:keyof OverlayOptions,
   settings:Pick<OverlayOptions,
     'nameplateStyle'|'messageBackground'|'enter'|'letterEnter'|'smoothReflow'> &
-    Partial<Pick<OverlayOptions,'chatLayout'|'edgeFadeUnit'|'edgeFadeStyle'|'edgeFadePattern'|'eventMotion'>>,
+    Partial<Pick<OverlayOptions,'chatLayout'|'edgeFadeUnit'|'edgeFadeStyle'|'edgeFadePattern'|'eventMotion'|'wallField'>>,
 ):boolean {
+  if(key.startsWith('wallTrail'))return settings.wallField==='recursion';
   if(key.startsWith('edgeFade')){
     if(settings.chatLayout==='spotlight')return false;
     if(key==='edgeFade')return settings.edgeFadeUnit!=='pixels';

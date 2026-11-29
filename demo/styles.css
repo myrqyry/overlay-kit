@@ -1111,16 +1111,50 @@ body.editor-surface #reset-defaults,body.editor-surface #confirm-reset {color:#f
  body.editor-surface .header-presets {width:28px;justify-content:center;padding:0;}
 }
 
-/* Hover actions stay outside the scrollable tabs and never consume header space. */
-.workspace-tab-actions {position:fixed;z-index:35;padding:4px;border:1px solid #465b55;border-radius:8px;background:#202d31;box-shadow:0 6px 18px #081013aa;}
-.workspace-tab-actions[hidden],.workspace-tab-action-group[hidden] {display:none!important;}
-.workspace-tab-action-group {display:flex;align-items:center;gap:7px;padding:2px;}
-.preview-enable {display:inline-flex;align-items:center;gap:5px;color:#c5d9cf;font-size:11px;white-space:nowrap;cursor:pointer;}
-.preview-enable input {appearance:none;width:28px;height:16px;margin:0;border:1px solid #60736b;border-radius:999px;background:#35433f;position:relative;cursor:pointer;}
-.preview-enable input::after {content:"";position:absolute;left:2px;top:2px;width:10px;height:10px;border-radius:50%;background:#b9c8c1;}
-.preview-enable input:checked {background:#527961;border-color:#91b39b;}
-.preview-enable input:checked::after {left:14px;background:#edf5ef;}
-.workspace-tab-actions .source-copy-chip {font-size:11px;line-height:16px;}
+/* Inline workspace actions occupy a stable trailing slot. Keep selection
+   styling on the shared shell, with sibling interactive elements. */
+body.editor-surface .workspace-tab-slot {
+  --tab-accent:var(--accent);--tab-tint:#314039;
+  display:grid;grid-template-columns:minmax(max-content,1fr) 76px;
+  align-items:stretch;flex:1 0 auto;min-width:0;
+  border:1px solid transparent;border-bottom:0;border-radius:8px 8px 0 0;
+}
+body.editor-surface .workspace-tab-slot:has([data-view="wall"]) {--tab-accent:var(--wall-accent);--tab-tint:#49343d;}
+body.editor-surface .workspace-tab-slot:has([data-view="chat"]) {--tab-accent:var(--chat-accent);--tab-tint:#31483a;}
+body.editor-surface .workspace-tab-slot:has([data-view="avatars"]) {--tab-accent:var(--avatars-accent);--tab-tint:#4a402f;}
+body.editor-surface .workspace-tab-slot:has([data-view="events"]) {--tab-accent:var(--events-accent);--tab-tint:#3f3952;}
+body.editor-surface .workspace-tab-slot:hover {background:color-mix(in srgb,var(--tab-tint) 58%,#263136);}
+body.editor-surface .workspace-tab-slot:has(.workspace-tab[aria-selected="true"]) {
+  background:linear-gradient(180deg,color-mix(in srgb,var(--tab-tint) 88%,#334047),var(--tab-tint));
+  border-color:color-mix(in srgb,var(--tab-accent) 38%,#40504e);
+  box-shadow:inset 0 2px 0 color-mix(in srgb,var(--tab-accent) 62%,transparent);
+}
+body.editor-surface .workspace-tab-slot > .workspace-tab {
+  background:transparent;border:0;box-shadow:none;min-width:0;
+  padding-inline:6px;justify-content:flex-start;
+}
+body.editor-surface .workspace-tab-slot > .workspace-tab:focus-visible {outline-offset:-2px;}
+.workspace-tab-actions {grid-column:2;display:flex;align-items:center;justify-content:flex-end;gap:2px;padding-right:4px;min-width:0;}
+.workspace-tab-actions[hidden] {display:none!important;}
+body.editor-surface .workspace-tab-actions :is(.source-copy-chip,.preview-enable) {
+  box-sizing:border-box;display:inline-grid;place-items:center;position:relative;
+  width:22px;height:24px;flex:0 0 22px;min-height:0;padding:0;
+  border:1px solid transparent;border-radius:5px;background:transparent;color:#c5d9cf;
+  cursor:pointer;line-height:1;
+}
+body.editor-surface .workspace-tab-actions .mingcute-icon {width:16px;height:16px;display:block;}
+body.editor-surface .workspace-tab-actions :is(.source-copy-chip,.preview-enable):hover {
+  background:#31463d;border-color:#739985;
+}
+body.editor-surface .workspace-tab-actions .source-copy-chip[data-copied=true] {color:#a7e3bb;background:#30473c;border-color:#709782;}
+.preview-enable input {position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;}
+.preview-enable:has(input:focus-visible) {outline:2px solid var(--tab-accent);outline-offset:-1px;}
+.preview-enable:has(input:checked) {color:var(--tab-accent);}
+.preview-enable:has(input:not(:checked)) > span {opacity:.55;}
+.preview-enable:has(input:not(:checked))::after {
+  content:"";position:absolute;left:3px;right:3px;top:50%;height:1.5px;
+  background:currentColor;transform:rotate(-45deg);pointer-events:none;
+}
 body.editor-surface .workspace-tab[data-enabled="false"] .tab-indicator {opacity:.5;filter:saturate(.5);}
 body.editor-surface .workspace-tab[data-enabled="false"] {color:#899a95;}
 .preview-viewport iframe[hidden],.preview-disabled[hidden] {display:none!important;}

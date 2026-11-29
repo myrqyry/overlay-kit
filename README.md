@@ -17,12 +17,13 @@ Mix supported live chat sources, design independent Emote Wall, Chat, Avatars an
 Turn chat activity into a moving layer of emotes, with separate controls for how artwork looks, moves, enters and leaves.
 
 - Float, bounce, orbit, sway, flutter, burst or collide; tune speed, size, density and lifetime.
+- **Recursive trails:** flying, spinning emotes leave winding feedback trails made from their actual images. Choose the field in Movement and tune its dedicated controls; no additional OBS plugin needed.
 - Mix independent materials, color treatments and edge finishes: cut paper, ink wash, holo foil and more.
 - Render stacked and zero-width emotes, supported FFZ modifiers, native platform emotes and optional Unicode emoji.
 - React to shared emotes with Emote Chorus, or map chat commands and supported channel events to temporary effects.
 - Optionally show Twitch subscriber GIFs.
 
-See [wall materials](docs/wall-materials.md), [motion](docs/motion.md) and [overlay triggers](docs/overlay-triggers.md).
+See [wall materials](docs/wall-materials.md), [motion](docs/motion.md), [recursive trails](docs/wall-recursion.md) and [overlay triggers](docs/overlay-triggers.md).
 
 ## Chat
 
@@ -63,7 +64,7 @@ Open [http://127.0.0.1:5219](http://127.0.0.1:5219/).
 1. Select **Emote wall** or **Chat overlay** in the control room.
 2. Use **Send emote + message** or **Send sample burst** to experiment without connecting a live channel.
 3. Choose a platform in the live-source field above the settings search in the left sidebar, enter your channel or YouTube live video ID/URL, and click the link icon or press Enter. Repeat to add another source.
-4. Customize the overlay. Hover its workspace tab (or focus it and press Down) and choose **Copy link**.
+4. Customize the overlay. Hover its workspace tab (or focus it and press Down) and click the **Copy link** icon inside the tab.
 5. In OBS, add a **Browser Source**, paste the copied URL and set the width and height to suit your layout.
 
 The local relay must remain running; the control room itself can be closed. Ordinary browser-source pages start empty until chat arrives. Sample fixtures are explicitly preview-only, except when you intentionally send a sample to open same-origin sources.
@@ -109,7 +110,7 @@ checks are bypassed. Provider availability can change.
 ### Download a local HTML overlay
 
 In either production editor, hover an overlay workspace tab (or focus it
-and press Down) and choose **HTML file** instead of Copy link. This exports
+and press Down) and click the **HTML file** icon instead of Copy link. This exports
 the selected overlay's current settings and public Twitch/Kick sources as
 a single portable HTML document. In OBS Browser Source, select **Local
 File** and browse to the downloaded file. No editor, Node process,
@@ -262,6 +263,7 @@ Early preview (v0.1.0). Local relay and browser behavior have existing automated
 | --- | --- |
 | [Technical reference](TECHNICAL.md) | Installation details, live relay, provider boundaries, deployment, architecture and historical verification |
 | [Wall materials](docs/wall-materials.md) | Material, color and edge composition |
+| [Recursive trails](docs/wall-recursion.md) | Flying emotes and recursive image feedback |
 | [Motion](docs/motion.md) | Animation and presentation behavior |
 | [Chat repeats](docs/chat-repeats.md) | Grouped messages, username chips and limits |
 | [Control room and connections](docs/live-source-field.md) | Compact editor layout and per-source actions |

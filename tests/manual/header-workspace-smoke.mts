@@ -26,6 +26,7 @@ try{
  const links=['wall','chat','avatars','events'];
  const href=async(view:string)=>await page.locator('#'+view+'-url').evaluate((el:HTMLAnchorElement)=>el.href);
  for(const [w,h] of [[1440,900],[1024,768],[800,700],[390,844],[320,700]]){
+  await page.mouse.move(0,0);await page.evaluate(()=>{(document.activeElement as HTMLElement)?.blur();});
   await page.setViewportSize({width:w!,height:h!});
   const geometry=await page.evaluate(`(()=>{
    const rect=(s)=>{const r=document.querySelector(s).getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height};};
@@ -47,11 +48,18 @@ try{
    assert.ok(connection&&search&&connection.y+connection.height<=search.y&&connection.x>=panel.x&&connection.x+connection.width<=panel.x+panel.width,'connection above search');
   }else assert.ok(geometry.boxes[0].height<=68,'compact mobile header');
   for(const view of links){
+   const slot=page.locator('.workspace-tab-slot:has(#edit-'+view+')');
+   await slot.scrollIntoViewIfNeeded();
    await page.locator('#edit-'+view).hover();
    assert.equal(await page.locator('a.source-copy-chip:visible').count(),1);
    const chip=page.locator('#'+view+'-url');
    const r=await chip.boundingBox();assert.ok(r&&r.x>=0&&r.x+r.width<=w!+1,'link '+view+' '+w);
-   assert.ok(r.width<=100,'copy chip stretched: '+view+' '+r.width+'px at '+w);
+   assert.ok(r.width<=24,'icon action stretched: '+view+' '+r.width+'px at '+w);
+   const bounds=await slot.boundingBox();
+   assert.ok(bounds&&r.x>=bounds.x&&r.x+r.width<=bounds.x+bounds.width+.5&&r.y>=bounds.y&&r.y+r.height<=bounds.y+bounds.height+.5,'inline copy icon '+view);
+   assert.equal(await slot.locator('.workspace-tab-actions .mingcute-icon').count(),3);
+   const selected=await page.locator('.workspace-tab[aria-selected=true]').getAttribute('id');
+   assert.ok(selected);
    assert.ok(await page.locator('#enable-'+view).isVisible());
   }
   await open.click();await dialog.waitFor();
@@ -95,6 +103,12 @@ try{
   assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),expected);
   assert.equal(new URL(expected).searchParams.has('preview'),false);
  }
+ await page.locator('#edit-chat').hover();
+ const download=page.waitForEvent('download');
+ await page.locator('[data-download-view=chat]').click();
+ const exported=await download;
+ assert.equal(exported.suggestedFilename(),'overlay-kit-chat.html');
+ await exported.delete();
  await page.reload();await page.locator('#edit-chat').click();
  await open.click();await dialog.locator('#preset-select').selectOption('custom:Smoke chat');await close();
  assert.equal(await page.locator('#opt-font').inputValue(),String(37));
@@ -108,7 +122,7 @@ try{
  assert.equal(await page.locator('#enable-chat').evaluate((el:HTMLElement)=>document.activeElement===el),true);
  await page.keyboard.press('Space');
  assert.equal(await page.locator('#enable-chat').isChecked(),false);
- await page.keyboard.press('Escape');assert.ok(await page.locator('#workspace-tab-actions').isHidden());
+ await page.keyboard.press('Escape');assert.ok(await page.locator('.workspace-tab-slot:has(#edit-chat) .workspace-tab-actions').isHidden());
  await page.waitForFunction(()=>document.querySelector<HTMLIFrameElement>('#chat-preview')?.contentDocument?.URL==='about:blank');
  assert.ok(await page.locator('.preview-card[data-view=chat] .preview-disabled').isVisible());
  await setFont(42);

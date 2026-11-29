@@ -411,7 +411,7 @@ let persistedEnabled:string|null=null;
 try{persistedEnabled=localStorage.getItem(PREVIEW_ENABLED_KEY);}
 catch{/* Storage may be unavailable in OBS; use fresh defaults. */}
 const enabledPreviews=restorePreviewEnabled(persistedEnabled);
-const tabActions=createWorkspaceTabActions(input('workspace-tab-actions'),editorButtons);
+const tabActions=createWorkspaceTabActions(editorButtons);
 for(const view of TAB_VIEWS){
   const toggle=input<HTMLInputElement>('enable-'+view);
   toggle.checked=enabledPreviews[view];

@@ -65,7 +65,7 @@ Gravity Drop and Stagger Fade were not copied into Wall: the existing Drop / Imp
 
 **Wall → Movement → Motion path → Collision** is an opt-in physics path (`motion=collide` in a Wall source URL). Emotes travel with seeded momentum, bounce off each other's **rendered rectangular footprints** (rather than expensive alpha/pixel-perfect masks), and rebound from the OBS canvas edges. **Motion speed** changes their velocity; **Travel distance** applies only to the pre-existing looping CSS paths. The default Float **selection and distance/speed controls** remain unchanged; its CSS easing/path interpolation have been softly tuned as described above.
 
-Collision uses one bounded animation-frame owner per Wall and only the outer sprite's independent CSS `translate` property. Existing one-shot entrances/exits and layered Material / Color Treatment / Edge Finish effects remain independently animated. Collision gives way to Constellation while its field is selected; switching paths removes physical offsets. Natural expiry freezes the last collision position until the separate exit finishes, whereas moderation, clear, and disposal remove immediately. Reduced-motion stops collision movement. Sprites are sized from their actual rendered proportions. A view-scoped ResizeObserver pool (shared with containment and Constellation) marks viewport and sprite geometry dirty; the physics loop reads dimensions only after invalidation or explicit relocation, and falls back to polling if ResizeObserver is unavailable. The manual Chromium check (`node tests/manual/wall-collision-geometry-smoke.mjs`) exercises 100 moving emotes, artwork/viewport resizing and cleanup, and asserts zero steady-state geometry reads. Crowded scenes may still temporarily overlap, and physical response is intentionally approximate rather than pixel-perfect. Native OBS CEF performance is not yet verified.
+Collision uses one bounded animation-frame owner per Wall and only the outer sprite's independent CSS `translate` property. Existing one-shot entrances/exits and layered Material / Color Treatment / Edge Finish effects remain independently animated. Collision gives way to Constellation or [Recursive trails](wall-recursion.md) while that field is selected; switching paths removes physical offsets. Natural expiry freezes the last collision position until the separate exit finishes, whereas moderation, clear, and disposal remove immediately. Reduced-motion stops collision movement. Sprites are sized from their actual rendered proportions. A view-scoped ResizeObserver pool (shared with containment and Constellation) marks viewport and sprite geometry dirty; the physics loop reads dimensions only after invalidation or explicit relocation, and falls back to polling if ResizeObserver is unavailable. The manual Chromium check (`node tests/manual/wall-collision-geometry-smoke.mjs`) exercises 100 moving emotes, artwork/viewport resizing and cleanup, and asserts zero steady-state geometry reads. Crowded scenes may still temporarily overlap, and physical response is intentionally approximate rather than pixel-perfect. Native OBS CEF performance is not yet verified.
 
 ## Whole-message and wall natural exits
 
@@ -86,3 +86,12 @@ Example source URLs (illustrative parameters only):
 - `events.html?eventMotion=flip&eventExit=fade&eventExitMs=300`
 
 Animations are implemented in `src/chat-motion.css`, `src/wall-motion.css` and `src/events.css`, with their existing lifecycle owners in `src/chat-motion.ts`, `src/wall-motion.ts` and `src/events.ts`. Keeping these owners separate avoids conflicting transforms and prevents event animations from changing chat or wall admission semantics. Actual OBS CEF behavior and stress performance remain unverified.
+
+## Recursive trails
+
+Choose **Wall → Movement → Interactive field → Recursive trails** for
+spinning, flying emote heads and their recursively transformed image
+history. Motion speed and Travel distance control flight and swirl; the
+Recursive trails section exposes feedback controls. The effect is off by
+default, and uses the existing artwork rather than creating new provider
+requests. See [the complete guide](wall-recursion.md).

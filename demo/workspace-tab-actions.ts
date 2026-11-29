@@ -1,54 +1,44 @@
 import type {OverlayEditorView} from '../src/options';
 
-/** Single transient popup, outside the scrolling tab strip. Hover never picks
- * a workspace; touch and keyboard have their own explicit access paths. */
-export function createWorkspaceTabActions(root:HTMLElement,tabs:Record<OverlayEditorView,HTMLButtonElement>){
+/** Inline sibling controls, never nested inside the interactive tab button.
+ * Reveal only the active slot; keyboard and touch do not depend on hover. */
+export function createWorkspaceTabActions(tabs:Record<OverlayEditorView,HTMLButtonElement>){
   const controller=new AbortController(),{signal}=controller;
-  const groups=Array.from(root.querySelectorAll<HTMLElement>('.workspace-tab-action-group'));
-  let active:OverlayEditorView|null=null,timer:ReturnType<typeof setTimeout>|undefined;
-  const cancel=()=>clearTimeout(timer);
+  const slots=Object.fromEntries(Object.entries(tabs).map(([view,tab])=>[view,tab.parentElement!])) as Record<OverlayEditorView,HTMLElement>;
+  const groups=Object.fromEntries(Object.entries(slots).map(([view,slot])=>[view,slot.querySelector<HTMLElement>('.workspace-tab-actions')!])) as Record<OverlayEditorView,HTMLElement>;
+  let active:OverlayEditorView|null=null;
   const close=()=>{
-    cancel();active=null;root.hidden=true;
-    for(const group of groups)group.hidden=true;
-  };
-  const position=()=>{
-    if(!active)return;
-    const box=tabs[active].getBoundingClientRect();
-    const left=Math.max(4,Math.min(box.left,innerWidth-root.offsetWidth-4));
-    root.style.left=left+'px';
-    root.style.top=Math.min(box.bottom+3,Math.max(4,innerHeight-root.offsetHeight-4))+'px';
+    active=null;
+    for(const group of Object.values(groups))group.hidden=true;
   };
   const open=(view:OverlayEditorView,focus=false)=>{
-    cancel();active=view;
-    for(const group of groups)group.hidden=group.dataset.view!==view;
-    root.hidden=false;position();
-    if(focus)root.querySelector<HTMLElement>('div[data-view='+view+'] input')?.focus();
-  };
-  const leave=()=>{
-    cancel();
-    timer=setTimeout(()=>{if(!root.contains(document.activeElement))close();},180);
+    if(active!==view){close();active=view;groups[view].hidden=false;}
+    if(focus)groups[view].querySelector<HTMLElement>('input')?.focus();
   };
   for(const [view,tab] of Object.entries(tabs) as [OverlayEditorView,HTMLButtonElement][]){
-    tab.addEventListener('pointerenter',event=>{if(event.pointerType!=='touch')open(view);},{signal});
-    tab.addEventListener('pointerleave',event=>{if(event.pointerType!=='touch')leave();},{signal});
-    tab.addEventListener('pointerdown',event=>{if(event.pointerType==='touch')open(view);},{signal});
-    tab.addEventListener('keydown',event=>{
-      if(event.key==='ArrowDown'){event.preventDefault();open(view,true);}
-      else if(event.key==='Escape')close();
+    const slot=slots[view],group=groups[view];
+    slot.addEventListener('pointerenter',event=>{if(event.pointerType!=='touch')open(view);},{signal});
+    slot.addEventListener('pointerleave',event=>{
+      if(event.pointerType!=='touch'&&active===view&&!group.contains(document.activeElement)&&!tab.matches(':focus-visible'))close();
+    },{signal});
+    slot.addEventListener('pointerdown',event=>{if(event.pointerType==='touch')open(view);},{signal});
+    tab.addEventListener('focus',()=>{if(tab.matches(':focus-visible'))open(view);},{signal});
+    slot.addEventListener('focusout',event=>{
+      if(active===view&&!slot.contains(event.relatedTarget as Node)&&!slot.matches(':hover'))close();
+    },{signal});
+    slot.addEventListener('keydown',event=>{
+      if(event.key==='ArrowDown'&&event.target===tab){event.preventDefault();open(view,true);}
+      else if(event.key==='Escape'&&active===view){
+        event.preventDefault();tab.focus();close();
+      }
     },{signal});
   }
-  root.addEventListener('pointerenter',cancel,{signal});
-  root.addEventListener('pointerleave',event=>{if(event.pointerType!=='touch')leave();},{signal});
-  root.addEventListener('keydown',event=>{
-    if(event.key==='Escape'&&active){event.preventDefault();const tab=tabs[active];close();tab.focus();}
-  },{signal});
   document.addEventListener('pointerdown',event=>{
-    if(active&&!root.contains(event.target as Node)&&!tabs[active].contains(event.target as Node))close();
+    if(active&&!slots[active].contains(event.target as Node))close();
   },{signal});
   document.addEventListener('focusin',event=>{
-    if(active&&!root.contains(event.target as Node)&&!tabs[active].contains(event.target as Node))close();
+    if(active&&!slots[active].contains(event.target as Node))close();
   },{signal});
   window.addEventListener('resize',close,{signal});
-  tabs.wall.parentElement?.addEventListener('scroll',position,{signal});
   return {close,dispose(){close();controller.abort();}};
 }

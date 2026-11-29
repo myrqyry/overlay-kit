@@ -6,7 +6,7 @@ Only the loopback copy of the built files is instrumented.
 import argparse
 import http.server, json, os, pathlib, subprocess, tempfile, threading, time, uuid, signal, resource
 parser=argparse.ArgumentParser(description=__doc__)
-parser.add_argument('--mode',choices=['shared','fallback','direct','portable','youtube','twitch-auth'],default='shared')
+parser.add_argument('--mode',choices=['shared','fallback','direct','portable','youtube','twitch-auth','recursion'],default='shared')
 parser.add_argument('--hardware',action='store_true',help='Do not disable CEF hardware acceleration in the temporary profile')
 parser.add_argument('--channel',default='xqc')
 parser.add_argument('--platform',choices=['twitch','kick'],default='twitch',help='Kick is supported only in portable mode')
@@ -120,6 +120,31 @@ if(original)window.SharedWorker=class extends original{constructor(...args){supe
 const ws=window.WebSocket;window.WebSocket=class extends ws{constructor(...args){super(...args);report('page-socket',{provider:String(args[0]).includes('twitch')?'twitch':'other'});}};
 const seen=new Set();setInterval(()=>{for(const el of document.querySelectorAll('.overlay-chat-message[data-message-id]')){const id=el.getAttribute('data-message-id');if(!seen.has(id)){seen.add(id);report('chat',{id});}}},300);
 </script>"""
+   if args.mode=='recursion':
+    inject+=r"""
+<script>
+const ready=setInterval(()=>{
+ const canvas=document.querySelector('.overlay-wall-recursion');
+ if(!canvas)return;
+ clearInterval(ready);
+ const art=['smile','hat','heart'];
+ for(let i=0;i<3;i++)window.postMessage({type:'overlay-kit-simulated-chat',message:{id:'native-recursion-'+i,sourceId:'preview:simulator',timestamp:Date.now(),user:{id:'fixture-'+i,name:'Fixture '+i,badges:[]},parts:[{type:'emote',emote:{id:art[i],code:art[i],url:location.origin+'/overlay-kit/assets/'+art[i]+'.svg',overlays:[],modifiers:[]}}]}},location.origin);
+ let old='',checks=0;
+ const timer=setInterval(()=>{
+  const heads=[...document.querySelectorAll('[data-wall-item^="native-recursion-"]')];
+  if(heads.length!==3||heads.some(e=>!e.querySelector('img')?.complete))return;
+  const positions=heads.map(e=>e.style.translate+' '+e.style.rotate).join('|');
+  const p=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+  let pixels=0;for(let i=3;i<p.length;i+=4)if(p[i]>16)pixels++;
+  if(old&&old!==positions&&pixels>500&&++checks>=3){
+   clearInterval(timer);report('recursion',{pixels,heads:heads.length,width:canvas.width,height:canvas.height});
+   window.postMessage({type:'overlay-kit-preview-settings',settings:{wallField:'none',motion:'orbit'}},location.origin);
+   const cleanup=setInterval(()=>{if(!canvas.isConnected){clearInterval(cleanup);report('recursion-disabled',{heads:document.querySelectorAll('[data-wall-item^="native-recursion-"]').length});}},100);
+  }
+  old=positions;
+ },250);
+},100);
+</script>"""
    if args.mode=='twitch-auth':
     inject=inject.replace("get('probe'),","get('probe')??'A',")
     inject+=r"""
@@ -209,6 +234,9 @@ with tempfile.TemporaryDirectory(prefix='overlay-obs-',dir='/dev/shm' if pathlib
  def src(name,id,settings):
   return dict(name=name,id=id,versioned_id=id,uuid=str(uuid.uuid4()),prev_ver=537001984,settings=settings,enabled=True,volume=1.0,balance=.5,mixers=0,muted=True)
  sources=[src(n,'browser_source',dict(url=f"http://127.0.0.1:{port}/overlay-kit/chat.html?{'sharedChat=0&' if args.mode=='direct' else ''}source=twitch:{args.channel}&probe={n}",width=320,height=240,shutdown=False,shutdown_when_not_visible=False)) for n in ['A','B']]
+ if args.mode=='recursion':
+  for source in sources:
+   source['settings']['url']=app_origin+'/overlay-kit/wall.html?preview=1&wallField=recursion&distance=70&wallTrailResolution=100&wallTrailHalfLife=0.5&wallTtl=60&probe='+source['name']
  if args.mode=='youtube':
   sources[0]['settings']['url']=app_origin+'/overlay-kit/youtube-setup.html?probe=A'
   sources[1]['settings']['url']=app_origin+'/overlay-kit/events.html?source=youtube:'+YT_VIDEO+'&poll=1&probe=B'
@@ -242,13 +270,20 @@ const seen=new Set();setInterval(()=>{for(const el of document.querySelectorAll(
     a={e['id'] for e in events if e.get('kind')=='chat' and e.get('source')=='A'};b={e['id'] for e in events if e.get('kind')=='chat' and e.get('source')=='B'}
     if args.mode in ('youtube','twitch-auth'):
      if {e.get('source') for e in events if e.get('kind')=='poll'}=={'A','B'}:break
+    elif args.mode=='recursion':
+     if {e.get('source') for e in events if e.get('kind')=='recursion-disabled'}=={'A','B'}:break
     elif a&b:break
     time.sleep(.5)
    counts={k:sum(e['kind']==k for e in events) for k in {e['kind'] for e in events}}
    print('RESULT',json.dumps(dict(common=len(a&b),kinds=counts,exit=p.poll(),mode=args.mode,hardware=args.hardware)),flush=True)
    try:
     assert p.poll() is None,'OBS exited before verification'
-    if args.mode=='youtube':
+    if args.mode=='recursion':
+     assert {e.get('source') for e in events if e.get('kind')=='recursion'}=={'A','B'}
+     assert {e.get('source') for e in events if e.get('kind')=='recursion-disabled' and e.get('heads')==3}=={'A','B'}
+     assert counts.get('page-error',0)==0
+     print('PASS: native OBS CEF two recursive walls, real texture pixels, moving heads and disable cleanup',flush=True)
+    elif args.mode=='youtube':
      assert {e.get('source') for e in events if e.get('kind')=='poll'}=={'A','B'},'Both native sources must render the current poll'
      assert all(e.get('saved') for e in events if e.get('kind') in ('setup-saved','poll')),'Credential not shared in CEF storage'
      assert counts.get('setup-saved')==1 and counts.get('page-error',0)==0
@@ -295,7 +330,7 @@ const seen=new Set();setInterval(()=>{for(const el of document.querySelectorAll(
      print('PASS: native OBS sign-out clears both widgets and closes authenticated socket, revocation fixture accepted, one anonymous fallback socket',flush=True)
     else:
      assert a&b,'No common real chat message rendered'
-    if args.mode not in ('youtube','twitch-auth'):
+    if args.mode not in ('youtube','twitch-auth','recursion'):
      assert counts.get('page')==2,'Expected two independent browser sources'
      assert counts.get('page-error',0)==0,'Uncaught browser source error'
      if args.mode=='shared':

@@ -15,51 +15,57 @@
       </a>
       <div class="workspace-header">
       <nav class="workspace-tabs" role="tablist" aria-label="Overlay workspaces">
+        <div class="workspace-tab-slot" role="presentation">
         <button id="edit-wall" class="workspace-tab" data-view="wall" type="button" role="tab"
           aria-selected="true" aria-controls="workspace" aria-describedby="workspace-actions-hint" tabindex="0">
           <span class="tab-indicator wall-indicator" data-mingcute="emoji" aria-hidden="true"></span>
-          Emote wall
+          <span class="workspace-tab-label">Emote wall</span>
         </button>
+        <div class="workspace-tab-actions" data-view="wall" role="group" aria-label="Emote wall preview actions" hidden>
+          <label class="preview-enable" title="Toggle preview"><span data-mingcute="eye" aria-hidden="true"></span><input id="enable-wall" type="checkbox" role="switch" aria-label="Enable Emote wall preview" checked></label>
+          <a id="wall-url" class="source-copy-chip" data-view="wall" href="wall.html" target="_blank" rel="noopener" aria-label="Copy Emote wall browser-source link" title="Copy Emote wall browser-source link (Ctrl-click to open)"><span data-mingcute="copy" aria-hidden="true"></span><span class="copy-label sr-only">Copy link</span></a>
+          <button class="source-copy-chip" type="button" data-download-view="wall" title="Download a local HTML snapshot (public Twitch and Kick)" aria-label="Download wall local HTML file"><span data-mingcute="export" aria-hidden="true"></span></button>
+        </div>
+        </div>
+        <div class="workspace-tab-slot" role="presentation">
         <button id="edit-chat" class="workspace-tab" data-view="chat" type="button" role="tab"
           aria-selected="false" aria-controls="workspace" aria-describedby="workspace-actions-hint" tabindex="-1">
           <span class="tab-indicator chat-indicator" data-mingcute="chat" aria-hidden="true"></span>
-          Chat overlay
+          <span class="workspace-tab-label">Chat overlay</span>
         </button>
+        <div class="workspace-tab-actions" data-view="chat" role="group" aria-label="Chat preview actions" hidden>
+          <label class="preview-enable" title="Toggle preview"><span data-mingcute="eye" aria-hidden="true"></span><input id="enable-chat" type="checkbox" role="switch" aria-label="Enable Chat preview" checked></label>
+          <a id="chat-url" class="source-copy-chip" data-view="chat" href="chat.html" target="_blank" rel="noopener" aria-label="Copy Chat browser-source link" title="Copy Chat browser-source link (Ctrl-click to open)"><span data-mingcute="copy" aria-hidden="true"></span><span class="copy-label sr-only">Copy link</span></a>
+          <button class="source-copy-chip" type="button" data-download-view="chat" title="Download a local HTML snapshot (public Twitch and Kick)" aria-label="Download chat local HTML file"><span data-mingcute="export" aria-hidden="true"></span></button>
+        </div>
+        </div>
+        <div class="workspace-tab-slot" role="presentation">
         <button id="edit-avatars" class="workspace-tab" data-view="avatars" type="button" role="tab"
           aria-selected="false" aria-controls="workspace" aria-describedby="workspace-actions-hint" tabindex="-1">
           <span class="tab-indicator avatar-indicator" data-mingcute="group" aria-hidden="true"></span>
-          Avatars
+          <span class="workspace-tab-label">Avatars</span>
         </button>
+        <div class="workspace-tab-actions" data-view="avatars" role="group" aria-label="Avatars preview actions" hidden>
+          <label class="preview-enable" title="Toggle preview"><span data-mingcute="eye" aria-hidden="true"></span><input id="enable-avatars" type="checkbox" role="switch" aria-label="Enable Avatars preview"></label>
+          <a id="avatars-url" class="source-copy-chip" data-view="avatars" href="avatars.html" target="_blank" rel="noopener" aria-label="Copy Avatars browser-source link" title="Copy Avatars browser-source link (Ctrl-click to open)"><span data-mingcute="copy" aria-hidden="true"></span><span class="copy-label sr-only">Copy link</span></a>
+          <button class="source-copy-chip" type="button" data-download-view="avatars" title="Download a local HTML snapshot (public Twitch and Kick)" aria-label="Download avatars local HTML file"><span data-mingcute="export" aria-hidden="true"></span></button>
+        </div>
+        </div>
+        <div class="workspace-tab-slot" role="presentation">
         <button id="edit-events" class="workspace-tab" data-view="events" type="button" role="tab"
           aria-selected="false" aria-controls="workspace" aria-describedby="workspace-actions-hint" tabindex="-1">
           <span class="tab-indicator event-indicator" data-mingcute="sparkles" aria-hidden="true"></span>
-          Events
+          <span class="workspace-tab-label">Events</span>
         </button>
+        <div class="workspace-tab-actions" data-view="events" role="group" aria-label="Events preview actions" hidden>
+          <label class="preview-enable" title="Toggle preview"><span data-mingcute="eye" aria-hidden="true"></span><input id="enable-events" type="checkbox" role="switch" aria-label="Enable Events preview"></label>
+          <a id="events-url" class="source-copy-chip" data-view="events" href="events.html" target="_blank" rel="noopener" aria-label="Copy Events browser-source link" title="Copy Events browser-source link (Ctrl-click to open)"><span data-mingcute="copy" aria-hidden="true"></span><span class="copy-label sr-only">Copy link</span></a>
+          <button class="source-copy-chip" type="button" data-download-view="events" title="Download a local HTML snapshot (public Twitch and Kick)" aria-label="Download events local HTML file"><span data-mingcute="export" aria-hidden="true"></span></button>
+        </div>
+        </div>
       </nav>
       </div>
-      <div id="workspace-tab-actions" class="workspace-tab-actions" hidden>
-        <div class="workspace-tab-action-group" data-view="wall" role="group" aria-label="Emote wall preview actions" hidden>
-          <label class="preview-enable"><span>Enabled</span><input id="enable-wall" type="checkbox" role="switch" aria-label="Enable Emote wall preview" checked></label>
-          <a id="wall-url" class="source-copy-chip" data-view="wall" href="wall.html" target="_blank" rel="noopener" aria-label="Copy Emote wall browser-source link" title="Copy Emote wall browser-source link (Ctrl-click to open)"><span data-mingcute="copy" aria-hidden="true"></span><span class="copy-label">Copy link</span></a>
-          <button class="source-copy-chip" type="button" data-download-view="wall" title="Download a local HTML snapshot (public Twitch and Kick)">HTML file</button>
-        </div>
-        <div class="workspace-tab-action-group" data-view="chat" role="group" aria-label="Chat preview actions" hidden>
-          <label class="preview-enable"><span>Enabled</span><input id="enable-chat" type="checkbox" role="switch" aria-label="Enable Chat preview" checked></label>
-          <a id="chat-url" class="source-copy-chip" data-view="chat" href="chat.html" target="_blank" rel="noopener" aria-label="Copy Chat browser-source link" title="Copy Chat browser-source link (Ctrl-click to open)"><span data-mingcute="copy" aria-hidden="true"></span><span class="copy-label">Copy link</span></a>
-          <button class="source-copy-chip" type="button" data-download-view="chat" title="Download a local HTML snapshot (public Twitch and Kick)">HTML file</button>
-        </div>
-        <div class="workspace-tab-action-group" data-view="avatars" role="group" aria-label="Avatars preview actions" hidden>
-          <label class="preview-enable"><span>Enabled</span><input id="enable-avatars" type="checkbox" role="switch" aria-label="Enable Avatars preview"></label>
-          <a id="avatars-url" class="source-copy-chip" data-view="avatars" href="avatars.html" target="_blank" rel="noopener" aria-label="Copy Avatars browser-source link" title="Copy Avatars browser-source link (Ctrl-click to open)"><span data-mingcute="copy" aria-hidden="true"></span><span class="copy-label">Copy link</span></a>
-          <button class="source-copy-chip" type="button" data-download-view="avatars" title="Download a local HTML snapshot (public Twitch and Kick)">HTML file</button>
-        </div>
-        <div class="workspace-tab-action-group" data-view="events" role="group" aria-label="Events preview actions" hidden>
-          <label class="preview-enable"><span>Enabled</span><input id="enable-events" type="checkbox" role="switch" aria-label="Enable Events preview"></label>
-          <a id="events-url" class="source-copy-chip" data-view="events" href="events.html" target="_blank" rel="noopener" aria-label="Copy Events browser-source link" title="Copy Events browser-source link (Ctrl-click to open)"><span data-mingcute="copy" aria-hidden="true"></span><span class="copy-label">Copy link</span></a>
-          <button class="source-copy-chip" type="button" data-download-view="events" title="Download a local HTML snapshot (public Twitch and Kick)">HTML file</button>
-        </div>
-      </div>
-      <span id="workspace-actions-hint" class="sr-only">Hover, or press Down arrow, for preview enable, copy link and local HTML download actions.</span>
+      <span id="workspace-actions-hint" class="sr-only">Hover or focus the tab, or tap it on touchscreens, to reveal preview, copy link and HTML download icons. Press Down arrow to focus the preview control.</span>
       <div class="chrome-tools">
         <button id="open-colorway" class="icon-button chrome-icon-button" type="button" aria-label="Colorway theme" title="Colorway theme" aria-haspopup="dialog" aria-controls="colorway-dialog"><span aria-hidden="true">◈</span></button>
         <button id="open-presets" class="header-presets" type="button" aria-label="Manage presets for selected overlay" title="Manage presets" aria-haspopup="dialog" aria-controls="presets-dialog"><span data-mingcute="load" aria-hidden="true"></span><span>Presets</span></button>

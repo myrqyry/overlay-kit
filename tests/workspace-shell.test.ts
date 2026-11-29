@@ -58,9 +58,15 @@ describe('desktop-style overlay workspace shell', () => {
     expect(doc.querySelector('main > .preview-grid')).not.toBeNull();
     expect(doc.querySelector('main .stage-toolbar, main .stage-footer')).toBeNull();
     expect(doc.querySelector('header .source-copy-chips')).toBeNull();
-    expect(doc.querySelector('#workspace-tab-actions[hidden]')).not.toBeNull();
+    expect(doc.querySelector('#workspace-tab-actions')).toBeNull();
     for(const view of ['wall','chat','avatars','events']){
-      const actions=doc.querySelector('#workspace-tab-actions [data-view='+view+']')!;
+      const slot=doc.querySelector('.workspace-tab-slot:has(#edit-'+view+')')!;
+      expect(slot).not.toBeNull();
+      const actions=slot.querySelector('.workspace-tab-actions[hidden]')!;
+      expect(actions).not.toBeNull();
+      expect(slot.querySelector('button[role=tab] .workspace-tab-actions')).toBeNull();
+      expect(actions.querySelector('[data-download-view='+view+'] [data-mingcute=export]')).not.toBeNull();
+      expect(actions.querySelector('.preview-enable [data-mingcute=eye]')).not.toBeNull();
       expect(actions.querySelector('#'+view+'-url [data-mingcute=copy]')).not.toBeNull();
       expect(actions.querySelector('#enable-'+view+'[role=switch]')).not.toBeNull();
     }

@@ -19,6 +19,7 @@ const SECTIONS={
  'Wall • Artwork':{icon:'emoji',tone:'rose'},
  'Wall • Content':{icon:'text',tone:'mint'},
  'Wall • Movement':{icon:'move',tone:'blue'},
+ 'Wall • Recursive trails':{icon:'sparkles',tone:'violet'},
  'Wall • Placement':{icon:'layout',tone:'cyan'},
  'Wall • Triggers':{icon:'bell',tone:'violet'},
  'Avatars • Population':{icon:'group',tone:'mint'},

@@ -27,7 +27,7 @@ html[data-colorway] body.editor-surface{
 html[data-colorway] body.editor-surface :is(.app-chrome,.workbench-brand,.live-session,.panel,.option-tools,.preview-space){
  background:var(--cw-base);color:var(--cw-readable-text);border-color:var(--cw-border);
 }
-html[data-colorway] body.editor-surface :is(.option-section,.preview-card,.event-override-card,.editor-dialog,#accounts-dialog,.live-platform-menu,.live-source-menu,.workspace-tab-actions,.option-help-tooltip,.font-picker-popup){
+html[data-colorway] body.editor-surface :is(.option-section,.preview-card,.event-override-card,.editor-dialog,#accounts-dialog,.live-platform-menu,.live-source-menu,.option-help-tooltip,.font-picker-popup){
  background:var(--cw-dock);color:var(--cw-surface-text);border-color:var(--cw-border);box-shadow:var(--eui-shadow-soft);
 }
 html[data-colorway] body.editor-surface :is(.option-section,.workspace-tab){
@@ -115,3 +115,12 @@ html[data-colorway] body.editor-surface .option-row[data-cue-tone] input[type=ch
 html[data-colorway] body.editor-surface .option-help-tooltip{color:var(--cw-surface-text);}
 
 html[data-colorway] body.editor-surface .option-value{color:var(--cw-surface-accent);background:none;border:0;}
+
+/* Inline tab shells own the selection surface, not the sibling controls. */
+html[data-colorway] body.editor-surface .workspace-tab-slot:hover{background:var(--cw-hover);}
+html[data-colorway] body.editor-surface .workspace-tab-slot:has(.workspace-tab[aria-selected="true"]){background:var(--cw-selected);border-color:var(--cw-primary);box-shadow:inset 0 2px 0 var(--cw-primary);}
+html[data-colorway] body.editor-surface .workspace-tab-slot > .workspace-tab{background:transparent;border:0;box-shadow:none;}
+html[data-colorway] body.editor-surface .workspace-tab-actions :is(.source-copy-chip,.preview-enable){background:transparent;border-color:transparent;color:var(--cw-readable-text);}
+html[data-colorway] body.editor-surface .workspace-tab-slot:has(.workspace-tab[aria-selected="true"]) .workspace-tab-actions :is(.source-copy-chip,.preview-enable){color:var(--cw-on-selected);}
+html[data-colorway] body.editor-surface .workspace-tab-actions :is(.source-copy-chip,.preview-enable):hover{background:var(--cw-hover);border-color:var(--cw-border);color:var(--cw-readable-text);}
+html[data-colorway] body.editor-surface .workspace-tab-actions .source-copy-chip[data-copied=true]{border-color:var(--cw-primary);}

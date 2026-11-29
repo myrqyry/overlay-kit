@@ -10,6 +10,7 @@ import { startChatExit } from './chat-motion';
 import { startLetterScramble, startLetterTypewriter } from './letter-motion';
 import { captureDeletionFrame, chooseDeletionVisual, mountDeletionGhost, type ChatDeletionEffect } from './chat-deletion';
 import { startWallExit, type WallEntrance, type WallExit } from './wall-motion';
+import { createRecursiveField,type RecursiveTrailSettings } from './wall-recursion';
 import { createConstellationField } from './wall-constellation';
 import { createWallCollisions } from './wall-collisions';
 import { mountEchoPrint } from './wall-echo';
@@ -68,7 +69,7 @@ const matchingUser = (
 const matchingSource=(sourceId:string|undefined,targetSourceId:string|undefined):boolean=>
   !targetSourceId || sourceId===targetSourceId;
 export type WallMotion = 'still' | 'float' | 'bounce' | 'burst' | 'orbit' | 'sway' | 'flutter' | 'collide';
-export interface EmoteWallSettings extends ViewSettings {
+export interface EmoteWallSettings extends ViewSettings, RecursiveTrailSettings {
   maxPerMessage?:number;
   maxDuplicatesPerMessage?:number;
   emojiService?: WallEmojiService;
@@ -80,7 +81,7 @@ export interface EmoteWallSettings extends ViewSettings {
   wallExit?: WallExit;
   wallEnterMs?: number;
   wallExitMs?: number;
-  wallField?: 'none' | 'constellation';
+  wallField?: 'none' | 'constellation' | 'recursion';
   wallStyle?: string;
   wallColor?: WallColor;
   wallFinish?: WallFinish;
@@ -730,7 +731,10 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
   field.setEnabled(fieldMode === 'constellation');
   const collisions = createWallCollisions(root,resizePool);
   collisions.setSpeed(speed);
-  collisions.setEnabled(motion === 'collide' && fieldMode === 'none');
+  const recursion=createRecursiveField(root,resizePool,settings);
+  recursion.setEnabled(fieldMode==='recursion');
+  const specialField=()=>fieldMode==='constellation'||recursion.active;
+  collisions.setEnabled(motion === 'collide' && !specialField());
   // Geometry reads are grouped across the wall, then all position writes
   // happen together. A resize delivery can notify hundreds of sprites.
   type PlacementRead = (width:number,height:number) => () => void;
@@ -777,7 +781,7 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
       element.dataset.wallItem = id;
       if (chorus) element.dataset.wallChorus = 'true';
       if(art.provider==='twitch-gif')element.dataset.wallMedia='gif';
-      element.dataset.motion = fieldMode === 'constellation' ? 'still' : motion;
+      element.dataset.motion = specialField() ? 'still' : motion;
       element.className = 'overlay-wall-item';
       element.style.position = 'absolute';
       element.style.pointerEvents = 'none';
@@ -827,6 +831,7 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
         ? mountEchoPrint(visual, artwork.element, () => { activeEchoes--; }) : undefined;
       field.track(id, element);
       collisions.track(id, element);
+      recursion.track(id,element,artwork.element);
       const lifecycleExit = exit;
       const lifecycleExitMs = exitMs;
 
@@ -855,6 +860,7 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
           if (width > 0 && height > 0 && itemWidth > 0 && itemHeight > 0) {
             field.anchor(id, parseFloat(element.style.left), parseFloat(element.style.top), itemWidth, itemHeight);
             collisions.relocate(id);
+            recursion.anchor(id,parseFloat(element.style.left),parseFloat(element.style.top),itemWidth,itemHeight,hash(id+':recursion')/4294967296*Math.PI*2,hash(id+':side')%2?1:-1);
           }
         };
       };
@@ -864,6 +870,7 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
         element,
         exit: (done: () => void) => {
           collisions.untrack(id, true);
+          recursion.untrack(id,true);
           stopEcho?.();
           stopCinematicEntrance?.();
           const allowed = isCinematicExit(lifecycleExit)
@@ -886,6 +893,7 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
           stopCinematicEntrance?.();
           field.untrack(id);
           collisions.untrack(id);
+          recursion.untrack(id);
           stopEcho?.();
           stopContainResize();
           artwork.dispose?.();
@@ -988,16 +996,24 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
         collisions.setSpeed(speed);
       }
       if (patch.wallDistance !== undefined) distance = clamp(patch.wallDistance, 0, 160, 24);
+      recursion.configure(patch);
       if (patch.wallField !== undefined) {
+        const changed=fieldMode!==patch.wallField;
         fieldMode = patch.wallField;
-        field.setEnabled(fieldMode === 'constellation');
+        if(changed){
+          recursion.setEnabled(false);
+          field.setEnabled(false);
+          collisions.setEnabled(false);
+          field.setEnabled(fieldMode === 'constellation');
+          recursion.setEnabled(fieldMode==='recursion');
+        }
       }
       if (patch.motion !== undefined || patch.wallSpeed !== undefined
           || patch.wallDistance !== undefined || patch.wallField !== undefined) {
         for (const item of scene.snapshot()) {
           scene.patch(item.id, (_value, element) => {
             if (patch.motion !== undefined || patch.wallField !== undefined)
-              element.dataset.motion = fieldMode === 'constellation' ? 'still' : motion;
+              element.dataset.motion = specialField() ? 'still' : motion;
             element.style.setProperty('--wall-distance', distance + 'px');
             element.style.setProperty('--wall-period', (7 / speed) + 's');
             element.style.setProperty('--wall-phase', -(hash(item.id + ':phase') % 1000 / 1000 * 7 / speed) + 's');
@@ -1005,22 +1021,22 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
           queuePlacement(item.id);
         }
       }
-      collisions.setEnabled(motion === 'collide' && fieldMode === 'none');
+      collisions.setEnabled(motion === 'collide' && !specialField());
       if (patch.spawn !== undefined) {spawn = patch.spawn;for(const item of scene.snapshot())queuePlacement(item.id);}
       if (patch.renderArtwork !== undefined) renderArtwork = patch.renderArtwork;
       scene.configure(patch);
       flushPlacement();
     },
     snapshot: scene.snapshot,
-    remove: scene.remove,
+    remove(id:string){recursion.clear();return scene.remove(id);},
     removeMessage(id: string) {
-      scene.removeMatching(item => item.id.startsWith(id + ':emote:'));
+      recursion.clear();scene.removeMatching(item => item.id.startsWith(id + ':emote:'));
     },
     removeUser(target: { sourceId?:string; userId?: string; username?: string }) {
-      scene.removeMatching(item => matchingSource(item.value.sourceId,target.sourceId) && matchingUser(item.value.user, target));
+      recursion.clear();scene.removeMatching(item => matchingSource(item.value.sourceId,target.sourceId) && matchingUser(item.value.user, target));
     },
-    removeSource(sourceId:string){scene.removeMatching(item=>item.value.sourceId===sourceId);},
-    clear: scene.clear,
-    dispose() { scene.dispose(); collisions.dispose(); field.dispose(); appliedWallStyle.dispose(); appliedAesthetics.dispose(); },
+    removeSource(sourceId:string){recursion.clear();scene.removeMatching(item=>item.value.sourceId===sourceId);},
+    clear(){recursion.clear();scene.clear();},
+    dispose() { scene.dispose(); recursion.dispose(); collisions.dispose(); field.dispose(); appliedWallStyle.dispose(); appliedAesthetics.dispose(); },
   };
 }

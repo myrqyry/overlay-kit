@@ -106,7 +106,7 @@ presets. The main header also hosts the four-panel comparison toggle
 and mobile settings access.
 
 Hover Wall, Chat, Avatars or Events (tap on touch, or press Down arrow on
-a focused tab) to reveal a compact Enabled switch, Copy link and (in production builds) HTML file action.
+a focused tab) to reveal the eye (preview visibility), Copy link and HTML file export icons directly within the tab. The eye is crossed out when disabled. Hover does not select the tab; touch and keyboard access remain available.
 There is no permanent copy-link row. Copy actions use their existing independent
 generated browser-source URLs; regular activation copies the URL and
 shows Copied only after the clipboard operation succeeds. Modifier-click

@@ -74,6 +74,7 @@ const wallSettings=(value:OverlayOptions)=>({
   wallSpeed:value.wallSpeed,wallDistance:value.wallDistance,spawn:value.spawn,
   emojiService:value.wallEmojiService,wallGifs:value.wallGifs,wallEnter:value.wallEnter,wallExit:value.wallExit,
   wallEnterMs:value.wallEnterMs,wallExitMs:value.wallExitMs,wallField:value.wallField,
+  wallTrailHalfLife:value.wallTrailHalfLife,wallTrailTwist:value.wallTrailTwist,wallTrailZoom:value.wallTrailZoom,wallTrailOpacity:value.wallTrailOpacity,wallTrailDensity:value.wallTrailDensity,wallTrailResolution:value.wallTrailResolution,wallTrailSpin:value.wallTrailSpin,
   wallStyle:value.wallStyle,wallColor:value.wallColor,wallFinish:value.wallFinish,
 });
 const avatarPalettes=new Map<string,{background:string;foreground:string;accent:string}>();
