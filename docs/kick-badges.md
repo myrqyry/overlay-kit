@@ -11,7 +11,7 @@ image URLs remain the first choice; the renderer never invents provider art.
 
 ## Automatic role artwork (connection-time)
 
-When Kick connects, the local or hosted relay starts Chatbus's existing
+When Kick connects, the local relay starts Chatbus's existing
 `createKickBadgeCatalog().loadChannel()` flow. Chatbus owns discovery,
 validation, caching and exact role resolution across consumers. It reads Kick's
 public channel HTML and referenced design-system JavaScript assets, extracting only the named static SVG bodies for `ModeratorBadge`, `VerifiedBadge`,
@@ -20,6 +20,19 @@ narrow SVG vocabulary (paths, gradients, stops and same-image references).
 Chatbus returns a normalized Badge with `svgBody`; Overlay Kit projects
 that record to its existing display contract and uses the shared browser-safe
 `@myrqyry/chatbus/kick-artwork` helper to validate again and render an isolated image.
+
+For browser-direct connections (including Pages, SharedWorker and standalone
+HTML), the browser requests the read-only
+`https://overlaykit.vercel.app/api/kick-roles` endpoint on the existing
+Vercel service. Kick's channel HTML and JavaScript chunks lack browser CORS
+read permission, so the service performs the same bounded Chatbus lookup
+on demand. It takes no caller-controlled URL, channel, cookies, or user
+identity; it returns only validated role SVG bodies, with bounded caching.
+The browser validates the response again, coalesces concurrent requests,
+and caches results in memory. The compact platform logo is pulled directly
+from Kick's own CDN. No role bodies or Kick logo geometry are bundled.
+A deployment of the endpoint is required for browser-direct discovery; if
+unavailable, semantic labels remain visible.
 
 Chat never waits for the lookup. The existing late-badge update path upgrades
 matching semantic roles without replaying or extending the message. Native

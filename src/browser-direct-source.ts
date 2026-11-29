@@ -1,3 +1,4 @@
+import {loadBrowserKickRoles} from './kick-role-runtime';
 import {readBrowserYouTubeApiKey} from './youtube-browser-key';
 import {createBrowserChatSource,supportsBrowserPublicChat,connectBrowserTwitchBroadcaster} from '@myrqyry/chatbus/browser';
 import type {SocialSignalV1} from '@myrqyry/chatbus';
@@ -46,7 +47,7 @@ export function connectBrowserLiveSource(
    onStatus?.({...status,platform:status.platform??undefined,sources:'sources' in status?(status as import('../server/live-hub').LiveMixerStatus).sources.map(item=>({...item,platform:item.platform??undefined})):undefined});
   }
  },source?()=>createTwitchBadgeCatalog(async()=>[]):createTwitchBadgeCatalog,
- source?undefined:createUserCosmeticsResolver,source?()=>createKickBadgeCatalog(async()=>({})):undefined,
+ source?undefined:createUserCosmeticsResolver,source?()=>createKickBadgeCatalog(async()=>({})):()=>createKickBadgeCatalog(undefined,loadBrowserKickRoles),
  source?undefined:loadTwitchSourcePortrait,source?undefined:fetchKickUserAvatar,source?undefined:fetchTwitchUserAvatar);
  const dispose=()=>{if(disposed)return;disposed=true;mixer.close();};
  if(selection.platform!=='youtube'&&!supportsBrowserPublicChat(selection.platform)){

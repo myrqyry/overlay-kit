@@ -238,7 +238,7 @@ BTTV, FFZ and 7TV cosmetics are resolved through Chatbus where available. Some b
 
 ## Optional artwork
 
-Overlay Kit loads native badge image URLs directly. On a Kick connection its shared Chatbus badge catalog also attempts to acquire the original moderator, verified, Gift1 and Gift25 SVG artwork from Kick’s publicly delivered website assets, without bundling the graphics or executing downloaded scripts. This undocumented best-effort lookup runs in the background and falls back to text if unavailable. If you prefer to have authorized personal artwork available as an offline fallback, install it with:
+Overlay Kit loads native badge image URLs directly. On a Kick connection its shared Chatbus badge catalog also attempts to acquire the original moderator, verified, Gift1 and Gift25 SVG artwork from Kick’s publicly delivered website assets, without bundling the graphics or executing downloaded scripts. This undocumented best-effort lookup runs in the background and falls back to text if unavailable. Browser-direct sources use a narrow runtime endpoint on the existing Vercel service because Kick’s website assets do not permit cross-origin reads. No Kick role or logo artwork is bundled. If you prefer to have authorized personal artwork available as an offline fallback, install it with:
 
 ```sh
 pnpm art:install "/path/to/your/png-folder"

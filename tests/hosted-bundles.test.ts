@@ -11,8 +11,8 @@ describe('reproducible Vercel function bundles',()=>{
   const pkg=JSON.parse(readFileSync(resolve(root,'package.json'),'utf8'));
   expect(pkg.dependencies['youtube-chat-next']).toBe('3.1.0');
  });
- it('provides bundled JS entrypoints for both hosted routes',()=>{
-  for(const p of ['api/live.js','api/live/status.js']){
+ it('provides bundled JS entrypoints for the hosted routes',()=>{
+  for(const p of ['api/live.js','api/live/status.js','api/kick-roles.js']){
    const full=resolve(root,p);
    expect(existsSync(full)).toBe(true);
    const body=readFileSync(full,'utf8');

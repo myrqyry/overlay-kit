@@ -23,7 +23,7 @@ describe('compact live platform picker',()=>{
    s.trigger.click();
    const options=Array.from(s.menu.querySelectorAll<HTMLButtonElement>('[role=menuitemradio]'));
    expect(options.map(o=>o.textContent)).toEqual(['Twitch','Kick','YouTube','TikTok']);
-   expect(options.every(o=>o.querySelector('svg'))).toBe(true);
+   expect(options.every(o=>o.querySelector('.overlay-service-badge svg,.overlay-service-badge img'))).toBe(true);
    expect(options[3]!.disabled).toBe(true);
    options[1]!.click();
    expect(s.select.value).toBe('kick');

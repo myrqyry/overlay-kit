@@ -580,6 +580,14 @@ export function createServiceBadge(platform:string|undefined):HTMLElement|null{
   badge.dataset.platform=key;
   badge.setAttribute('aria-label',label);
   badge.title=label;
+  if(key==='kick'){
+    const img=document.createElement('img');
+    img.alt='';img.setAttribute('aria-hidden','true');
+    img.referrerPolicy='no-referrer';
+    img.addEventListener('error',()=>{badge.replaceChildren('K');},{once:true});
+    img.src='https://static.kick.com/kick-logo-k.svg';
+    badge.append(img);return badge;
+  }
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
   svg.setAttribute('viewBox','0 0 24 24');
   svg.setAttribute('aria-hidden','true');
@@ -587,15 +595,6 @@ export function createServiceBadge(platform:string|undefined):HTMLElement|null{
   if(key==='youtube') path.setAttribute('d','M8.2 7.1v9.8L16.7 12 8.2 7.1Z');
   else if(key==='tiktok') path.setAttribute('d','M14 3h3c.3 2.1 1.7 3.6 4 4v3a8 8 0 0 1-4-1.5V16a6 6 0 1 1-6-6v3a3 3 0 1 0 3 3V3Z');
   else if(key==='twitch') path.setAttribute('d','M6 5h13v9l-4 4h-3l-2 2v-2H6V5Zm3 3v6h2V8H9Zm5 0v6h2V8h-2Z');
-  // Official compact platform identifier, sourced from https://static.kick.com/kick-logo-k.svg.
-  // Preserve its geometry and brand color; inline so portable files need no extra request.
-  else {
-    svg.setAttribute('viewBox','0 0 26 26');
-    path.setAttribute('d','M1 0H9.76711V5.79452H12.589V2.82193H15.5616V0H24.1781V8.61645H21.3561V11.589H18.3836V14.411H21.3561V17.3836H24.1781V26H15.5616V23.1781H12.589V20.2055H9.76711V26H1V0Z');
-    path.setAttribute('fill','#53FC18');
-    path.setAttribute('fill-rule','evenodd');
-    path.setAttribute('clip-rule','evenodd');
-  }
   svg.append(path);badge.append(svg);
   return badge;
 }

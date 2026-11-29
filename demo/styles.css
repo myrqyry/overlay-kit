@@ -205,7 +205,7 @@ body[data-view="chat"] #overlay-root[data-uniform-message-width="true"][data-mes
   position:relative; top:-.12em;
   border-radius:15%; vertical-align:-.16em; color:#fff; background:#586069;
 }
-.overlay-service-badge svg { width:.82em; height:.82em; fill:currentColor; display:block; }
+.overlay-service-badge :is(svg,img) { width:.82em; height:.82em; fill:currentColor; display:block; }
 .overlay-service-badge[data-platform="youtube"] { background:#ff0033; }
 .overlay-service-badge[data-platform="twitch"] { background:#9146ff; }
 .overlay-service-badge[data-platform="tiktok"] { background:#16161b; color:#fff; box-shadow:inset -1px 0 #fe2c55,inset 1px 0 #25f4ee; }

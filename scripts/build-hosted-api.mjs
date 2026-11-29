@@ -11,6 +11,7 @@ const result=await build({
  entryPoints:[
   {in:'server/entries/live.ts',out:'live'},
   {in:'server/entries/status.ts',out:'live/status'},
+  {in:'server/entries/kick-roles.ts',out:'kick-roles'},
  ],
  outdir:'api',
  platform:'node',

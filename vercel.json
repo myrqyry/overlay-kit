@@ -13,5 +13,10 @@
         }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/kick-roles.js": {
+      "maxDuration": 30
+    }
+  }
 }

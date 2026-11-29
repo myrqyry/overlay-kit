@@ -73,16 +73,16 @@ describe('Chatbus contract and safe overlay views', () => {
     expect(badge?.querySelector('svg')).not.toBeNull();
   });
 
-  it('uses the official compact Kick brand mark for platform identity', () => {
+  it('pulls the official compact Kick mark directly from its CDN', () => {
     const row=createChatMessageElement(fromChatbus({...fixture,platform:'kick'}),{radius:40});
     const badge=row.querySelector<HTMLElement>('.overlay-service-badge');
-    const svg=badge?.querySelector('svg');
-    const path=svg?.querySelector('path');
     expect(badge?.dataset.platform).toBe('kick');
     expect(badge?.style.borderRadius).toBe('50%');
-    expect(svg?.getAttribute('viewBox')).toBe('0 0 26 26');
-    expect(path?.getAttribute('d')).toBe('M1 0H9.76711V5.79452H12.589V2.82193H15.5616V0H24.1781V8.61645H21.3561V11.589H18.3836V14.411H21.3561V17.3836H24.1781V26H15.5616V23.1781H12.589V20.2055H9.76711V26H1V0Z');
-    expect(path?.getAttribute('fill')).toBe('#53FC18');
+    const image=badge?.querySelector('img');
+    expect(image?.src).toBe('https://static.kick.com/kick-logo-k.svg');
+    expect(badge?.querySelector('svg')).toBeNull();
+    image?.dispatchEvent(new Event('error'));
+    expect(badge?.textContent).toBe('K');
   });
 
   it('links service badge rounding to bubble corners, reaching a circle at maximum', () => {
