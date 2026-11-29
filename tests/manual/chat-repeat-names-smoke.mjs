@@ -9,7 +9,7 @@ let browser;
 try{
  await server.listen();
  browser=await chromium.launch({executablePath:process.env.BROWSER_BIN??'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
- const page=await browser.newPage({viewport:{width:360,height:1800}}),errors=[];
+ const page=await browser.newPage({viewport:{width:360,height:900}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.goto(server.resolvedUrls.local[0]+'chat.html?live=0');
  const results=await page.evaluate(async()=>{
@@ -25,11 +25,24 @@ try{
    await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
    const row=root.querySelector('[data-message-id="repeat0"]');
    const names=[...row.querySelectorAll('.overlay-repeat-names [data-repeat-username],.overlay-repeat-more')];
-   const rects=names.map(e=>{const r=e.getBoundingClientRect();return {text:e.textContent,top:r.top,bottom:r.bottom,left:r.left,right:r.right,height:r.height};});
+   const rects=names.map(e=>{const r=e.getBoundingClientRect();return {text:e.textContent,top:r.top,bottom:r.bottom,left:r.left,right:r.right,height:r.height,plus:getComputedStyle(e,'::before').content,radius:getComputedStyle(e).borderTopLeftRadius};});
    const body=row.querySelector('.overlay-message-content').getBoundingClientRect();
    const header=row.querySelector('.overlay-message-header [data-username]').getBoundingClientRect();
    const bounds=row.getBoundingClientRect();
    out.push({patch,rects,bodyBottom:body.bottom,headerBottom:header.bottom,bounds:{left:bounds.left,right:bounds.right},message:row.querySelector('.overlay-message-content').textContent,rows:feed.snapshot().length});
+  }
+  // The same live bubble must pack more chips onto each row as its available
+  // width grows, rather than using a fixed column count or a vertical stack.
+  feed.configure({layout:'stack',nameplateStyle:'inline',newLineAfterUsername:true,textAlign:'left',uniformMessageWidth:true,repeatNameLimit:4});
+  const widths=[];
+  for(const width of [120,240,320]){
+   feed.configure({maxMessageWidth:width});feed.refreshAppearance();
+   await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
+   const row=root.querySelector('[data-message-id="repeat0"]');
+   const labels=[...row.querySelectorAll('[data-repeat-username]')];
+   const bounds=row.getBoundingClientRect();
+   const ys=labels.map(x=>Math.round(x.getBoundingClientRect().top*10)/10);
+   widths.push({width:bounds.width,rows:new Set(ys).size,maxPerRow:Math.max(...ys.map(y=>ys.filter(z=>z===y).length)),inside:labels.every(x=>{const r=x.getBoundingClientRect();return r.left>=bounds.left-.5&&r.right<=bounds.right+.5;})});
   }
   // Keep the actual renderer and source clipping behavior in the large-group check.
   feed.clear();
@@ -41,22 +54,37 @@ try{
   await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
   const large=root.querySelector('[data-message-id="large0"]');
   const labels=[...large.querySelectorAll('[data-repeat-username]')];
+  const largeHeight=large.getBoundingClientRect().height;
+
   const count=labels.length,overflow=large.querySelector('.overlay-repeat-more')?.textContent;
   const distinct=new Set(labels.map(e=>e.textContent)).size;
   feed.configure({repeatNameLimit:4});
   const reduced=large.querySelectorAll('[data-repeat-username]').length;
   feed.configure({repeatNameLimit:50});
   const restored=large.querySelectorAll('[data-repeat-username]').length;
-  feed.dispose();return {out,large:{count,overflow,distinct,reduced,restored}};
+  feed.dispose();return {out,widths,large:{count,overflow,distinct,reduced,restored,largeHeight}};
  });
- assert.deepEqual(results.large,{count:50,overflow:"+9 more",distinct:50,reduced:4,restored:50});
+ assert.ok(results.widths.every(x=>x.inside),JSON.stringify(results.widths));
+ assert.ok(results.widths[0].maxPerRow<results.widths[1].maxPerRow,JSON.stringify(results.widths));
+ assert.ok(results.widths[2].maxPerRow>=results.widths[1].maxPerRow,JSON.stringify(results.widths));
+ console.log('Responsive chip rows:',results.widths);
+ const {largeHeight,...largeCounts}=results.large;
+ console.log("50-name card height:",largeHeight);
+ assert.deepEqual(largeCounts,{count:50,overflow:"+9 more",distinct:50,reduced:4,restored:50});
+ assert.ok(largeHeight<900,'50 chips should fit this 240px-wide card within a 900px source');
  for(const r of results.out){
   assert.deepEqual(r.rects.map(x=>x.text),['Moss','Fern','Clover','Willow','+2 more']);
   assert.equal(r.message,'Good morning!');assert.equal(r.rows,1);
-  assert.ok(r.rects.every((x,i)=>x.height>0&&(i===0||x.top>=r.rects[i-1].bottom-.5)),JSON.stringify(r));
-  assert.ok(r.rects[0].top>=Math.max(r.bodyBottom,r.headerBottom)-.5,JSON.stringify(r));
+  assert.ok(r.rects.every(x=>x.height>0),JSON.stringify(r));
+  assert.ok(r.rects.slice(0,-1).every(x=>x.plus==='"+"'&&parseFloat(x.radius)>0),JSON.stringify(r));
+  assert.ok(r.rects.some((x,i)=>i>0&&Math.abs(x.top-r.rects[i-1].top)<.5),'chips should share a row');
+  for(let i=0;i<r.rects.length;i++)for(let j=i+1;j<r.rects.length;j++){
+   const a=r.rects[i],b=r.rects[j];
+   assert.ok(a.right<=b.left+.5||b.right<=a.left+.5||a.bottom<=b.top+.5||b.bottom<=a.top+.5,JSON.stringify(r));
+  }
+  assert.ok(r.rects.every(x=>x.top>=Math.max(r.bodyBottom,r.headerBottom)-.5),JSON.stringify(r));
   assert.ok(r.rects.every(x=>x.left>=r.bounds.left-.5&&x.right<=r.bounds.right+.5),JSON.stringify(r));
  }
  assert.deepEqual(errors,[]);
- console.log('PASS: collective name stacks, four-additional-name default, overflow, inline/floating/strip, alignment, independent counter, nonoverlapping visible names and body; 50-name maximum and live reduction/restoration');
+ console.log('PASS: collective wrapping +name chips, four-additional-name default, overflow, inline/floating/strip, alignment, independent counter, nonoverlapping visible names and body; 50-name maximum and live reduction/restoration');
 }finally{await browser?.close();await server.close();}

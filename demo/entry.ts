@@ -126,9 +126,6 @@ const consumer = chatFeed ?? wallFeed ?? avatarScene;
 // user-selected baseline, even if inspector settings change while active.
 const triggerView=view==='chat'||view==='wall'?view:null;
 const applyTriggerStyle=(effect:TriggerEffect|null)=>{
-  if(chatFeed)chatFeed.configure({
-    stylePack:effect==='paper'||effect==='phosphor'?effect:options.chatStyle,
-  });
   if(wallFeed)wallFeed.configure({
     wallStyle:effect==='holo-foil'||effect==='ink-wash'?effect:options.wallStyle,
     motion:effect==='bounce'?'bounce':options.motion,
@@ -306,7 +303,7 @@ const applySettings=(next:OverlayOptions)=>{
   if(triggerView){
     const key=triggerView==='chat'?'chatTriggerRules':'wallTriggerRules';
     if(next[key]!==previous[key])triggerDirector?.configure(next[key]);
-    else if(triggerDirector?.active()&&(next.chatStyle!==previous.chatStyle||next.wallStyle!==previous.wallStyle||next.motion!==previous.motion))
+    else if(triggerDirector?.active()&&(next.wallStyle!==previous.wallStyle||next.motion!==previous.motion))
       applyTriggerStyle(triggerDirector.active()?.effect??null);
   }
 };

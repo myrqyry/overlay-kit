@@ -53,9 +53,9 @@ describe('bounded overlay special-effect presentation',()=>{
   const root=document.createElement('main');document.body.append(root);
   const visual=vi.fn();
   const presentation=createTriggerPresentation(root,{onVisual:visual});
-  presentation.show({effect:'paper',label:'!paper',key:'!paper',durationMs:5000});
-  expect(visual).toHaveBeenLastCalledWith('paper');
-  expect(root.dataset.triggerEffect).toBe('paper');
+  presentation.show({effect:'holo-foil',label:'!foil',key:'!foil',durationMs:5000});
+  expect(visual).toHaveBeenLastCalledWith('holo-foil');
+  expect(root.dataset.triggerEffect).toBe('holo-foil');
   presentation.show(null);
   expect(visual).toHaveBeenLastCalledWith(null);
   presentation.dispose();root.remove();

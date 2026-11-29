@@ -14,7 +14,7 @@ describe('editable command/event trigger rules',()=>{
    chatTriggerRules:'!retro -> paper @mods 7s\nsubscription -> pulse 5s',
   });
   expect(settings.wallTriggerRules).not.toContain('phosphor');
-  expect(settings.chatTriggerRules).toContain('paper');
+  expect(settings.chatTriggerRules).toBe('subscription -> pulse 5s');
   const url=writeOptions(settings,'wall');
   expect(url).toContain('wallTriggers=');
   expect(url).not.toContain('chatTriggerRules');

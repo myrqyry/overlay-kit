@@ -4,24 +4,18 @@ Style packs are a **presentation layer**, not separate chat overlays. The
 Chatbus adapter, admission/expiry scene, moderation, layouts, emotes, and
 animation lifecycle remain owned by Overlay Kit.
 
-## Shipped packs
+## Chat appearance
 
-- `plain` (**Classic**) — preserves the original chat rendering, default for
-  existing URLs and saved presets.
-- `paper` (**Paper**) — subdued notebook paper, pencil borders and decorative
-  grain without an additional frame around emotes.
-- `phosphor` (**Phosphor**) — restrained analog-terminal green on deep warm
-  charcoal with subtle static scanlines. No infinite flicker animation.
+The Studio chat editor uses Classic with the existing palette, background,
+typography, badges, and paint controls. Paper and Phosphor are no longer
+selectable chat styles or chat-trigger effects. Old chat style values fall
+back to Classic; other settings are unaffected. The local style registry
+remains available for the independent Events material renderer and trusted
+custom hosts.
 
-In Studio open **Chat → Style pack**. An OBS source accepts
-`/chat.html?style=paper` or `?style=phosphor`, independently of
-`?layout=strip` or `?layout=spotlight`. Saved settings, URL generation,
-import/export and per-view scopes use the existing options manifest.
-
-Styles are scoped to a scene root via `data-chat-style`. Selecting a style
-never reparses messages, reconstructs active rows, restarts Chatbus or owns
-expiry timers. The default `plain` layout has no new visible effects.
-Built-in styles preserve message-background opacity, including 0%. Their authored paper/phosphor fills apply only when **Message background source = Theme**. User color and Name paint backgrounds replace the pack fill while retaining the pack typography/shape details; name paints, emote layers, badges and the chosen font still work.
+Styles are scoped to a scene root via `data-chat-style`. Applying a local
+style never reparses messages, reconstructs active rows, restarts Chatbus
+or owns expiry timers.
 
 ## Trusted extension contract
 
@@ -53,9 +47,8 @@ unknown IDs fall back to `plain`.
 
 **Boundary:** registration is deliberately **not** a remote-plugin loader,
 a sandbox, or a marketplace. Mount hooks have ordinary DOM access and must
-only be loaded from code the host trusts. The editor/OBS URL only exposes
-the three built-in allowlisted styles; new installed style packages can
-extend the editor manifest in a later opt-in packaging flow. Do not run
+only be loaded from code the host trusts. The editor/OBS chat URL uses Classic; custom hosts may explicitly apply
+trusted local packages. Do not run
 arbitrary user-supplied JavaScript, CSS, URL schemes or HTML from a gallery.
 
 ## Editing built-in packs
@@ -63,8 +56,7 @@ arbitrary user-supplied JavaScript, CSS, URL schemes or HTML from a gallery.
 1. Define the stable id, name and description in `src/style-packs.ts`.
 2. Add scoped rules to `src/chat-style-packs.css`. Avoid global selectors,
    animation loops, or restructuring `.overlay-chat-message`.
-3. For built-in editor/OBS selection, add the new id to the typed
-   `BuiltinChatStyle` and the allowlist in `src/options.ts`.
+3. Expose new styles only through explicitly supported host controls.
 4. Preserve `--chat-bg-alpha`, `[data-message-background]`, and 0% behavior. Pack-authored fills should target only `data-message-background="theme"`; do not clobber user-color/name-paint fills, base emote width, moderation, user-selected fonts or motion transforms.
 5. Add contract/URL tests, then verify in Chromium in Stack, Strip and
    Spotlight modes and at a narrow OBS canvas width. Actual OBS CEF is

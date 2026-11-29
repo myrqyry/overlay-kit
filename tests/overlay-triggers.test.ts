@@ -18,7 +18,7 @@ describe('channel event and command overlay trigger rules',()=>{
    expect(wall.rules[0]).toMatchObject({kind:'command',key:'!hype',effect:'confetti',access:'mods',durationMs:6000});
    expect(wall.rules[2]).toMatchObject({kind:'event',key:'subscription',effect:'holo-foil'});
    expect(serializeTriggerRules('!hype -> confetti @mods 6s\ninvalid\nraid -> spotlight 8s','wall')).toBe('!hype -> confetti @mods 6s\nraid -> spotlight 8s');
-   expect(parseTriggerRules('!paper -> paper @mods 7s','chat').rules).toHaveLength(1);
+   expect(parseTriggerRules('!paper -> paper @mods 7s\n!retro -> phosphor @mods 7s','chat').rules).toHaveLength(0);
    expect(parseTriggerRules('!paper -> paper @mods 7s','wall').rules).toHaveLength(0);
  });
  it('admits only exact initial command tokens, default mod/broadcaster roles, with any explicit',()=>{
@@ -77,7 +77,7 @@ describe('channel event and command overlay trigger rules',()=>{
      const results:(string|null)[]=[];
      const director=createTriggerDirector('chat','raid -> spotlight 8s',{onChange:cue=>results.push(cue?.effect??null)});
      expect(director.receiveSignal(signal('r','raid'))).toBe(true);
-     director.configure('!retro -> phosphor @mods 6s');
+     director.configure('!retro -> glitch @mods 6s');
      expect(director.active()).toBeNull();
      expect(results.at(-1)).toBeNull();
      expect(director.receiveSignal(signal('r2','raid'))).toBe(false);

@@ -47,16 +47,16 @@ describe('reusable chat style packs',()=>{
     unregister();
     expect(getChatStylePack('test-canvas')).toBeUndefined();
   });
-  it('persists a selected style in the editor and OBS source URL with a safe default',()=>{
+  it('retires the chat style selector and falls back to Classic for old links and presets',()=>{
     expect(DEFAULT_OPTIONS.chatStyle).toBe('plain');
-    expect(optionsForEditor('chat',false).find(x=>x.key==='chatStyle')?.choices?.map(x=>x.value))
-      .toEqual(['plain','paper','phosphor']);
+    expect(optionsForEditor('chat',false).some(x=>x.key==='chatStyle')).toBe(false);
     expect(optionsForEditor('wall',true).some(x=>x.key==='chatStyle')).toBe(false);
     for(const chatStyle of ['paper','phosphor'] as const){
       const options=normalizeOptions({chatStyle});
       const url=writeOptions(options,'chat');
-      expect(url).toContain('style='+chatStyle);
-      expect(readOptions('?'+url,'chat').chatStyle).toBe(chatStyle);
+      expect(options.chatStyle).toBe('plain');
+      expect(url).not.toContain('style=');
+      expect(readOptions('?style='+chatStyle,'chat').chatStyle).toBe('plain');
       expect(writeOptions(options,'wall')).not.toContain('style=');
     }
     expect(normalizeOptions({chatStyle:'javascript:alert(1)'}).chatStyle).toBe('plain');

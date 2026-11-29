@@ -1166,9 +1166,8 @@ export function syncRepeatNameStack(root:HTMLElement,appearance:ChatAppearance,
     body.append(stack);
   }
   root.dataset.repeatNames='true';
-  let additional=stack.querySelector<HTMLElement>(':scope > .overlay-repeat-additional');
-  if(!additional){additional=document.createElement('span');additional.className='overlay-repeat-additional';stack.append(additional);}
-  const labels=Array.from(additional.querySelectorAll<HTMLElement>('[data-repeat-username]'));
+  const labels=Array.from(stack.querySelectorAll<HTMLElement>('[data-repeat-username]'));
+  let more=stack.querySelector<HTMLElement>('.overlay-repeat-more');
   for(let i=0;i<extra.length;i++){
     const user=extra[i]!,node=labels[i]??document.createElement('strong');
     node.dataset.repeatUsername='true';node.dir='auto';
@@ -1177,10 +1176,9 @@ export function syncRepeatNameStack(root:HTMLElement,appearance:ChatAppearance,
     const color=safeColor(user.color);
     if(color)node.dataset.rawIdentityColor=color;else delete node.dataset.rawIdentityColor;
     applyIdentityColor(node,color,appearance.identityContrast===true,root.dataset.identityBackground,false);
-    if(!labels[i])additional.append(node);
+    if(!labels[i])stack.insertBefore(node,more);
   }
   for(const stale of labels.slice(extra.length))stale.remove();
-  let more=stack.querySelector<HTMLElement>('.overlay-repeat-more');
   if(overflow>0){
     if(!more){more=document.createElement('span');more.className='overlay-repeat-more';stack.append(more);}
     const label='+'+overflow+' more';if(more.textContent!==label)more.textContent=label;

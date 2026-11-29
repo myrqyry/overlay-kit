@@ -31,7 +31,6 @@ Format: trigger -> effect [@permission] [duration]. Each rule lasts 2–12 secon
 | glitch | Both | Brief scanlines, split-light effect |
 | spotlight | Both | Animated center vignette |
 | rain | Both | 18 blue falling streaks |
-| paper, phosphor | Chat | Temporarily activate existing local Chat styles |
 | holo-foil, ink-wash | Wall | Temporarily activate existing local wall material packs |
 | bounce | Wall | Temporarily use the existing Bounce motion mode |
 
@@ -50,4 +49,4 @@ Triggered effects now share a **measured arrival → hold → release** sequence
 
 Message IDs and event IDs are deduplicated; ID-less valid events use a bounded actor/time/source fingerprint. Explicit replay-origin channel events are ignored. Each rule has a per-source cooldown of at least 2.5 seconds or half its duration. Names use textContent, never HTML. There are no external styles, scripts or provider HTTP calls. Reduced-motion settings disable moving particles and flashes. Timer, filter and visual resources are disposed with the browser source.
 
-Automated tests exercise parsing, exact commands, permissions, cooldown, replays, ID-less events, timed cleanup and URL/preset isolation. Chromium tests verified command confetti, raid spotlight, temporary Wall Holo Foil and Chat Phosphor, and automatic restoration without runtime exceptions. Native OBS CEF and actual provider-triggered event sessions remain unverified.
+Automated tests exercise parsing, exact commands, permissions, cooldown, replays, ID-less events, timed cleanup and URL/preset isolation. Chromium tests verified command confetti, raid spotlight, temporary Wall Holo Foil (and previously retired Chat Phosphor), and automatic restoration without runtime exceptions. Native OBS CEF and actual provider-triggered event sessions remain unverified.

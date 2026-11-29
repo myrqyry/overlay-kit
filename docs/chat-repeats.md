@@ -27,7 +27,7 @@ matching settings change, but future messages start new groups.
 
 Collective mode retains the first sender's visual identity and labels the
 number of distinct chatters. By default, additional distinct names appear
-vertically beneath the message in their original chat colors (four additional
+as compact, wrapping +username chips beneath the message in their original chat colors (four additional
 names, with +N more for overflow). The Chat → Content controls independently
 toggle the footer and counter and adjust the limit from 1 to 50. The first
 sender does not consume this limit. The first 50 additional identities are

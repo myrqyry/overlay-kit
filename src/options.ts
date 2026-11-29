@@ -12,7 +12,7 @@ import { EDGE_FADE_STYLES, EDGE_FADE_PATTERNS, type EdgeFadePattern, type EdgeFa
 import type { ChatEntrance, ChatExit } from './chat-motion';
 import type { ChatDeletionEffect } from './chat-deletion';
 import type { WallEntrance, WallExit } from './wall-motion';
-import { listChatStylePacks, type BuiltinChatStyle } from './style-packs';
+import type { BuiltinChatStyle } from './style-packs';
 import { listWallStylePacks, type BuiltinWallStyle } from './wall-style-packs';
 import { WALL_COLOR_CHOICES,WALL_FINISH_CHOICES,type WallColor,type WallFinish } from './wall-aesthetics';
 import { normalizeIgnoredUsers } from './admission';
@@ -229,7 +229,7 @@ export const OPTION_DEFINITIONS: readonly OptionDefinition[] = [
   {key:'eventPalette',query:'eventPalette',section:'Events • Presentation',kind:'select',label:'Colorway palette',hint:'Use actual Colorway theme roles on Soft alerts and widgets. Material-specific styles retain their own colors.',choices:[{value:"theme",label:"Use control room theme"},...COLORWAY_CHOICES]},
   {key:'wallPalette',query:'wallPalette',section:'Wall • Artwork',kind:'select',label:'Colorway palette',hint:'Colorway accents for wall halo, triggers and cue particles. Emote artwork retains its actual source colors.',choices:[{value:"theme",label:"Use control room theme"},...COLORWAY_CHOICES]},
   {key:'avatarPalette',query:'avatarPalette',section:'Avatars • Population',kind:'select',label:'Colorway palette',hint:'Theme thought bubbles and viewer nameplates without replacing each viewer’s creature colors.',choices:[{value:"theme",label:"Use control room theme"},...COLORWAY_CHOICES]},
-  {key:'chatPalette',query:'chatPalette',section:'Chat • Styling',kind:'select',label:'Colorway palette',hint:'Apply Colorway colors to Classic chat bubbles; Paper, Phosphor and viewer paints retain their own appearance.',choices:[{value:"theme",label:"Use control room theme"},...COLORWAY_CHOICES]},
+  {key:'chatPalette',query:'chatPalette',section:'Chat • Styling',kind:'select',label:'Colorway palette',hint:'Apply Colorway colors to chat bubbles; viewer paints retain their own appearance.',choices:[{value:"theme",label:"Use control room theme"},...COLORWAY_CHOICES]},
   {key:'eventStyle',query:'eventStyle',section:'Events • Presentation',kind:'select',label:'Appearance',hint:'Background and typography treatment.',choices:choices(...EVENT_STYLES)},
   {key:'eventAccent',query:'eventAccent',section:'Events • Presentation',kind:'select',label:'Accent',hint:'Heading, rim and glow color, independent of the appearance and event type.',choices:choices(...EVENT_ACCENTS)},
   {key:'eventFamily',query:'eventFamily',section:'Events • Presentation',kind:'select',label:'Typeface',hint:'Font family for both the heading and message, independent of text size.',choices:choices(...EVENT_FAMILIES)},
@@ -346,7 +346,6 @@ export const OPTION_DEFINITIONS: readonly OptionDefinition[] = [
   { key:'vertical', query:'vertical', section:'Chat • Layout', kind:'select', label:'Vertical anchor', hint:'Top: latest message appears at the top, pushing older ones down. Bottom: latest appears at the bottom, pushing older ones up.', choices:choices('top','bottom') },
   { key:'spacing', query:'spacing', section:'Chat • Layout', kind:'range', label:'Between-message gap', hint:'Space between complete chat rows.', min:0, max:40, step:1, unit:'px' },
   { key:'padding', query:'padding', section:'Chat • Layout', kind:'range', label:'Canvas padding', hint:'Distance from screen edges.', min:0, max:90, step:1, unit:'px' },
-  { key:'chatStyle', query:'style', section:'Chat • Styling', kind:'select', label:'Style pack', hint:'Changes chat appearance without changing message handling or your chosen layout.', choices:listChatStylePacks().filter(pack=>['plain','paper','phosphor'].includes(pack.id)).map(pack=>({value:pack.id,label:pack.name})) },
   { key:'messageBackground', query:'messageBg', section:'Chat • Styling', kind:'select', label:'Message background source', hint:'Theme uses the selected style pack; User color follows each chatter; Name paint reuses their sanitized Chatbus/7TV paint with safe fallbacks.', choices:[{value:'theme',label:'Theme'},{value:'user-color',label:'User color'},{value:'name-paint',label:'Name paint'}] },
   { key:'messagePaintBlur', query:'messagePaintBlur', section:'Chat • Styling', kind:'range', label:'Name paint background blur', hint:'Soften the 7TV paint inside the message bubble only. Text, badges, emotes, outlines and the scene behind the bubble remain sharp. Zero preserves the existing paint.', min:0, max:48, step:.5, unit:'px' },
   { key:'backgroundAlpha', query:'background', section:'Chat • Styling', kind:'range', label:'Message background opacity', hint:'Applies to theme, user-color, and name-paint bubble backgrounds.', min:0, max:100, step:1, unit:'%' },

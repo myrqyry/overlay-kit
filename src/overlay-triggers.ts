@@ -4,7 +4,7 @@ import type {DisplayMessage} from './chatbus';
 export type TriggerView='wall'|'chat';
 export type TriggerEffect=
   'pulse'|'confetti'|'glitch'|'spotlight'|'rain'|
-  'paper'|'phosphor'|'holo-foil'|'ink-wash'|'bounce';
+  'holo-foil'|'ink-wash'|'bounce';
 export type TriggerAccess='mods'|'broadcaster'|'any';
 export interface TriggerRule {
   kind:'command'|'event';
@@ -20,9 +20,8 @@ export interface TriggerCue {
   durationMs:number;
 }
 const EVENTS=new Set(['follow','raid','subscription','gift-subscription','cheer','donation','reward-redemption','shoutout','ad-break','stream-online','stream-offline']);
-const EFFECTS=new Set<TriggerEffect>(['pulse','confetti','glitch','spotlight','rain','paper','phosphor','holo-foil','ink-wash','bounce']);
+const EFFECTS=new Set<TriggerEffect>(['pulse','confetti','glitch','spotlight','rain','holo-foil','ink-wash','bounce']);
 const WALL_ONLY=new Set<TriggerEffect>(['holo-foil','ink-wash','bounce']);
-const CHAT_ONLY=new Set<TriggerEffect>(['paper','phosphor']);
 const MAX_RULES=12;
 const roleAllowed=(message:DisplayMessage,access:TriggerAccess)=>{
   if(access==='any')return true;
@@ -55,7 +54,7 @@ export function parseTriggerRules(input:unknown,view:TriggerView):{rules:Trigger
     const rawKey=parts[1]!,key=rawKey.toLowerCase().startsWith('reward-redemption:')?'reward-redemption:'+rawKey.slice('reward-redemption:'.length):rawKey.toLowerCase(),effect=parts[2]!.toLowerCase() as TriggerEffect;
     const kind=key.startsWith('!')?'command':'event';
     if((kind==='event'&&!EVENTS.has(key)&&!key.startsWith('reward-redemption:'))||!EFFECTS.has(effect)||
-      (view==='chat'&&WALL_ONLY.has(effect))||(view==='wall'&&CHAT_ONLY.has(effect))||
+      (view==='chat'&&WALL_ONLY.has(effect))||
       (kind==='event'&&parts[3]!==undefined)){
       errors.push('Line '+(i+1)+': unsupported event, effect, or permission');continue;
     }
@@ -68,7 +67,7 @@ export function parseTriggerRules(input:unknown,view:TriggerView):{rules:Trigger
 /** Opt-in examples; no real chat effects run until a user loads/saves them. */
 export const starterTriggerRules=(view:TriggerView):string=>view==='wall'
   ? '!hype -> confetti @mods 6s\nraid -> spotlight 8s\nsubscription -> holo-foil 7s\n!bounce -> bounce @mods 6s'
-  : '!hype -> confetti @mods 6s\nraid -> spotlight 8s\n!retro -> phosphor @mods 7s\nsubscription -> pulse 5s';
+  : '!hype -> confetti @mods 6s\nraid -> spotlight 8s\n!glitch -> glitch @mods 7s\nsubscription -> pulse 5s';
 
 export const serializeTriggerRules=(input:unknown,view:TriggerView):string=>
   parseTriggerRules(input,view).rules.map(lineFor).join('\n');
@@ -159,5 +158,5 @@ export function appendRewardRule(input:string,id:string,effect:TriggerEffect,vie
  return !parsed.errors.length&&parsed.rules.length===existing.rules.length+1?next:null;
 }
 export function rewardTriggerEffects(view:TriggerView):TriggerEffect[]{
- return [...EFFECTS].filter(effect=>view==='chat'?!WALL_ONLY.has(effect):!CHAT_ONLY.has(effect));
+ return [...EFFECTS].filter(effect=>view!=='chat'||!WALL_ONLY.has(effect));
 }
