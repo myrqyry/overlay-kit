@@ -27,6 +27,8 @@ jobs:
       - run: pnpm build
       - run: pnpm test
       - run: pnpm build:pages
+        env:
+          VITE_TWITCH_PUBLIC_CLIENT_ID: ${{ vars.TWITCH_PUBLIC_CLIENT_ID }}
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
         with:

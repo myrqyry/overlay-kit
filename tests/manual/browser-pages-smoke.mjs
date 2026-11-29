@@ -36,7 +36,7 @@ try{
    return route.continue();
   });
  }
- await editor.goto(origin+prefix);
+ await editor.goto(origin+prefix+'?sharedChat=0');
  await editor.waitForFunction(()=>document.querySelector('#live-status')?.textContent?.includes('Browser-direct'));
  assert.equal(await editor.locator('#live-platform option:disabled').count(),1);
  for(const id of ['wall-preview','chat-preview'])await editor.locator('#'+id).evaluate(f=>{if(!f.src.startsWith('https://myrqyry.github.io/overlay-kit/'))throw Error('bad preview URL '+f.src)});
@@ -54,7 +54,7 @@ try{
  const editorRequests=metadataRequests.length;
  await editor.close();
  const source=await ctx.newPage();track(source);
- await source.goto(origin+prefix+'chat.html?source='+platform+':'+channel);
+ await source.goto(origin+prefix+'chat.html?sharedChat=0&source='+platform+':'+channel);
  await source.locator('.overlay-chat-message[data-message-id^="'+platform+':'+channel+':"]').first().waitFor({timeout:35000});
  console.log('independent source live message count',await source.locator('.overlay-chat-message[data-message-id^="'+platform+':'+channel+':"]').count());
  if(platform==='kick')console.log('Independent source channel metadata requests:',metadataRequests.length-editorRequests);

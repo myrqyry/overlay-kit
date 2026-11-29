@@ -1,4 +1,3 @@
-import {liveSourceKey} from '../src/live-platform';
 import {createSourceProfiles} from './source-profiles';
 import {profileKey,normalizeSourceProfile} from '../src/source-profiles';
 import {createKickBadgeCatalog,type KickBadgeCatalog} from '@myrqyry/chatbus';
@@ -160,12 +159,7 @@ export async function createLiveServer(options:LiveServerOptions = {}) {
     if(packet.type==='event')replay.apply(packet.event);
     if(packet.type==='status'){
       const status=packet.status as typeof packet.status&{sources?:Array<typeof packet.status>};
-      broadcastState.retainSources(new Set((status.sources??[]).filter(s=>s.platform&&s.channel&&s.state!=='disconnected'&&s.state!=='error').map(s=>liveSourceKey(s.platform!,s.channel!))));
-      for(const source of status.sources??[]){
-        if((source.platform==='kick'||source.platform==='youtube')&&source.channel&&(source.state==='connecting'||source.state==='reconnecting')){
-          broadcastState.invalidateWidgets(liveSourceKey(source.platform,source.channel),true);
-        }
-      }
+      broadcastState.retainStatusSources(status.sources??[]);
     }
     if(packet.type==='signal')broadcastState.receive(packet.signal);
     const data = JSON.stringify(packet);

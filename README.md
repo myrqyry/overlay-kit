@@ -102,6 +102,29 @@ optional official Data API browser preview; its anonymous web reader and
 TikTok still require the local `pnpm live` editor. No browser security
 checks are bypassed. Provider availability can change.
 
+### Download a local HTML overlay
+
+In either production editor, hover an overlay workspace tab (or focus it
+and press Down) and choose **HTML file** instead of Copy link. This exports
+the selected overlay's current settings and public Twitch/Kick sources as
+a single portable HTML document. In OBS Browser Source, select **Local
+File** and browse to the downloaded file. No editor, Node process,
+companion installation or local server needs to stay open.
+
+The file is a snapshot; export again after changing appearance or channels.
+It includes its own rendering code, styles and license notices. Live chat
+and remote provider artwork, emotes, optional Google Fonts and cosmetics
+still require internet access. It uses independent direct connections
+rather than shared workers and excludes credentials, authenticated
+events, private local Kick artwork, and dynamic source profiles.
+YouTube and TikTok selections are rejected with a message instead of
+silently removing them. No-source exports stay empty. Live chat delivery
+was verified for Twitch and Kick in Chromium and Linux OBS 32.2.0
+Local File mode (isolated software-rendered CEF); other platforms and
+hardware-accelerated CEF have not been qualified. The editor download
+is available in production builds, not the Vite-only development server.
+See [portable HTML export](docs/portable-html.md).
+
 ### Hybrid hosted deployment
 
 The normal Vercel build serves the same frontend and connects Twitch and
@@ -112,6 +135,55 @@ than opening their own provider connections, badge catalogs and cosmetic
 lookups. Standalone OBS sources remain independent. Local self-hosted mode
 keeps its existing relay and OAuth behavior. GitHub Pages remains available
 for entirely static hosting.
+
+### Shared public chat on GitHub Pages
+
+Twitch and Kick browser sources on GitHub Pages automatically share one
+transport and enrichment pipeline per channel when SharedWorker is
+available and the sources use the same origin and browser profile.
+No URL changes, additional application, or relay startup are necessary.
+Closing one source does not close the connection while another subscriber
+remains. If the worker cannot start or stops responding, the source falls
+back to its independent direct connection.
+
+For troubleshooting, append `&sharedChat=0` to a source URL (or
+`?sharedChat=0` if it has no query). This disables sharing for that page.
+Normal hosted/Vercel mode keeps sharing opt-in with `sharedChat=1`;
+the local relay is unchanged. Late subscribers
+receive current observed widgets and observed Kick reward definitions without replaying old alerts or chat.
+The Linux OBS 32.2 CEF software-rendered smoke passed; other OBS platforms
+and hardware-accelerated CEF are not yet qualified. See
+`docs/shared-browser-chat.md`.
+
+### Optional Twitch broadcaster authorization (development)
+
+A configured Pages build can authorize your own Twitch channel in Accounts,
+then use the existing ordinary overlay URLs for authenticated EventSub chat
+and eligible broadcaster events. No relay or separate installation is
+needed. This is not enabled in the current public deployment.
+
+To enable a test build, register a dedicated Twitch application and set the
+public client ID using `VITE_TWITCH_PUBLIC_CLIENT_ID` (Pages CI reads the
+repository variable `TWITCH_PUBLIC_CLIENT_ID`). Register the exact redirect
+URI `https://myrqyry.github.io/overlay-kit/twitch-setup.html` for that origin,
+or the corresponding setup URL for your test origin. Never provide a client
+secret to the browser build. Unconfigured builds hide sign-in and reject
+authenticated worker ports.
+
+The setup page requests read-only permissions and validates the OAuth
+callback and identity. It explicitly stores the short-lived access token
+in that browser profile so independent sources can join a shared session.
+Storage is origin-wide, not isolated by repository path: all scripts on the
+same GitHub Pages origin can access it. Review that trust boundary before
+enabling public sign-in; a dedicated origin is preferable. No token is
+included in overlay URLs or exported HTML. Sign out removes the local grant
+and requests Twitch revocation, reporting if remote revocation is not
+confirmed. Implicit grant has no refresh token; reauthorization is required
+after expiry. Separate OBS profiles require their own authorization. The
+setup redirect, shared authenticated connection and sign-out have passed
+fixture testing in isolated Linux OBS 32.2.0 software-rendered CEF. Actual
+Twitch sign-in, live delivery, restart persistence and other OSs remain
+unverified.
 
 ### Optional YouTube browser preview (API key required)
 
@@ -128,11 +200,22 @@ OBS may have its own browser profile: temporarily load
 in the hidden source, use Interact to save the key, then restore its normal
 overlay URL. Forgetting the key stops active YouTube readers in that profile.
 The editor shares one reader per selected video among its previews.
-Independent browser sources consume their own API quota; polling is no faster
-than ten seconds or Google's requested interval. Quota and API restrictions
-apply. Use the local relay if you need anonymous public YouTube chat.
-The browser integration is fixture-tested; real credentialed YouTube chat
-and OBS CEF storage persistence are not yet verified.
+Independent browser sources consume their own API quota by default.
+Experimental Pages-only sharing can be enabled once per browser profile
+with the checkbox in Accounts → YouTube or youtube-setup.html. Existing
+ordinary source URLs then share a polling cursor for the same video and
+restricted key. The previous per-document `sharedYouTube=1` override
+still works; `sharedYouTube=0` or `sharedChat=0` explicitly opts out.
+Turning the checkbox off restores ordinary direct polling on URLs without
+an explicit override. Key handling and Google header-only requests are unchanged.
+Polling remains no faster than ten seconds or Google's requested interval.
+Quota and API restrictions apply. Use the local relay if you need anonymous public YouTube chat.
+The browser integration is fixture-tested in Chromium and native Linux OBS
+32.2.0 (software-rendered CEF). Saving the key through the setup controls,
+navigating back to an overlay, sharing one reader across two sources, and
+forgetting the key have been verified in that isolated OBS profile. Real
+Google restricted-key acceptance, storage across OBS restarts, hardware CEF
+and other operating systems remain unverified.
 
 
 ## Platform support
@@ -198,6 +281,8 @@ Events also supports optional synthesized alert chimes (Bell, Pluck, Arcade, Sof
 Events Triggers includes optional milestone priority, a bounded waiting queue (1–24), and minimum cheer/raid/gift-subscription thresholds. A positive minimum requires source-supplied numeric evidence; zero leaves that filter disabled. Priority never interrupts the visible alert and protects queued milestones from ordinary bursts. Each type/tier override card has a Test this override action that replaces the studio Events preview queue with an explicit synthetic fixture, respecting rule precedence; ordinary browser sources do not receive these tests.
 
 The Events preview playback panel supports Pause/Resume, Skip and Replay last with a waiting-alert count. Pause preserves the remaining dwell; arrivals remain bounded by the configured queue. Replay uses the last displayed card without consuming queued alerts. These controls affect only the studio preview. Enable Alert duration indicator under Events Presentation for a countdown line driven by the existing alert deadline (hidden under reduced motion).
+
+GitHub Pages source profiles: open Live source profile in the inspector, name it, and choose Publish & sync. Named appearance settings persist in browser storage and update independent sources in the same origin and browser profile without reloading. The link includes the current appearance and selected channels as a fallback snapshot in other profiles. OBS usually uses its own browser profile, so an external editor does not live-sync into that separate profile: use a new snapshot link or open the editor in the same profile. Stop syncing retains the last committed settings; reopening the editor does not silently attach. Select a saved profile and choose Load & sync to resume from its saved appearance. Delete saved removes only the selected stored profile after confirmation; open sources keep their last appearance and new sources fall back to the URL snapshot. Stale sequential edits are rejected if the stored query differs from the last loaded version; this is not an atomic cross-tab lock. Browser profiles are scoped by view/name, limited to 64 records, and are not a cloud account or cross-device synchronization system. The original Copy link remains an immutable snapshot. No credentials are included in profile settings or links.
 
 Local relay source profiles: open Live source profile in the inspector, name it, Publish & sync, and copy the stable source link into OBS. Committed edits sync without reloading the source; Stop syncing retains the last saved settings. Profiles persist on the local host, and reopening the editor requires an explicit new attachment. Ordinary copy links remain portable immutable snapshots. Profiles do not change provider/channel selection or require relay use for static overlays.
 

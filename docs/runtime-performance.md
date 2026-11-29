@@ -16,7 +16,7 @@ The harness launches a separate headless browser, opens a fresh page for each
 rate and closes it afterwards. External network requests are blocked. No OBS
 settings, live connection, account, or provider data is used.
 
-The workload sends one normalized synthetic message to each of three actual
+The workload sends one normalized synthetic message to each of three message-driven
 renderers in the same document, each in a visible 640x360 panel at DPR 1.
 Chat: 50 active messages, 6 s lifetime, floating nameplates, name-paint fills
 and outlines, 18 px text, Typewriter. Wall: 100 active emotes, 6 s lifetime,
@@ -24,6 +24,12 @@ and outlines, 18 px text, Typewriter. Wall: 100 active emotes, 6 s lifetime,
 size; 120 cycling synthetic identities. Bundled sample emotes, paints and
 badges and the real overlay stylesheet are used. These settings intentionally
 exercise expensive optional effects; they are not the default configuration.
+By default, a fourth panel runs Events with a bounded eight-alert queue,
+roughly two synthetic alerts per second and one poll progress update per
+second. Set STRESS_EVENTS=0 for the historical three-panel workload.
+Event chimes are disabled. Alert admission can intentionally drop queued
+alerts; the message delivery count is calls to the renderer APIs, not a
+count of every item visually displayed.
 
 The runner records delivered messages and actual rate, frame callback intervals
 (p50/p95/p99/max), synchronous receive costs, Long Tasks API observations, sampled
@@ -70,3 +76,38 @@ Delivery is reliable under this particular workload, but smooth rendering at
 higher rates is not established. A quiet-host, per-view/profile comparison
 and native OBS CEF measurements are outstanding. Do not infer a measured
 before/after frame-rate improvement from these runs.
+
+## Four-view baseline: 2026-11-28
+
+Same desktop and Chromium version, production renderer modules loaded via
+Vite, offline sample artwork, 1280x720 DPR1, four 640x360 panels. The host
+load was substantially lower than the previous loaded-desktop run
+(one-minute averages 2.68–4.15). No other processes were stopped.
+The benchmark was run against 85e1864 with the expanded harness only.
+
+| Target msg/s | Duration | Delivered | Actual msg/s | RAF p95 ms | RAF p99 ms | Long tasks | Peak wall DOM |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 5 | 12 s | 60/60 | 5.00 | 16.7 | 16.8 | 1 | 31 |
+| 25 | 12 s | 300/300 | 24.99 | 16.7 | 16.8 | 0 | 105 |
+| 80 | 12 s | 960/960 | 79.97 | 16.8 | 16.8 | 0 | 117 |
+| 150 | 8 s | 1200/1200 | 149.79 | 16.7 | 16.8 | 0 | 131 |
+| 300 | 8 s | 2400/2400 | 299.40 | 16.7 | 16.8 | 0 | 173 |
+
+All five runs reached the intended message count, kept chat <=50,
+wall <=100, avatars <=60 and pending alerts <=8, and displayed a poll.
+No page errors. Clear left the mounted empty renderer shells and two
+root resize subscriptions; disposal reduced owned DOM, tracked timers,
+RAF callbacks and resize targets to zero. At 300/s, CDP renderer task
+duration was 8001 ms during an 8016 ms arrival interval plus sampling/
+cleanup: considerable saturation despite the favorable RAF intervals.
+Retiring wall sprites add to the active limit; 173 wall elements were
+observed at 300/s. This is not a demonstrated sustainable rate, nor proof
+that every item appeared on screen. Do not interpret RAF callbacks as
+presented frames or infer a speedup versus the heavily loaded baseline.
+
+Raw reports: [5/25/80](benchmarks/2026-11-28-four-views.json)
+and [150/300](benchmarks/2026-11-28-four-views-overload.json).
+The test is a short synthetic same-document workload, not four independent
+OBS browser sources or live provider/animated artwork stress. Full
+native OBS/CEF, encoder and slower-device qualification remain open.
+No production runtime changes in this checkpoint.

@@ -12,11 +12,12 @@ const seconds=Number(process.env.STRESS_SECONDS??12);
 const rates=(process.env.STRESS_RATES??'5,25,80').split(',').map(Number);
 assert.ok(Number.isFinite(seconds)&&seconds>=3&&seconds<=120);
 assert.ok(rates.length&&rates.every(r=>Number.isFinite(r)&&r>0&&r<=300));
-const server=await createServer({root,cacheDir:'node_modules/.vite-stress',server:{host:'127.0.0.1',port:0},logLevel:'error'});
+const includeEvents=process.env.STRESS_EVENTS!=='0';
+const server=await createServer({root,cacheDir:'node_modules/.vite-stress',optimizeDeps:{force:true},server:{host:'127.0.0.1',port:0},logLevel:'error'});
 let browser;
 const report={commit:execFileSync('git',['rev-parse','--short','HEAD'],{cwd:root,encoding:'utf8'}).trim(),
  dirty:!!execFileSync('git',['status','--porcelain'],{cwd:root,encoding:'utf8'}).trim(),
- cpu:cpus()[0]?.model,logicalCpus:cpus().length,os:platform()+' '+release(),seconds,viewport:'1280x720 DPR1; three 640x360 panels',runs:[]};
+ cpu:cpus()[0]?.model,logicalCpus:cpus().length,os:platform()+' '+release(),seconds,viewport:'1280x720 DPR1; '+(includeEvents?'four':'three')+' 640x360 panels',runs:[]};
 try{
  await server.listen();
  browser=await chromium.launch({executablePath:process.env.BROWSER_BIN??'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
@@ -31,14 +32,17 @@ try{
   await page.goto(server.resolvedUrls.local[0]+'__runtime_stress__');
   const cdp=await page.context().newCDPSession(page);
   await cdp.send('Performance.enable');
-  await page.evaluate(async()=>{
+  await page.evaluate(async includeEvents=>{
    await import('/demo/styles.css');
    const {createChatFeed,createEmoteWall}=await import('/src/views.ts');
    const {createAvatarScene}=await import('/src/avatar-scene.ts');
    const {sampleMessage}=await import('/demo/sample.ts');
-   // Keep all three renderers visible and use real bundled art, paints and CSS.
+   const {createEventOverlay}=await import('/src/events.ts');
+   const {createEngagementWidget}=await import('/src/engagement-widget.ts');
+   // Keep the renderers visible and use real bundled art, paints and CSS.
    const panel=(x,y)=>{const node=document.createElement('div');node.style.cssText='position:absolute;overflow:hidden;width:640px;height:360px;left:'+x+'px;top:'+y+'px';document.body.append(node);return node;};
    const roots=[panel(0,0),panel(640,0),panel(0,360)];
+   if(includeEvents)roots.push(panel(640,360));
    const native={raf:window.requestAnimationFrame.bind(window),cancel:window.cancelAnimationFrame.bind(window),
     timeout:window.setTimeout.bind(window),clear:window.clearTimeout.bind(window),Resize:window.ResizeObserver};
    const rafs=new Set(),timers=new Set(),observed=new Map();
@@ -55,22 +59,25 @@ try{
    const chat=createChatFeed(roots[0],{maxActive:50,ttlMs:6000,fontSize:18,emoteSize:28,nameplateStyle:'floating',messageBackground:'name-paint',messageOutline:2,letterEnter:'typewriter',letterEnterMs:320,enter:'rise',exit:'fade'});
    const wall=createEmoteWall(roots[1],{maxActive:100,ttlMs:6000,size:32,motion:'collide',wallExit:'shrink',wallExitMs:180});
    const avatars=createAvatarScene(roots[2],{maxActive:60,size:38,showNames:true});
+   const events=includeEvents?createEventOverlay(roots[3],{audioEnabled:false,durationMs:1000,maxQueued:8,priority:true,motion:'fade',exit:'fade'}):null;
+   const widgets=includeEvents?createEngagementWidget(roots[3],{poll:true,goal:true}):null;
    const counts=()=>({chat:chat.snapshot().length,wall:wall.snapshot().length,avatars:avatars.snapshot().length,
+    eventActive:Number(events?.state().active??false),eventPending:events?.state().pending??0,widgets:roots[3]?.querySelectorAll('.overlay-engagement-card').length??0,
     dom:roots.reduce((sum,node)=>sum+node.querySelectorAll('*').length,0),wallDom:roots[1].querySelectorAll('[data-wall-item]').length,
     raf:rafs.size,timers:timers.size,observerTargets:[...observed.values()].reduce((sum,set)=>sum+set.size,0)});
-   window.stress={roots,native,chat,wall,avatars,counts,sampleMessage};
-  });
+   window.stress={roots,native,chat,wall,avatars,events,widgets,counts,sampleMessage};
+  },includeEvents);
   await cdp.send('HeapProfiler.collectGarbage');
   const metrics=async()=>Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(({name,value})=>[name,value]));
   const baseline=await metrics();
   const loadBefore=loadavg();
   const run=await page.evaluate(async({rate,seconds})=>{
-   const {chat,wall,avatars,counts,native,sampleMessage,roots}=window.stress;
+   const {chat,wall,avatars,events,widgets,counts,native,sampleMessage,roots}=window.stress;
    const frames=[],receive=[],longTasks=[];
    const longSupported=PerformanceObserver.supportedEntryTypes.includes('longtask');
    const observer=longSupported?new PerformanceObserver(list=>longTasks.push(...list.getEntries().map(e=>e.duration))):null;
    observer?.observe({type:'longtask'});
-   const peak=counts();let sent=0,lastFrame,frameId;
+   const peak=counts();let sent=0,lastFrame,frameId,alerts=0,widgetUpdates=0;
    const start=performance.now(),end=start+seconds*1000,total=Math.floor(rate*seconds);
    const sample=()=>{const current=counts();for(const key of Object.keys(peak))peak[key]=Math.max(peak[key],current[key]);};
    let lastSample=start;
@@ -93,6 +100,20 @@ try{
       packet.user={...packet.user,id:'viewer-'+sent%120,name:'Viewer '+sent%120,username:'viewer'+sent%120};
       const before=performance.now();
       chat.receive(packet);wall.receive(packet);avatars.receive(packet);
+      // Exercise a separate bounded alert stream (2/s) and widget progress
+      // (1/s); these are not synthetic alerts for every chat message.
+      const eventDue=Math.floor((now-start)/500)+1;
+      if(events&&alerts<eventDue){
+       const time=Date.now(),type=alerts%3===0?'raid':'follow';
+       events.receive({schemaVersion:1,producer:'chatbus',source:{platform:'twitch',channelName:'garden',origin:'live'},event:{type,id:'alert'+alerts,occurredAtMs:time,receivedAtMs:time},actor:{platform:'twitch',username:'viewer'+alerts},measurements:{count:42}});
+       alerts++;
+      }
+      const widgetDue=Math.floor((now-start)/1000)+1;
+      if(widgets&&widgetUpdates<widgetDue){
+       const time=Date.now();
+       widgets.receive({schemaVersion:1,producer:'chatbus',source:{platform:'twitch',channelName:'garden',origin:'live'},event:{type:'poll',occurredAtMs:time,receivedAtMs:time},engagement:{kind:'poll',id:'stress-poll',phase:widgetUpdates?'progress':'begin',title:'Next game?',choices:[{id:'a',title:'EarthBound',votes:widgetUpdates+1},{id:'b',title:'Other',votes:2}]}});
+       widgetUpdates++;
+      }
       receive.push(performance.now()-before);sent++;
      }
      if(now>=end){done();return;}
@@ -110,14 +131,14 @@ try{
     const q=p=>sorted.length?Math.round(sorted[Math.max(0,Math.ceil(sorted.length*p)-1)]*100)/100:null;
     return {samples:sorted.length,p50:q(.5),p95:q(.95),p99:q(.99),max:q(1)};
    };
-   const result={rate,sent,expected:total,elapsedMs:Math.round(elapsed),actualRate:Math.round(sent/elapsed*100000)/100,
+   const result={rate,sent,alerts,widgetUpdates,expected:total,elapsedMs:Math.round(elapsed),actualRate:Math.round(sent/elapsed*100000)/100,
     frameMs:summary(frames),framesOver33:frames.filter(t=>t>33.4).length,receiveMs:summary(receive),
     longTasks:longSupported?{count:longTasks.length,totalMs:Math.round(longTasks.reduce((a,b)=>a+b,0)),maxMs:Math.round(Math.max(0,...longTasks))}:null,
     peak,active};
-   chat.clear();wall.clear();avatars.clear();
+   chat.clear();wall.clear();avatars.clear();events?.clear();widgets?.clear();
    await new Promise(resolve=>native.raf(()=>native.raf(resolve)));
    result.afterClear=counts();
-   chat.dispose();wall.dispose();avatars.dispose();
+   chat.dispose();wall.dispose();avatars.dispose();events?.dispose();widgets?.dispose();
    await new Promise(resolve=>native.raf(()=>native.raf(resolve)));
    result.afterDispose=counts();
    for(const node of roots)node.remove();
@@ -136,6 +157,7 @@ try{
   assert.equal(run.afterDispose.raf,0);assert.equal(run.afterDispose.timers,0);
   assert.ok(run.peak.chat<=50&&run.peak.wall<=100&&run.peak.avatars<=60);
   assert.deepEqual(errors,[]);
+  if(includeEvents){assert.ok(run.peak.eventActive===1&&run.peak.eventPending<=8&&run.peak.widgets===1);assert.equal(run.afterDispose.eventPending,0);assert.equal(run.afterDispose.widgets,0);}
   await page.close();
  }
  if(process.env.STRESS_OUTPUT)writeFileSync(process.env.STRESS_OUTPUT,JSON.stringify(report,null,2)+'\n');

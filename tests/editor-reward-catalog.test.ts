@@ -79,3 +79,16 @@ it('hydrates YouTube poll snapshots by exact video ID, not broadcaster title or 
  expect(c.snapshot(b)[0]?.engagement?.title).toBe(b.channel);
  c.remove(a);expect(c.snapshot(a)).toEqual([]);expect(c.snapshot(b)).toHaveLength(1);
 });
+
+it('accepts only sanitized observed Kick catalog replay, never a replayed redemption or live catalog impostor',async()=>{
+ const c=createEditorRewardCatalog();c.open(source);
+ const base=reward('abc','Current',2000);
+ const catalog={...base,source:{...base.source,origin:'replay' as const},event:{type:'reward-catalog' as const,occurredAtMs:2000,receivedAtMs:2000},reward:{id:'abc',title:'Current',status:'observed'}};
+ c.receive(source,{...catalog,source:{...catalog.source,origin:'live'}});
+ c.receive(source,{...catalog,source:{...catalog.source,upstream:'other'}});
+ expect(await c.load('browser')).toEqual([]);
+ c.receive(source,catalog);
+ c.receive(source,{...catalog,event:{...catalog.event,occurredAtMs:1000},reward:{...catalog.reward,title:'Stale'}});
+ expect(await c.load('browser')).toEqual([{channel:'garden',platform:'kick',observed:true,id:'abc',title:'Current'}]);
+ c.remove(source);expect(await c.load('browser')).toEqual([]);
+});

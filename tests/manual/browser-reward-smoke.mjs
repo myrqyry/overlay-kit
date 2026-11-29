@@ -30,7 +30,7 @@ try{
   ws.send(JSON.stringify({event:'pusher:connection_established',data:'{}'}));
  });
  const editor=await ctx.newPage();editor.on('pageerror',e=>errors.push(e.message));
- await editor.goto(origin+prefix);
+ await editor.goto(origin+prefix+'?sharedChat=0');
  await editor.waitForFunction(()=>document.querySelector('#live-status')?.textContent?.includes('Browser-direct'));
  await editor.locator('#live-platform').selectOption('kick',{force:true});
  await editor.locator('#live-channel').fill('garden');await editor.locator('#live-toggle').click();

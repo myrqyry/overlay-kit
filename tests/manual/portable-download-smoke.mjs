@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {existsSync,statSync} from 'node:fs';
+import {resolve,extname} from 'node:path';
+import {tmpdir} from 'node:os';
+import {pathToFileURL} from 'node:url';
+const {chromium}=await import(pathToFileURL(process.env.PLAYWRIGHT_ENTRY??resolve(import.meta.dirname,'../../../neural-field-notes/node_modules/playwright/index.mjs')).href);
+const root=resolve('dist-pages'),origin='https://myrqyry.github.io',prefix='/overlay-kit/',channel=process.env.OVERLAY_SMOKE_CHANNEL??'xqc';
+assert.match(channel,/^[a-z0-9_]{1,25}$/);
+const dir=await mkdtemp(resolve(tmpdir(),'overlay-download-'));
+let browser;
+try{
+ browser=await chromium.launch({executablePath:process.env.BROWSER_BIN??'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
+ const ctx=await browser.newContext({viewport:{width:1440,height:900},acceptDownloads:true}),errors=[];
+ await ctx.route(origin+prefix+'**',async r=>{
+  const path=new URL(r.request().url()).pathname.slice(prefix.length)||'index.html',local=resolve(root,path);
+  if(!local.startsWith(root+'/')||!existsSync(local)||!statSync(local).isFile())return r.fulfill({status:404,body:'missing'});
+  const mime={'.js':'text/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.json':'application/json','.txt':'text/plain'}[extname(local)];
+  return r.fulfill({path:local,contentType:mime});
+ });
+ const editor=await ctx.newPage();editor.on('pageerror',e=>errors.push(e.message));
+ await editor.goto(origin+prefix+'?sharedChat=0');
+ await editor.waitForFunction(()=>document.querySelector('#live-status')?.textContent?.includes('Browser-direct'));
+ await editor.locator('#live-channel').fill(channel);
+ await editor.locator('#live-toggle').click();
+ await editor.waitForFunction(c=>document.querySelector('#chat-url')?.getAttribute('href')?.includes('source=twitch%3A'+c),channel);
+ await editor.locator('#edit-chat').click();
+ const size=editor.locator('[data-option-key="font"] input');
+ await size.evaluate(el=>{el.value='32';el.dispatchEvent(new Event('change',{bubbles:true}));});
+ await editor.locator('#edit-chat').hover();
+ const downloadPromise=editor.waitForEvent('download');
+ await editor.locator('[data-download-view="chat"]').click();
+ const download=await downloadPromise;
+ assert.equal(download.suggestedFilename(),'overlay-kit-chat.html');
+ const file=resolve(dir,download.suggestedFilename());await download.saveAs(file);
+ const contents=await readFile(file,'utf8');
+ assert.ok(contents.includes('source=twitch%3A'+channel));
+ assert.ok(contents.includes('font=32'));
+ await editor.close();await ctx.close();
+ const local=await browser.newContext(),source=await local.newPage();source.on('pageerror',e=>errors.push(e.message));
+ const requests=[];source.on('request',r=>{if(r.url().startsWith('file:')||r.url().startsWith(origin+prefix))requests.push(r.url());});
+ await source.goto(pathToFileURL(file).href);
+ await source.locator('.overlay-chat-message[data-message-id^="twitch:'+channel+':"]').first().waitFor({timeout:40000});
+ assert.deepEqual(requests,[pathToFileURL(file).href]);assert.deepEqual(errors,[]);
+ console.log('PASS: editor download with real current settings and channel, opens independently as single local file and renders live chat');
+}finally{await browser?.close();await rm(dir,{recursive:true,force:true});}

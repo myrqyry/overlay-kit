@@ -1,5 +1,5 @@
 import {afterEach,describe,it,expect,vi} from 'vitest';
-import {readBrowserYouTubeApiKey,saveBrowserYouTubeApiKey,forgetBrowserYouTubeApiKey,YOUTUBE_KEY_STORAGE} from '../src/youtube-browser-key';
+import {readBrowserYouTubeApiKey,saveBrowserYouTubeApiKey,forgetBrowserYouTubeApiKey,YOUTUBE_KEY_STORAGE,readBrowserYouTubeSharing,saveBrowserYouTubeSharing,watchBrowserYouTubeKey} from '../src/youtube-browser-key';
 import {createYouTubeKeyControls} from '../demo/youtube-key-controls';
 import {createParentPreviewPackets} from '../src/browser-preview-packets';
 const fixture='AIza'+'FixtureKeyForTestingOnly012345678901';
@@ -20,6 +20,21 @@ describe('browser-only YouTube credentials',()=>{
   expect(root.querySelector('input')?.type).toBe('password');
   expect(root.querySelector('input')?.value).toBe('');
   expect(root.innerHTML).not.toContain(fixture);
+ });
+ it('persists opt-in sharing per browser and notifies active sources without copying the key',()=>{
+  expect(readBrowserYouTubeSharing()).toBe(false);
+  const changed=vi.fn(),stop=watchBrowserYouTubeKey(changed);
+  saveBrowserYouTubeSharing(true);expect(readBrowserYouTubeSharing()).toBe(true);
+  expect(changed).toHaveBeenCalledOnce();expect(readBrowserYouTubeApiKey()).toBeUndefined();
+  saveBrowserYouTubeSharing(true);expect(changed).toHaveBeenCalledOnce();
+  saveBrowserYouTubeSharing(false);expect(readBrowserYouTubeSharing()).toBe(false);expect(changed).toHaveBeenCalledTimes(2);stop();
+ });
+ it('exposes sharing in both Accounts and OBS key setup without a URL flag',()=>{
+  const root=document.createElement('div');createYouTubeKeyControls(root);
+  const checkbox=root.querySelector<HTMLInputElement>('input[type=checkbox]')!;
+  expect(checkbox.checked).toBe(false);document.body.append(root);try{checkbox.click();expect(readBrowserYouTubeSharing()).toBe(true);}finally{root.remove();}
+  const other=document.createElement('div');createYouTubeKeyControls(other);
+  expect(other.querySelector<HTMLInputElement>('input[type=checkbox]')?.checked).toBe(true);
  });
  it('shares live packets across all four providers, without accepting unselected rooms',()=>{
   const registry=createParentPreviewPackets(window,'https://example.test');

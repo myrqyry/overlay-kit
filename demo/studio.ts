@@ -1,8 +1,11 @@
+import {BROWSER_PROFILE_PREFIX} from '../src/browser-source-profiles';
+import {createEditorProfileSession,createBrowserProfileAdapter,createRelayProfileAdapter,type EditorProfileState} from '../src/editor-profile-session';
+import {createPortableQuery,renderPortableOverlay} from '../src/portable-overlay';
 import {hasLiveSourceIntent} from '../src/preview-live';
 import {createEditorRewardCatalog,type RewardCatalogMode} from '../src/editor-reward-catalog';
 import {findColorway} from '../src/colorway';
 import {mountColorwayPicker} from './colorway-picker';
-import {profileKey,profileSourceUrl,normalizeSourceProfile,type SourceProfile} from '../src/source-profiles';
+import {profileKey,type SourceProfile} from '../src/source-profiles';
 import type {EventPlaybackState} from '../src/events';
 import {createEventChimes,resolveChime} from '../src/event-chimes';
 import {ALERT_KINDS,parseEventOverrides,resolveEventVisual,EVENT_VISUAL_DEFAULT,type AlertKind} from '../src/event-overrides';
@@ -10,12 +13,12 @@ import {parseEventTemplates,starterEventTemplates} from '../src/event-templates'
 import {createEditorHistory} from '../src/editor-history';
 import {createPreviewSimulator} from '../src/preview-simulator';
 import {restorePreviewCanvases,normalizePreviewCanvas,fitPreviewScale,type PreviewCanvas} from '../src/preview-canvas';
-import {watchBrowserYouTubeKey} from '../src/youtube-browser-key';
 import type {BrowserPreviewPacket} from '../src/browser-preview-packets';
-import {getPreferredLiveCapability,connectPreferredSource} from '../src/browser-live-client';
+import {getPreferredLiveCapability} from '../src/browser-live-client';
 import { createOverlayBridge } from '../src/bridge';
 import { connectLiveSource, type WireLiveStatus } from '../src/live-client';
-import {createSourceSubscriptions,sourceKey} from '../src/source-subscriptions';
+import {sourceKey} from '../src/source-subscriptions';
+import {createPreferredSourceSession} from '../src/preferred-source-session';
 import {createLiveSourceChips,type SourceAction} from './live-source-chips';
 import {normalizeViewerChannel,normalizeViewerPlatform,restoreHostedViewerSources,withViewerSources,type ViewerPlatform,type ViewerSource} from '../src/channel-choice';
 import {updatePreviewFrame,suspendPreviewFrame,createFramePreview,isLiveRangePreview} from '../src/preview-settings';
@@ -36,7 +39,7 @@ import {hydrateMingcuteIcons} from './mingcute-icons';
 import {sectionCue,optionCue} from './editor-visual-cues';
 import {
   DEFAULT_OPTIONS, normalizeOptions, OPTION_DEFINITIONS,
-  OPTIONS_VERSION, PRESETS, writeOptions, optionsForEditor, isOptionApplicable, resolveOverlayPalette, overlayPaletteKey, migratePaletteInheritance,
+  OPTIONS_VERSION, PRESETS, writeOptions, readOptions, optionsForEditor, isOptionApplicable, resolveOverlayPalette, overlayPaletteKey, migratePaletteInheritance,
   type OverlayOptions, type OptionDefinition, type OverlayEditorView,
 } from '../src/options';
 import './styles.css';
@@ -117,7 +120,8 @@ let liveCapabilityKnown=false;
 let rewardCatalogMode:RewardCatalogMode='preview';
 const editorRewards=createEditorRewardCatalog();
 let localProfileCapability=false;
-let hostedSession:ReturnType<typeof createSourceSubscriptions<WireLiveStatus>>|null=null;
+let browserProfileCapability=false;
+let hostedSession:ReturnType<typeof createPreferredSourceSession>|null=null;
 const sourceStatuses=new Map<string,WireLiveStatus>();
 const busySources=new Set<string>();
 const HOSTED_CHANNEL_KEY='myrqyry-overlay-kit-selected-channel-v1';
@@ -287,6 +291,7 @@ void getPreferredLiveCapability().then(async capability=>{
   liveCapabilityKnown=true;
   rewardCatalogMode=capability?.mode??'preview';
   localProfileCapability=capability?.mode==='local'&&location.hostname==='127.0.0.1';
+  browserProfileCapability=capability?.mode==='browser';
   syncProfilePanel();
   accountPanel.setMode(capability?.mode??'preview');
   const oauthResult=new URLSearchParams(location.search).get('oauth');
@@ -327,21 +332,23 @@ void getPreferredLiveCapability().then(async capability=>{
     liveChannel.value=selectedHostedChannel??'';
     platformPicker.sync();
     renderSourceChips(selectedHostedSources);
-    hostedSession=createSourceSubscriptions<WireLiveStatus>(
-      (source,receive)=>{
-        editorRewards.open(source);
-        return connectPreferredSource(capability,source,event=>{
-        recordSampleAssets(event);publishBrowserPreviewPacket(source,{type:'event',value:event});
-      },status=>{receive(status);publishBrowserPreviewPacket(source,{type:'status',value:status});},
-      signal=>{editorRewards.receive(source,signal);publishBrowserPreviewPacket(source,{type:'signal',value:signal});});},
-      (source,status)=>{
-        const detail=status.sources?.find(item=>item.platform===source.platform&&item.channel===source.channel)??status;
-        editorRewards.connectionState(source,detail.state);
-        sourceStatuses.set(sourceKey(source),detail);
-        renderLive(status);
+    hostedSession=createPreferredSourceSession(capability,{
+      onOpen:source=>editorRewards.open(source),
+      beforeCredentialReconnect:source=>sendHostedSources(source),
+      receive:(source,packet)=>{
+        if(packet.type==='event')recordSampleAssets(packet.value);
+        else if(packet.type==='signal')editorRewards.receive(source,packet.value);
+        else{
+          const status=packet.value;
+          const detail=status.sources?.find(item=>item.platform===source.platform&&item.channel===source.channel)??status;
+          editorRewards.connectionState(source,detail.state);
+          sourceStatuses.set(sourceKey(source),detail);
+          renderLive(status);
+        }
+        publishBrowserPreviewPacket(source,packet);
       },
-      source=>{editorRewards.remove(source);sourceStatuses.delete(sourceKey(source));},
-    );
+      onRemove:source=>{editorRewards.remove(source);sourceStatuses.delete(sourceKey(source));},
+    });
     refresh(undefined,true);
     hostedSession.sync(selectedHostedSources);
     syncHostedControls();
@@ -436,6 +443,29 @@ for(const link of [linkWall,linkChat,linkAvatars,linkEvents]){
       manualSourceLink.focus();manualSourceLink.select();
     }
   });
+}
+// Download the current settings as a single portable snapshot, not a link
+// to the editor or a local service. Never copy account credentials.
+for(const button of Array.from(document.querySelectorAll<HTMLButtonElement>('[data-download-view]'))){
+ button.addEventListener('click',async()=>{
+  const view=button.dataset.downloadView as OverlayEditorView;
+  button.disabled=true;
+  try{
+   if(!liveCapabilityKnown)throw Error('Wait for the live-source check before downloading.');
+   const sources=hostedLive?selectedHostedSources:activeLiveSources;
+   const query=createPortableQuery(view,writeOptions(resolvedPalette(current[view],view),view),sources);
+   const response=await fetch(new URL('portable-overlay.html',location.href));
+   if(!response.ok)throw Error('HTML export is unavailable in this build.');
+   const html=renderPortableOverlay(await response.text(),view,query);
+   const blob=new Blob([html],{type:'text/html;charset=utf-8'});
+   const url=URL.createObjectURL(blob);
+   const link=document.createElement('a');link.href=url;link.download='overlay-kit-'+view+'.html';
+   document.body.append(link);link.click();link.remove();
+   setTimeout(()=>URL.revokeObjectURL(url),1000);
+   notify('Downloaded '+viewNames[view]+' HTML snapshot. Select it using OBS Browser Source → Local File.');
+  }catch(error){notify(error instanceof Error?error.message:'HTML download failed.');}
+  finally{button.disabled=false;}
+ });
 }
 input<HTMLButtonElement>('open-presets').addEventListener('click',()=>{
   input('presets-title').textContent=viewNames[selectedView]+' presets';
@@ -556,9 +586,8 @@ function cancelRangePreview(restore=true){
 
 // Profile attachment is explicitly session-scoped. Reloading the editor
 // cannot silently overwrite a live profile using older localStorage state.
-type AttachedProfile={name:string;query:string|null;pending:SourceProfile|null;busy:boolean;error:string;attached:boolean};
-const profileAttachments=new Map<OverlayEditorView,AttachedProfile>();
-const profileNames=new Map<OverlayEditorView,string>();
+const browserProfileAdapter=createBrowserProfileAdapter(),relayProfileAdapter=createRelayProfileAdapter();
+const profileSession=createEditorProfileSession(()=>browserProfileCapability?browserProfileAdapter:localProfileCapability?relayProfileAdapter:undefined,syncProfilePanel);
 const profilePanel=input<HTMLDetailsElement>('source-profiles-panel');
 const profileNameInput=input<HTMLInputElement>('source-profile-name');
 const profilePublish=input<HTMLButtonElement>('source-profile-publish');
@@ -566,62 +595,79 @@ const profileStop=input<HTMLButtonElement>('source-profile-stop');
 const profileLink=input<HTMLAnchorElement>('source-profile-url');
 const profileCopy=input<HTMLButtonElement>('source-profile-copy');
 const profileStatus=input('source-profile-status');
+const browserProfileControls=input('browser-profile-controls'),browserProfileList=input<HTMLSelectElement>('browser-profile-list');
+const browserProfileResume=input<HTMLButtonElement>('browser-profile-resume'),browserProfileDelete=input<HTMLButtonElement>('browser-profile-delete');
+let displayedBrowserProfiles:SourceProfile[]=[];
+function syncBrowserProfileControls(entry:EditorProfileState){
+ browserProfileControls.hidden=!browserProfileCapability;
+ if(!browserProfileCapability)return;
+ try{displayedBrowserProfiles=profileSession.list(selectedView);}catch{displayedBrowserProfiles=[];}
+ const chosen=browserProfileList.value;
+ browserProfileList.replaceChildren(new Option('Choose a saved profile',''),...displayedBrowserProfiles.map(profile=>new Option(profile.name,profile.name)));
+ browserProfileList.value=displayedBrowserProfiles.some(p=>p.name===chosen)?chosen:'';
+ const busy=!!entry?.attached||!!entry?.busy;
+ browserProfileList.disabled=busy;
+ browserProfileResume.disabled=browserProfileDelete.disabled=busy||!browserProfileList.value;
+ // Existing profiles can only be resumed explicitly, never overwritten by Publish.
+ if(displayedBrowserProfiles.some(p=>p.name===profileNameInput.value))profilePublish.disabled=true;
+}
+browserProfileList.addEventListener('change',()=>{
+ browserProfileResume.disabled=browserProfileDelete.disabled=!browserProfileList.value;
+});
+browserProfileResume.addEventListener('click',()=>{
+ const view=selectedView,name=browserProfileList.value;
+ if(!browserProfileCapability||!profileKey(view,name))return;
+ try{
+  const saved=profileSession.resume(view,name);
+  if(!saved)return;
+  cancelRangePreview(false);
+  settings=readOptions(saved.query,view);
+  presetSelect.value='custom-current';syncPresetActions();syncControls();recordEdit();persistCurrent();refresh(view);syncProfilePanel();
+  notify('Loaded saved profile and resumed syncing.');
+ }catch(error){notify(error instanceof Error?error.message:'Could not load profile');syncProfilePanel();}
+});
+browserProfileDelete.addEventListener('click',()=>{
+ const view=selectedView,entry=profileSession.state(view),saved=displayedBrowserProfiles.find(p=>p.name===browserProfileList.value);
+ if(!browserProfileCapability||entry?.attached||entry?.busy||!saved)return;
+ if(!window.confirm('Delete saved '+saved.name+' profile? Open overlays keep their last appearance; new sources use their URL snapshot.'))return;
+ try{
+  profileSession.remove(saved);
+  notify('Deleted saved profile.');
+ }catch(error){notify(error instanceof Error?error.message:'Could not delete profile');}
+ syncProfilePanel();
+});
+window.addEventListener('storage',event=>{
+ if(browserProfileCapability&&(event.key===null||event.key.startsWith(BROWSER_PROFILE_PREFIX)))syncProfilePanel();
+});
 function syncProfilePanel(){
-  profilePanel.hidden=!localProfileCapability;
-  const entry=profileAttachments.get(selectedView);
-  const attached=entry?.attached===true;
-  profileNameInput.value=entry?.name??profileNames.get(selectedView)??'main';
+  profilePanel.hidden=!localProfileCapability&&!browserProfileCapability;
+  input('source-profile-help').textContent=browserProfileCapability?'Sync committed appearance edits within this browser profile. The copied URL includes a snapshot for other browsers (including a separate OBS profile), but those do not receive live edits.':'Publish a named profile to the local host. Committed appearance edits update its sources without a reload.';
+  const entry=profileSession.state(selectedView);
+  const attached=entry.attached;
+  profileNameInput.value=entry.name;
   profileNameInput.disabled=attached||!!entry?.busy;
   profilePublish.disabled=attached||!!entry?.busy||!profileKey(selectedView,profileNameInput.value);
   profileStop.disabled=!attached;
-  profileCopy.disabled=entry?.query==null;
-  profileLink.hidden=entry?.query==null;
-  if(entry?.query!=null)profileLink.href=profileSourceUrl(selectedView,entry.name);
+  const link=profileSession.link(selectedView,selectedHostedSources);
+  profileCopy.disabled=!link;
+  profileLink.hidden=!link;
+  if(link)profileLink.href=link;
   else profileLink.removeAttribute('href');
-  profileStatus.textContent=entry?.error?entry.error:entry?.busy?'Saving profile…':attached?'Syncing committed edits · '+entry.name:entry?.query!=null?'Saved · not syncing':'Not attached';
-}
-async function flushProfile(view:OverlayEditorView,entry:AttachedProfile){
-  if(entry.busy)return;
-  entry.busy=true;syncProfilePanel();
-  try{
-    while(entry.pending&&entry.attached){
-      const snapshot=entry.pending;entry.pending=null;
-      if(snapshot.query===entry.query)continue;
-      const response=await fetch('/api/profiles',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(snapshot)});
-      if(!response.ok)throw Error('Could not save profile (HTTP '+response.status+')');
-      const saved=normalizeSourceProfile(await response.json());
-      if(!saved||saved.view!==view||saved.name!==entry.name||saved.query!==snapshot.query)throw Error('Profile response did not match');
-      entry.query=saved.query;entry.error='';
-    }
-  }catch(error){
-    entry.attached=false;entry.pending=null;entry.error=(error instanceof Error?error.message:'Profile save failed')+' · syncing stopped; publish again to retry.';
-  }finally{entry.busy=false;syncProfilePanel();}
+  profileStatus.textContent=entry?.error?entry.error:entry?.busy?'Saving profile…':attached?'Syncing committed edits · '+entry.name+(browserProfileCapability?' (this browser profile)':''):entry.saved?'Saved · not syncing' :'Not attached';
+  syncBrowserProfileControls(entry);
 }
 function queueProfile(view:OverlayEditorView,value:OverlayOptions){
-  const entry=profileAttachments.get(view);
-  if(!localProfileCapability||!entry?.attached)return;
-  entry.pending={view,name:entry.name,query:writeOptions(resolvedPalette(value,view),view)};
-  void flushProfile(view,entry);
+  if(!profileSession.state(view).attached)return;
+  profileSession.commit(view,writeOptions(resolvedPalette(value,view),view));
 }
-profileNameInput.addEventListener('input',()=>{
-  const name=profileNameInput.value;profileNames.set(selectedView,name);
-  const entry=profileAttachments.get(selectedView);if(entry&&!entry.attached&&!entry.busy&&entry.name!==name)profileAttachments.delete(selectedView);
-  syncProfilePanel();
-});
+profileNameInput.addEventListener('input',()=>profileSession.rename(selectedView,profileNameInput.value));
 profilePublish.addEventListener('click',()=>{
-  const view=selectedView,name=profileNameInput.value;
-  if(!localProfileCapability||!profileKey(view,name))return;
-  const previous=profileAttachments.get(view);if(previous?.busy||previous?.attached)return;
-  const entry:AttachedProfile={name,query:null,pending:null,busy:false,error:'',attached:true};
-  profileAttachments.set(view,entry);profileNames.set(view,name);queueProfile(view,settings);
+  profileSession.publish(selectedView,profileNameInput.value,writeOptions(resolvedPalette(settings,selectedView),selectedView));
 });
-profileStop.addEventListener('click',()=>{
-  const entry=profileAttachments.get(selectedView);if(!entry)return;
-  entry.attached=false;entry.pending=null;syncProfilePanel();
-});
+profileStop.addEventListener('click',()=>profileSession.stop(selectedView));
 profileCopy.addEventListener('click',async()=>{
-  const entry=profileAttachments.get(selectedView);if(entry?.query==null)return;
-  const url=new URL(profileSourceUrl(selectedView,entry.name),location.href).href;
+  const link=profileSession.link(selectedView,selectedHostedSources);if(!link)return;
+  const url=new URL(link,location.href).href;
   try{await navigator.clipboard.writeText(url);notify('Stable source profile link copied.');}
   catch{notify('Clipboard unavailable. Open or copy the stable source link directly.');}
 });
@@ -848,12 +894,12 @@ for (const def of OPTION_DEFINITIONS) {
           const opt=document.createElement('option');opt.value=item.id;opt.textContent=(item.platform==='kick'?'Kick (observed) · ':'Twitch · ')+(typeof item.channel==='string'?item.channel.slice(0,64)+' · ':'')+item.title.slice(0,100)+(Number.isSafeInteger(item.cost)?' ('+item.cost+' points)':'')+(item.enabled===false?' · disabled':'');
           rewards.append(opt);
         }
-        feedback.textContent=rewards.options.length>1?'Choose a reward and an effect. Kick entries are observed redemptions, not a complete reward catalog.':rewardCatalogMode==='browser'||rewardCatalogMode==='hosted'?'No observed rewards yet. Keep a Kick source connected until a reward with an ID is redeemed, then load rewards.':'No rewards available. Connect an authorized Twitch channel or wait for a Kick reward with an ID to be redeemed.';
+        feedback.textContent=rewards.options.length>1?'Choose a reward and an effect. Kick entries are observed redemptions, not a complete reward catalog.':rewardCatalogMode==='browser'||rewardCatalogMode==='hosted'?'No rewards available yet. Connect your authorized Twitch channel or keep a Kick source connected until a reward with an ID is redeemed.':'No rewards available. Connect an authorized Twitch channel or wait for a Kick reward with an ID to be redeemed.';
       }catch{feedback.textContent='Reward catalog unavailable. Exact reward IDs still work in the rule editor.';}
       finally{reload.disabled=false;}
     });
     add.addEventListener('click',()=>{
-      if((rewardCatalogMode==='browser'||rewardCatalogMode==='hosted')&&!editorRewards.observed().some(item=>item.id===rewards.value)){empty();feedback.textContent='That observed reward is no longer available. Load rewards again.';return;}
+      if((rewardCatalogMode==='browser'||rewardCatalogMode==='hosted')&&!editorRewards.observed().some(item=>item.id===rewards.value)){empty();feedback.textContent='That reward is no longer available. Load rewards again.';return;}
       const next=appendRewardRule(rulesField.value,rewards.value,effect.value as TriggerEffect,target);
       if(next===null){feedback.textContent='Rule already exists, is invalid, or the rule limit is reached.';return;}
       rulesField.value=next;rulesField.dispatchEvent(new Event('change',{bubbles:true}));feedback.textContent='Reward trigger added. Use Test channel event to preview the first event rule.';
@@ -1038,12 +1084,6 @@ function publishBrowserPreviewPacket(source:ViewerSource,packet:BrowserPreviewPa
     if(target.src!=='about:blank')target.contentWindow?.postMessage({type:'overlay-kit-preview-live-packet',source,packet},location.origin);
   }
 }
-const stopWatchingYouTubeKey=watchBrowserYouTubeKey(()=>{
-  if(!directBrowserLive)return;
-  for(const source of selectedHostedSources.filter(item=>item.platform==='youtube')){
-    sendHostedSources(source);hostedSession?.reconnect(source);
-  }
-});
 function sendHostedSources(reconnect?:ViewerSource,frame?:HTMLIFrameElement){
   if(!hostedLive)return;
   for(const target of frame?[frame]:Object.values(previewFrames)){
@@ -1120,6 +1160,7 @@ function refresh(only?: OverlayEditorView,forceReload=false) {
   linkChat.href = make('chat.html', 'chat', false);
   linkAvatars.href = make('avatars.html', 'avatars', false);
   linkEvents.href = make('events.html', 'events', false);
+  if(browserProfileCapability)syncProfilePanel();
   for(const view of TAB_VIEWS){
     const frame=previewFrames[view];
     if(!enabledPreviews[view]){suspendPreviewFrame(frame);if(view==='events')eventPlayback=null;continue;}
@@ -1435,7 +1476,7 @@ window.addEventListener('pagehide', () => {
   canvasObserver?.disconnect();
   simulator.stop();
   for(const timer of copyTimers.values())clearTimeout(timer);copyTimers.clear();
-  stopWatchingYouTubeKey();tabActions.dispose();bridge.dispose(); hostedSession?.dispose();sourceChips.dispose();accountPanel.dispose(); liveFeed?.dispose(); fontPicker?.dispose(); platformPicker.dispose();
+  tabActions.dispose();bridge.dispose(); hostedSession?.dispose();sourceChips.dispose();accountPanel.dispose(); liveFeed?.dispose(); fontPicker?.dispose(); platformPicker.dispose();
 }, { once:true });
 rebuildPresets();
 syncControls();

@@ -713,7 +713,31 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
   const collisions = createWallCollisions(root,resizePool);
   collisions.setSpeed(speed);
   collisions.setEnabled(motion === 'collide' && fieldMode === 'none');
-  const relocate = new Map<string, () => void>();
+  // Geometry reads are grouped across the wall, then all position writes
+  // happen together. A resize delivery can notify hundreds of sprites.
+  type PlacementRead = (width:number,height:number) => () => void;
+  const relocate = new Map<string, PlacementRead>();
+  const pendingPlacement = new Set<string>();
+  let placementScheduled = false;
+  const flushPlacement = () => {
+    placementScheduled = false;
+    if (!pendingPlacement.size) return;
+    const ids = [...pendingPlacement]; pendingPlacement.clear();
+    const width = root.clientWidth, height = root.clientHeight;
+    const writes = ids.flatMap(id => {
+      const measure = relocate.get(id);
+      return measure ? [measure(width,height)] : [];
+    });
+    for (const write of writes) write();
+  };
+  const queuePlacement = (id:string) => {
+    if (!relocate.has(id)) return;
+    pendingPlacement.add(id);
+    if (!placementScheduled) {
+      placementScheduled = true;
+      queueMicrotask(flushPlacement);
+    }
+  };
   const position = (id: string): { left: number; top: number } => {
     const x = hash(id) % 1000 / 1000;
     const y = hash(id + ':y') % 1000 / 1000;
@@ -791,33 +815,33 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
       // The width cannot be known until the image loads (and can change on
       // source/viewport resize). Place based on its *rendered* dimensions,
       // rather than clipping panoramic art against the right edge.
-      const contain = () => {
+      const contain: PlacementRead = (width,height) => {
         const placement=position(id);
-        const width = root.clientWidth;
-        const height = root.clientHeight;
         const itemWidth = element.offsetWidth;
         const itemHeight = element.offsetHeight;
-        if (width > 0 && itemWidth > 0) {
-          const room = Math.max(0, width - itemWidth);
-          const margin = ['float','orbit','sway','flutter'].includes(motion)
-            ? Math.min(distance, room / 2) : 0;
-          const x = Math.max(margin, Math.min(width * placement.left / 100, room - margin));
-          element.style.left = x + 'px';
-        }
-        if (height > 0 && itemHeight > 0) {
-          const room = Math.max(0, height - itemHeight);
-          const margin = motion === 'float' || motion === 'bounce' || motion === 'orbit' || motion === 'flutter'
-            ? Math.min(distance, room / 2) : 0;
-          const y = Math.max(margin, Math.min(height * placement.top / 100, room - margin));
-          element.style.top = y + 'px';
-        }
-        if (width > 0 && height > 0 && itemWidth > 0 && itemHeight > 0) {
-          field.anchor(id, parseFloat(element.style.left), parseFloat(element.style.top), itemWidth, itemHeight);
-          collisions.relocate(id);
-        }
+        return () => {
+          if (width > 0 && itemWidth > 0) {
+            const room = Math.max(0, width - itemWidth);
+            const margin = ['float','orbit','sway','flutter'].includes(motion)
+              ? Math.min(distance, room / 2) : 0;
+            const x = Math.max(margin, Math.min(width * placement.left / 100, room - margin));
+            element.style.left = x + 'px';
+          }
+          if (height > 0 && itemHeight > 0) {
+            const room = Math.max(0, height - itemHeight);
+            const margin = motion === 'float' || motion === 'bounce' || motion === 'orbit' || motion === 'flutter'
+              ? Math.min(distance, room / 2) : 0;
+            const y = Math.max(margin, Math.min(height * placement.top / 100, room - margin));
+            element.style.top = y + 'px';
+          }
+          if (width > 0 && height > 0 && itemWidth > 0 && itemHeight > 0) {
+            field.anchor(id, parseFloat(element.style.left), parseFloat(element.style.top), itemWidth, itemHeight);
+            collisions.relocate(id);
+          }
+        };
       };
       relocate.set(id, contain);
-      const stopContainResize=resizePool.subscribe([root,element],contain);
+      const stopContainResize=resizePool.subscribe([root,element],()=>queuePlacement(id));
       return {
         element,
         exit: (done: () => void) => {
@@ -840,6 +864,7 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
         },
         dispose: () => {
           relocate.delete(id);
+          pendingPlacement.delete(id);
           stopCinematicEntrance?.();
           field.untrack(id);
           collisions.untrack(id);
@@ -928,7 +953,7 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
         size = clamp(patch.size, 12, 240, 48);
         for(const item of scene.snapshot()){
           scene.patch(item.id,(_value,element)=>{element.style.height=size+'px';});
-          relocate.get(item.id)?.();
+          queuePlacement(item.id);
         }
       }
       if (patch.emojiService !== undefined) emojiService = patch.emojiService;
@@ -959,13 +984,14 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
             element.style.setProperty('--wall-period', (7 / speed) + 's');
             element.style.setProperty('--wall-phase', -(hash(item.id + ':phase') % 1000 / 1000 * 7 / speed) + 's');
           });
-          relocate.get(item.id)?.();
+          queuePlacement(item.id);
         }
       }
       collisions.setEnabled(motion === 'collide' && fieldMode === 'none');
-      if (patch.spawn !== undefined) {spawn = patch.spawn;for(const item of scene.snapshot())relocate.get(item.id)?.();}
+      if (patch.spawn !== undefined) {spawn = patch.spawn;for(const item of scene.snapshot())queuePlacement(item.id);}
       if (patch.renderArtwork !== undefined) renderArtwork = patch.renderArtwork;
       scene.configure(patch);
+      flushPlacement();
     },
     snapshot: scene.snapshot,
     remove: scene.remove,

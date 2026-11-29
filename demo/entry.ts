@@ -1,4 +1,5 @@
-import {liveSourceKey} from '../src/live-platform';
+import {subscribeBrowserSourceProfile} from '../src/browser-source-profiles';
+import {broadcastMembership,broadcastSourceRef,sourceConnectionState,widgetRetention,type WidgetRetention} from '../src/broadcast-state-policy';
 import {createStreamStatusWidget} from '../src/stream-status';
 import {applyColorway,findColorway,readableColor} from '../src/colorway';
 import {createEventMaterial} from '../src/event-appearance';
@@ -8,13 +9,13 @@ import {createHypeTrainWidget} from '../src/hype-train-widget';
 import {profileKey,subscribeSourceProfile} from '../src/source-profiles';
 import type {OverlayEditorView} from '../src/options';
 import {diffPreviewSettings} from '../src/preview-settings';
-import {watchBrowserYouTubeKey} from '../src/youtube-browser-key';
 import {createParentPreviewPackets} from '../src/browser-preview-packets';
-import {getPreferredLiveCapability,connectPreferredSource} from '../src/browser-live-client';
+import {getPreferredLiveCapability} from '../src/browser-live-client';
 import { createOverlayBridge } from '../src/bridge';
 import { createEmoteChorusDetector } from '../src/emote-chorus';
 import type { OverlayLiveEvent } from '../src/live';
-import {createSourceSubscriptions,sourceKey} from '../src/source-subscriptions';
+import {sourceKey} from '../src/source-subscriptions';
+import {createPreferredSourceSession} from '../src/preferred-source-session';
 import { applyLiveEvent, connectLiveSource, type WireLiveStatus } from '../src/live-client';
 import {normalizeViewerChannel,normalizeViewerPlatform,readViewerSources,type ViewerSource} from '../src/channel-choice';
 import { createChatFeed, createEmoteWall } from '../src/views';
@@ -34,9 +35,11 @@ import { localKickArtwork } from './local-kick-artwork';
 const root = document.getElementById('overlay-root');
 if (!root) throw new Error('Overlay root is missing');
 
-let options = readOptions(location.search, document.body.dataset.view === 'wall' ? 'wall' : document.body.dataset.view === 'avatars' ? 'avatars' : document.body.dataset.view === 'events' ? 'events' : 'chat');
-const preview = new URLSearchParams(location.search).get('preview') === '1';
-const liveEnabled = new URLSearchParams(location.search).get('live') !== '0';
+const portable=import.meta.env.VITE_OVERLAY_PORTABLE==='1';
+const sourceSearch=portable?document.body.dataset.portableQuery??'':location.search;
+let options = readOptions(sourceSearch, document.body.dataset.view === 'wall' ? 'wall' : document.body.dataset.view === 'avatars' ? 'avatars' : document.body.dataset.view === 'events' ? 'events' : 'chat');
+const preview = new URLSearchParams(sourceSearch).get('preview') === '1';
+const liveEnabled = new URLSearchParams(sourceSearch).get('live') !== '0';
 const view = document.body.dataset.view;
 const sourcePalette=(v:OverlayOptions)=>view==='chat'?v.chatPalette:view==='events'?v.eventPalette:view==='wall'?v.wallPalette:view==='avatars'?v.avatarPalette:'original';
 let paletteHandle=applyColorway(document.body,sourcePalette(options));
@@ -149,7 +152,7 @@ const receiveEvent = (event: OverlayLiveEvent) => {
   if(consumer)applyLiveEvent(consumer,event);
   if(consumer && cue && 'reactToChant' in consumer) consumer.reactToChant(cue.message,cue.art);
 };
-const bridge = view==='events' ? null : createOverlayBridge('myrqyry-overlay-kit-v1', event => {
+const bridge = portable||view==='events' ? null : createOverlayBridge('myrqyry-overlay-kit-v1', event => {
   receiveEvent({type:'message',message:event.message});
 });
 const liveFeeds:{dispose():void}[]=[];
@@ -172,10 +175,20 @@ const receiveLiveEvent=(event:OverlayLiveEvent)=>{
   previewGate.contentArrived();
   receiveEvent(event);
 };
+function invalidateSourceWidgets(platform:string,channel:string,retention:WidgetRetention='none',channelId?:string){
+  const ref=broadcastSourceRef(platform,channel);
+  if(!ref||retention==='all')return;
+  pinWidget?.removeSource(ref.key);
+  engagementWidget?.removeChannel(ref.channel,channelId,ref.platform);
+  if(retention==='none'){
+    streamWidget?.removeSource(ref.key);
+    if(ref.platform==='twitch')hypeWidget?.removeChannel(ref.channel,channelId);
+  }
+}
 const receiveLiveSignal=(signal:Parameters<NonNullable<typeof eventOverlay>['receive']>[0])=>{
   if(!signal?.event||!signal.source)return;
   if(signal.event.type==='broadcast-state-reset'){
-    if(signal.source.channelName){streamWidget?.removeSource(signal.source.platform+':'+signal.source.channelName.toLowerCase());pinWidget?.removeSource(signal.source.platform+':'+signal.source.channelName.toLowerCase());hypeWidget?.removeChannel(signal.source.channelName,signal.source.channelId);engagementWidget?.removeChannel(signal.source.channelName,signal.source.channelId,signal.source.platform);}
+    if(signal.source.channelName)invalidateSourceWidgets(signal.source.platform,signal.source.channelName,'none',signal.source.channelId);
     return;
   }
   if(signal.stream){previewGate.contentArrived();streamWidget?.receive(signal);}
@@ -185,18 +198,11 @@ const receiveLiveSignal=(signal:Parameters<NonNullable<typeof eventOverlay>['rec
   eventOverlay?.receive(signal);hypeWidget?.receive(signal);engagementWidget?.receive(signal);
   triggerDirector?.receiveSignal(signal);
 };
-let hostedFeeds:ReturnType<typeof createSourceSubscriptions<HostedPacket>>|null=null;
-type HostedPacket={type:'event';value:OverlayLiveEvent}|{type:'status';value:WireLiveStatus}|{type:'signal';value:Parameters<NonNullable<typeof eventOverlay>['receive']>[0]};
+let hostedFeeds:ReturnType<typeof createPreferredSourceSession>|null=null;
 let pendingSources:ViewerSource[]|null=null;
-let activeViewerSources:ViewerSource[]=[];
-let directBrowserMode=false;
 const parentPackets=createParentPreviewPackets(window.parent,location.origin);
 const onParentPacket=(event:MessageEvent)=>{if(preview&&window.parent!==window)parentPackets.receive(event);};
 window.addEventListener('message',onParentPacket);
-const stopWatchingYouTubeKey=watchBrowserYouTubeKey(()=>{
-  if(!directBrowserMode||(preview&&window.parent!==window))return;
-  for(const source of activeViewerSources.filter(item=>item.platform==='youtube'))hostedFeeds?.reconnect(source);
-});
 const onPreviewSources=(event:MessageEvent)=>{
   if(!preview||event.source!==window.parent||event.origin!==location.origin||event.data?.type!=='overlay-kit-preview-sources'||!Array.isArray(event.data.sources))return;
   const sources:ViewerSource[]=event.data.sources.flatMap((item:unknown)=>{
@@ -214,50 +220,34 @@ const onPreviewSources=(event:MessageEvent)=>{
 window.addEventListener('message',onPreviewSources);
 if(liveEnabled||(preview&&window.parent!==window)) void getPreferredLiveCapability().then(capability => {
   if(!capability)return;
-  const params=new URLSearchParams(location.search);
+  const params=new URLSearchParams(sourceSearch);
   if(capability.mode==='hosted'||capability.mode==='browser'){
-    directBrowserMode=capability.mode==='browser';
     let sources=liveEnabled?readViewerSources(params):[];
     if(liveEnabled&&!sources.length&&!params.has('source')&&!params.has('channel')){
       const platform=normalizeViewerPlatform(params.get('platform'))??capability.platform;
       const channel=normalizeViewerChannel(params.get('channel')??capability.channel,platform);
       if(channel)sources=[{platform,channel}];
     }
-    const allowed=(items:readonly ViewerSource[])=>items.filter(source=>capability.platforms.includes(source.platform));
-    const sessions=createSourceSubscriptions<HostedPacket>((source,receive)=>{
-      if(preview&&window.parent!==window)return parentPackets.open(source,receive);
-      return connectPreferredSource(capability,source,
-      value=>receive({type:'event',value}),value=>receive({type:'status',value}),value=>receive({type:'signal',value}),
-    );},(source,packet)=>{
+    hostedFeeds=createPreferredSourceSession(capability,{
+      ...(preview&&window.parent!==window?{previewOpen:parentPackets.open}:{}),
+      receive:(source,packet)=>{
       const key=sourceKey(source);
       if(packet.type==='event')receiveLiveEvent(packet.value);
       else if(packet.type==='signal')receiveLiveSignal(packet.value);
       else{
         // The mixer may report aggregate "connecting" for an actual reconnect.
-        const state=packet.value.sources?.find(s=>s.platform===source.platform&&s.channel===source.channel)?.state??packet.value.state;
+        const state=sourceConnectionState(source,packet.value);
         if(sourceStates.get(key)!==state){
           sourceStates.set(key,state);
-          if(!hasLiveSourceIntent(state)){
-            pinWidget?.removeSource(key);streamWidget?.removeSource(key);
-            engagementWidget?.removeChannel(source.channel,undefined,source.platform);
-            if(source.platform==='twitch')hypeWidget?.removeChannel(source.channel);
-          }else if((source.platform==='kick'||source.platform==='youtube')&&state!=='connected'){
-            // Native polls and pins cannot be rehydrated authoritatively after a gap.
-            pinWidget?.removeSource(key);engagementWidget?.removeChannel(source.channel,undefined,source.platform);
-          }
+          invalidateSourceWidgets(source.platform,source.channel,widgetRetention(source.platform,state));
           previewGate.connectivityChanged(anyLiveIntent());
         }
       }
-    },source=>{
+    },onRemove:source=>{
       const key=sourceKey(source);sourceStates.delete(key);
-      consumer?.removeSource?.(key);pinWidget?.removeSource(key);streamWidget?.removeSource(key);
-      engagementWidget?.removeChannel(source.channel,undefined,source.platform);if(source.platform==='twitch')hypeWidget?.removeChannel(source.channel);
+      consumer?.removeSource?.(key);invalidateSourceWidgets(source.platform,source.channel);
       previewGate.connectivityChanged(anyLiveIntent());
-    });
-    hostedFeeds={
-      sync:items=>{activeViewerSources=allowed(items);sessions.sync(activeViewerSources);},
-      reconnect:source=>sessions.reconnect(source),dispose:()=>sessions.dispose(),
-    };
+    }});
     hostedFeeds.sync(pendingSources??sources);
     if(preview&&window.parent!==window)window.parent.postMessage({type:'overlay-kit-preview-live-ready'},location.origin);
     return;
@@ -271,13 +261,11 @@ if(liveEnabled||(preview&&window.parent!==window)) void getPreferredLiveCapabili
     previewGate.connectivityChanged(shouldLive);
     if(status.widgetSnapshot){hypeWidget?.clear();engagementWidget?.clear();pinWidget?.clear();streamWidget?.clear();}
     if(status.sources){
-      const active=sources.filter(s=>s.channel&&hasLiveSourceIntent(s.state));
-      const key=(s:typeof sources[number])=>liveSourceKey(s.platform??'',s.channel!);
-      streamWidget?.retainSources(new Set(active.map(key)));
-      const confirmed=active.filter(s=>(s.platform!=='kick'&&s.platform!=='youtube')||s.state==='connected');
-      pinWidget?.retainSources(new Set(confirmed.map(key)));
-      engagementWidget?.retainSources(new Set(confirmed.map(key)));
-      hypeWidget?.retainChannels(new Set(active.filter(s=>s.platform==='twitch').map(s=>s.channel!.toLowerCase())));
+      const membership=broadcastMembership(sources);
+      streamWidget?.retainSources(membership.active);
+      pinWidget?.retainSources(membership.widgets);
+      engagementWidget?.retainSources(membership.widgets);
+      hypeWidget?.retainChannels(membership.twitchChannels);
     }
   },receiveLiveSignal,{endpoint:capability.websocketPath}));
 });
@@ -327,11 +315,16 @@ const onPreviewSettings=(event:MessageEvent)=>{
   applySettings(normalizeOptions(event.data.settings));
 };
 window.addEventListener('message',onPreviewSettings);
-const profileName=new URLSearchParams(location.search).get('profile');
-const sourceProfile=!preview&&location.hostname==='127.0.0.1'&&profileName&&profileKey(view,profileName)&&typeof EventSource!=='undefined'
-  ?subscribeSourceProfile(view as OverlayEditorView,profileName,applySettings,state=>{root.dataset.profileState=state;})
-  :null;
-if(sourceProfile){root.dataset.profileName=profileName!;root.dataset.profileState='waiting';}
+const profileParams=new URLSearchParams(sourceSearch),profileName=profileParams.get('profile');
+let sourceProfile:{dispose():void}|null=null;
+if(!portable&&!preview&&profileName&&profileKey(view,profileName)){
+ root.dataset.profileName=profileName;root.dataset.profileState='waiting';
+ const state=(value:'connected'|'waiting'|'disconnected')=>{root.dataset.profileState=value;};
+ if(import.meta.env.VITE_OVERLAY_BROWSER_ONLY==='1'&&profileParams.get('profileMode')==='browser')
+  sourceProfile=subscribeBrowserSourceProfile(view as OverlayEditorView,profileName,applySettings,state);
+ else if(import.meta.env.VITE_OVERLAY_BROWSER_ONLY!=='1'&&location.hostname==='127.0.0.1'&&typeof EventSource!=='undefined')
+  sourceProfile=subscribeSourceProfile(view as OverlayEditorView,profileName,applySettings,state);
+}
 // A cache-clear action refreshes only synthetic fixtures. It cannot erase
 // genuine live messages or alter ordinary OBS browser sources.
 const onPreviewAssetsReset=(event:MessageEvent)=>{
@@ -403,7 +396,7 @@ const onPreviewTrigger=(event:MessageEvent)=>{
 };
 window.addEventListener('message',onPreviewTrigger);
 window.addEventListener('pagehide', () => {
-  stopWatchingYouTubeKey();window.removeEventListener('message',onParentPacket);
+  window.removeEventListener('message',onParentPacket);
   hostedFeeds?.dispose();window.removeEventListener('message',onPreviewSources);
   for(const feed of liveFeeds)feed.dispose(); bridge?.dispose();
   triggerDirector?.dispose();triggerPresentation?.dispose();

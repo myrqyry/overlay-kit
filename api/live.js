@@ -3338,7 +3338,7 @@ async function resolveYouTubeLiveChat(videoId, options) {
     channelName: item?.snippet?.channelTitle
   };
 }
-var waitFor = (ms, signal) => new Promise((resolve, reject) => {
+var waitChunk = (ms, signal) => new Promise((resolve, reject) => {
   let timer;
   const cleanup = () => signal.removeEventListener("abort", abort);
   const finish = () => {
@@ -3354,6 +3354,13 @@ var waitFor = (ms, signal) => new Promise((resolve, reject) => {
   signal.addEventListener("abort", abort, { once: true });
   timer = setTimeout(finish, ms);
 });
+var waitFor = async (ms, signal) => {
+  while (ms > 2147483647) {
+    await waitChunk(2147483647, signal);
+    ms -= 2147483647;
+  }
+  await waitChunk(ms, signal);
+};
 var isAbort = (error) => error instanceof DOMException && error.name === "AbortError";
 async function connectYouTubeChat(options) {
   const credentials = credentialsFor(options);
@@ -3380,6 +3387,7 @@ async function connectYouTubeChat(options) {
   let connected = false;
   let firstPage = true;
   let reconnectAttempt = 0;
+  let providerPollMs = 0;
   let offlineEventSent = false;
   const seen = /* @__PURE__ */ new Set();
   let activePoll, lastPollSignature = "", lastPollAt = 0;
@@ -3494,7 +3502,9 @@ async function connectYouTubeChat(options) {
           emitOffline(payload.offlineAt);
           break;
         }
-        const pollMs = Math.max(MIN_POLL_MS, Number.isFinite(options.minPollMs) ? options.minPollMs : 0, payload.pollingIntervalMillis ?? DEFAULT_POLL_MS);
+        const interval = payload.pollingIntervalMillis;
+        if (typeof interval === "number" && Number.isSafeInteger(interval) && interval > 0) providerPollMs = interval;
+        const pollMs = Math.max(MIN_POLL_MS, Number.isFinite(options.minPollMs) ? options.minPollMs : 0, providerPollMs || DEFAULT_POLL_MS);
         await waitFor(pollMs, controller.signal);
       } catch (error) {
         if (controller.signal.aborted || isAbort(error)) break;
@@ -3518,7 +3528,7 @@ async function connectYouTubeChat(options) {
         }
         connected = false;
         options.onStateChange?.("reconnecting");
-        const backoffMs = Math.max(Number.isFinite(options.minPollMs) ? options.minPollMs : 0, Math.min(1e3 * 2 ** reconnectAttempt++, MAX_RECONNECT_MS));
+        const backoffMs = Math.max(providerPollMs, Number.isFinite(options.minPollMs) ? options.minPollMs : 0, Math.min(1e3 * 2 ** reconnectAttempt++, MAX_RECONNECT_MS));
         const retryDelay = error instanceof YouTubeApiError && (error.status === 429 || error.status === 503 || error.status === 403) ? error.retryAfterMs : void 0;
         const delay = retryDelay === void 0 ? backoffMs : Math.max(backoffMs, retryDelay);
         try {

@@ -1,6 +1,6 @@
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {normalizeTwitchIrcFrame,parseTwitchIrcLine,normalizeKickEvent} from '@myrqyry/chatbus';
-import {connectBrowserLiveSource,getPreferredLiveCapability,preferredSourceTransport} from '../src/browser-live-client';
+import {connectBrowserLiveSource,getPreferredLiveCapability,preferredSourceTransport,shouldShareBrowserChat} from '../src/browser-live-client';
 import type {LiveSource} from '../server/hub';
 afterEach(()=>vi.unstubAllGlobals());
 describe('browser-only Overlay Kit',()=>{
@@ -22,6 +22,38 @@ describe('browser-only Overlay Kit',()=>{
   for(const platform of ['twitch','kick'] as const)expect(preferredSourceTransport({...capability,platforms:[...capability.platforms]},platform)).toBe('browser');
   for(const platform of ['youtube','tiktok'] as const)expect(preferredSourceTransport({...capability,platforms:[...capability.platforms]},platform)).toBe('relay');
   expect(preferredSourceTransport({mode:'local',platform:'twitch',platforms:['twitch'],channel:null,websocketPath:'/live'},'twitch')).toBe('relay');
+ });
+ it('automatically shares anonymous Pages sources, but keeps a direct escape hatch and other modes unchanged',()=>{
+  const pages={mode:'browser',platform:'twitch',platforms:['twitch','kick','youtube'],channel:null} as const;
+  const cap={...pages,platforms:[...pages.platforms]};
+  for(const platform of ['twitch','kick'] as const){
+   expect(shouldShareBrowserChat(cap,platform,new URLSearchParams(),true)).toBe(true);
+   expect(shouldShareBrowserChat(cap,platform,new URLSearchParams('sharedChat=0'),true)).toBe(false);
+   expect(shouldShareBrowserChat(cap,platform,new URLSearchParams('sharedChat=1'),false)).toBe(false);
+  }
+  for(const platform of ['youtube','tiktok'] as const)expect(shouldShareBrowserChat(cap,platform,new URLSearchParams('sharedChat=1'),true)).toBe(false);
+  const hosted={...cap,mode:'hosted' as const,websocketPath:'/api/live' as const};
+  expect(shouldShareBrowserChat(hosted,'twitch',new URLSearchParams(),true)).toBe(false);
+  expect(shouldShareBrowserChat(hosted,'twitch',new URLSearchParams('sharedChat=1'),true)).toBe(true);
+  expect(shouldShareBrowserChat({...hosted,mode:'local'},'twitch',new URLSearchParams('sharedChat=1'),true)).toBe(false);
+ });
+ it('requires separate explicit opt-in and a key for shared YouTube, never changes hosted relay routing',()=>{
+  const cap={mode:'browser' as const,platform:'twitch' as const,platforms:['twitch','kick','youtube'] as ('twitch'|'kick'|'youtube')[],channel:null};
+  const key='AIza'+'A'.repeat(35);
+  expect(shouldShareBrowserChat(cap,'youtube',new URLSearchParams(),true,key)).toBe(false);
+  expect(shouldShareBrowserChat(cap,'youtube',new URLSearchParams('sharedYouTube=1'),true)).toBe(false);
+  expect(shouldShareBrowserChat(cap,'youtube',new URLSearchParams('sharedYouTube=1'),true,key)).toBe(true);
+  expect(shouldShareBrowserChat(cap,'youtube',new URLSearchParams('sharedYouTube=1&sharedChat=0'),true,key)).toBe(false);
+  expect(shouldShareBrowserChat({...cap,mode:'hosted',websocketPath:'/api/live'},'youtube',new URLSearchParams('sharedYouTube=1'),true,key)).toBe(false);
+ });
+ it('honors the browser-wide YouTube sharing preference without changing ordinary URLs or hosted transport',()=>{
+  const cap={mode:'browser' as const,platform:'twitch' as const,platforms:['twitch','kick','youtube'] as ('twitch'|'kick'|'youtube')[],channel:null};
+  const key='AIza'+'A'.repeat(35);
+  expect(shouldShareBrowserChat(cap,'youtube',new URLSearchParams(),true,key,true)).toBe(true);
+  expect(shouldShareBrowserChat(cap,'youtube',new URLSearchParams('sharedYouTube=0'),true,key,true)).toBe(false);
+  expect(shouldShareBrowserChat(cap,'youtube',new URLSearchParams('sharedChat=0'),true,key,true)).toBe(false);
+  expect(shouldShareBrowserChat(cap,'youtube',new URLSearchParams(),true,undefined,true)).toBe(false);
+  expect(shouldShareBrowserChat({...cap,mode:'hosted',websocketPath:'/api/live'},'youtube',new URLSearchParams(),true,key,true)).toBe(false);
  });
  it('keeps the existing server discovery in normal builds',async()=>{
   vi.stubGlobal('fetch',vi.fn(async()=>Response.json({service:'overlay-kit-live',mode:'local',platforms:['twitch','kick','youtube']})));

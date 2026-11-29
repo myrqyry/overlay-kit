@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url';
 import {createServer} from 'vite';
 const root=resolve(import.meta.dirname,'../..');
 const {chromium}=await import(pathToFileURL(resolve(process.env.PLAYWRIGHT_ENTRY??resolve(root,'../neural-field-notes/node_modules/playwright/index.mjs'))).href);
-const server=await createServer({root,cacheDir:'node_modules/.vite-collision-smoke',server:{host:'127.0.0.1',port:0},logLevel:'error'});
+const server=await createServer({root,cacheDir:'node_modules/.vite-collision-smoke',optimizeDeps:{force:true},server:{host:'127.0.0.1',port:0},logLevel:'error'});
 let browser;
 try{
  await server.listen();

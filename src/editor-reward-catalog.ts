@@ -3,7 +3,6 @@ import type {SocialSignalV1} from '@myrqyry/chatbus';
 import {createBroadcastStateCache} from '../server/broadcast-state';
 import type {ViewerSource} from './channel-choice';
 import {sourceKey} from './source-subscriptions';
-import {hasLiveSourceIntent} from './preview-live';
 import type {WireLiveSourceStatus} from './live-client';
 
 export type RewardCatalogMode='local'|'hosted'|'browser'|'preview';
@@ -19,8 +18,7 @@ export function createEditorRewardCatalog(fetcher:typeof fetch=fetch){
   connectionState(source:ViewerSource,state:WireLiveSourceStatus['state']){
    const key=sourceKey(source);if(!active.has(key)||states.get(key)===state)return;
    states.set(key,state);
-   if(!hasLiveSourceIntent(state))cache.invalidateWidgets(key);
-   else if((source.platform==='kick'||source.platform==='youtube')&&state!=='connected')cache.invalidateWidgets(key,true);
+   cache.connectionState(source.platform,source.channel,state);
   },
   receive(source:ViewerSource,signal:SocialSignalV1){
    if(!active.has(sourceKey(source))||signal?.source?.platform!==source.platform||!signal.source.channelName||liveSourceKey(source.platform,signal.source.channelName)!==sourceKey(source)||!signal.event)return;

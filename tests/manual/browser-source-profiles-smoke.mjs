@@ -1,0 +1,97 @@
+// Production static Pages files, no relay; real Twitch messages.
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {resolve,extname} from 'node:path';
+import {pathToFileURL} from 'node:url';
+const root=resolve(import.meta.dirname,'../../dist-pages'),prefix='/overlay-kit/',channel=process.env.OVERLAY_SMOKE_CHANNEL??'xqc';
+assert.match(channel,/^[a-z0-9_]{1,25}$/);
+const {chromium}=await import(pathToFileURL(process.env.PLAYWRIGHT_ENTRY??resolve(import.meta.dirname,'../../../neural-field-notes/node_modules/playwright/index.mjs')).href);
+const requests=[],errors=[];
+const server=createServer(async(req,res)=>{
+ try{
+  const path=new URL(req.url,'http://localhost').pathname;requests.push(path);
+  if(!path.startsWith(prefix))throw Error('unexpected request');
+  const file=resolve(root,path.slice(prefix.length)||'index.html');
+  if(!file.startsWith(root+'/'))throw Error('not found');
+  const body=await readFile(file);
+  res.setHeader('Content-Type',{'.js':'text/javascript','.html':'text/html','.css':'text/css','.svg':'image/svg+xml','.json':'application/json','.txt':'text/plain'}[extname(file)]??'application/octet-stream');res.end(body);
+ }catch{res.writeHead(404);res.end();}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const origin='http://127.0.0.1:'+server.address().port+prefix;
+let browser;
+try{
+ browser=await chromium.launch({executablePath:process.env.BROWSER_BIN??'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
+ const ctx=await browser.newContext({viewport:{width:1440,height:1000}}),isolated=await browser.newContext();
+ const open=async(context,url)=>{const p=await context.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(url);return p;};
+ const editor=await open(ctx,origin+'?font=28&ttl=120&enter=none');
+ await editor.waitForFunction(()=>document.querySelector('#live-status')?.textContent?.includes('Browser-direct'));
+ await editor.locator('#live-channel').fill(channel);await editor.locator('#live-toggle').click();
+ await editor.locator('#edit-chat').click();
+ await editor.locator('#source-profiles-panel summary').click();
+ await editor.locator('#source-profile-name').fill('test-main');
+ await editor.locator('#source-profile-publish').click();
+ await editor.locator('#source-profile-status').getByText('Syncing committed edits · test-main (this browser profile)',{exact:true}).waitFor();
+ const stable=await editor.locator('#source-profile-url').evaluate(el=>el.href),params=new URL(stable).searchParams;
+ assert.equal(params.get('font'),'28');assert.equal(params.get('profileMode'),'browser');assert.equal(params.get('source'),'twitch:'+channel);
+ const ordinary=await editor.locator('#chat-url').evaluate(el=>el.href);
+ const a=await open(ctx,stable),b=await open(ctx,stable),other=await open(isolated,stable),snapshot=await open(ctx,ordinary);
+ await Promise.all([a,b].map(p=>p.locator('#overlay-root[data-profile-state=connected]').waitFor()));
+ await other.locator('#overlay-root[data-profile-state=waiting]').waitFor();
+ const rows=p=>p.locator('.overlay-chat-message[data-message-id^="twitch:'+channel+':"]');
+ await Promise.all([a,b,other,snapshot].map(p=>rows(p).first().waitFor({timeout:40000})));
+ for(const p of [a,b,other,snapshot])assert.equal(await rows(p).first().evaluate(el=>getComputedStyle(el).fontSize),'28px');
+ await rows(a).first().evaluate(el=>{window.probe={row:el,body:el.querySelector('.overlay-message-content')};});
+ await editor.locator('#search-options').fill('Message text size');
+ const slider=editor.locator('#opt-font');await slider.evaluate(el=>{el.value='34';el.dispatchEvent(new Event('change',{bubbles:true}));});
+ await Promise.all([a,b].map(p=>p.waitForFunction(()=>getComputedStyle(document.querySelector('.overlay-chat-message')).fontSize==='34px')));
+ assert.equal(await a.evaluate(()=>window.probe.row.isConnected&&window.probe.body===window.probe.row.querySelector('.overlay-message-content')),true);
+ for(const p of [other,snapshot])assert.equal(await rows(p).first().evaluate(el=>getComputedStyle(el).fontSize),'28px');
+ assert.equal(a.url(),stable);
+ await editor.locator('#source-profile-stop').click();
+ await slider.evaluate(el=>{el.value='40';el.dispatchEvent(new Event('change',{bubbles:true}));});
+ await editor.close();
+ const late=await open(ctx,stable);await late.locator('#overlay-root[data-profile-state=connected]').waitFor();
+ await rows(late).first().waitFor({timeout:40000});
+ assert.equal(await rows(late).first().evaluate(el=>getComputedStyle(el).fontSize),'34px');
+ assert.equal(await rows(b).first().evaluate(el=>getComputedStyle(el).fontSize),'34px');
+ // Reopen the editor with a different current draft. Loading must not overwrite
+ // the published version, and another editor must not overwrite a newer edit.
+ const reopen=await open(ctx,origin+'?font=40&ttl=120&enter=none');
+ await reopen.locator('#source-profiles-panel').waitFor();
+ await reopen.locator('#edit-chat').click();
+ await reopen.locator('#source-profiles-panel summary').click();
+ await reopen.locator('#source-profile-name').fill('test-main');
+ assert.equal(await reopen.locator('#source-profile-publish').isDisabled(),true);
+ await reopen.locator('#browser-profile-list').selectOption('test-main');
+ await reopen.locator('#browser-profile-resume').click();
+ await reopen.locator('#source-profile-status').getByText('Syncing committed edits · test-main (this browser profile)',{exact:true}).waitFor();
+ await reopen.locator('#search-options').fill('Message text size');
+ assert.equal(await reopen.locator('#opt-font').inputValue(),'34');
+ const rival=await open(ctx,origin);
+ await rival.locator('#source-profiles-panel').waitFor();
+ await rival.locator('#edit-chat').click();
+ await rival.locator('#source-profiles-panel summary').click();
+ await rival.locator('#browser-profile-list').selectOption('test-main');
+ await rival.locator('#browser-profile-resume').click();
+ await rival.locator('#search-options').fill('Message text size');
+ await reopen.locator('#opt-font').evaluate(el=>{el.value='36';el.dispatchEvent(new Event('change',{bubbles:true}));});
+ await b.waitForFunction(()=>getComputedStyle(document.querySelector('.overlay-chat-message')).fontSize==='36px');
+ await rival.locator('#opt-font').evaluate(el=>{el.value='42';el.dispatchEvent(new Event('change',{bubbles:true}));});
+ await rival.locator('#source-profile-status').getByText(/Profile changed/).waitFor();
+ assert.equal(await rows(b).first().evaluate(el=>getComputedStyle(el).fontSize),'36px');
+ await reopen.locator('#source-profile-stop').click();
+ await reopen.locator('#browser-profile-list').selectOption('test-main');
+ reopen.once('dialog',dialog=>dialog.accept());
+ await reopen.locator('#browser-profile-delete').click();
+ await b.locator('#overlay-root[data-profile-state=waiting]').waitFor();
+ assert.equal(await rows(b).first().evaluate(el=>getComputedStyle(el).fontSize),'36px');
+ const deleted=await open(ctx,stable);await deleted.locator('#overlay-root[data-profile-state=waiting]').waitFor();
+ await rows(deleted).first().waitFor({timeout:40000});
+ assert.equal(await rows(deleted).first().evaluate(el=>getComputedStyle(el).fontSize),'28px');
+ console.log('PASS: saved profile recovery, explicit resume, stale editor conflict, scoped deletion retains mounted appearance and new URL fallback');
+ assert.ok(!requests.some(path=>path.startsWith('/api/')));
+ assert.deepEqual(errors,[]);
+ console.log('PASS: static Pages profile sync, two live sources updated in place, independent profile and ordinary snapshot unchanged, persisted after editor closed, no relay API');
+}finally{await browser?.close();server.close();}

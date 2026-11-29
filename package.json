@@ -14,7 +14,7 @@
     "fonts:update": "node scripts/update-google-fonts.mjs",
     "typecheck": "tsc --noEmit",
     "build:pages": "pnpm licenses:check && tsc --noEmit && node scripts/build-pages.mjs",
-    "build": "pnpm licenses:check && tsc --noEmit && node scripts/build-hosted-api.mjs && vite build",
+    "build": "pnpm licenses:check && tsc --noEmit && node scripts/build-hosted-api.mjs && vite build && node scripts/build-portable.mjs dist-demo",
     "dev": "tsx server/dev.ts",
     "live": "pnpm build && tsx server/start.ts",
     "dev:vite": "vite --host 127.0.0.1"

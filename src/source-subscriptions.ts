@@ -29,6 +29,14 @@ export function createSourceSubscriptions<T>(
    for(const source of sources)add(source);
   },
   reconnect(source:ViewerSource){const key=sourceKey(source);if(!active.has(key))return;remove(key);add(source);},
+  reconnectMatching(predicate:(source:ViewerSource)=>boolean,before?:(source:ViewerSource)=>void){
+   for(const [key,entry] of [...active]){
+    if(active.get(key)!==entry||!predicate(entry.source))continue;
+    before?.(entry.source);
+    if(active.get(key)!==entry)continue;
+    remove(key);add(entry.source);
+   }
+  },
   dispose(){for(const key of active.keys())remove(key);},
  };
 }

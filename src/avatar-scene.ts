@@ -44,6 +44,24 @@ export function createAvatarScene(root:HTMLElement,options:AvatarSceneOptions={}
   let disposed=false,width=0,height=0,dpr=1,painted=false;
   let size=options.size??54;
   let showNames=options.showNames!==false,palette=options.palette??null;
+  // Text dimensions are independent of the creature transform. Keep the
+  // original font/layout and drawing commands; avoid measuring unchanged text
+  // every frame. Bound historical labels even during viewer churn.
+  const textWidths = new Map<string,number>();
+  const clearTextWidths = () => textWidths.clear();
+  const fonts = root.ownerDocument.fonts;
+  fonts?.addEventListener('loadingdone',clearTextWidths);
+  fonts?.addEventListener('loadingerror',clearTextWidths);
+  function textWidth(font:string,label:string) {
+    const key=font+'\0'+label;
+    const cached=textWidths.get(key);
+    if(cached!==undefined)return cached;
+    if(!ctx)return 0;
+    const width=ctx.measureText(label).width;
+    if(textWidths.size>=256)textWidths.delete(textWidths.keys().next().value!);
+    textWidths.set(key,width);
+    return width;
+  }
   function resize() {
     const w=Math.max(1,root.clientWidth),h=Math.max(1,root.clientHeight);
     const scale=Math.min(window.devicePixelRatio||1,2);
@@ -84,7 +102,7 @@ export function createAvatarScene(root:HTMLElement,options:AvatarSceneOptions={}
     }
     if(actor.thought){
       const label=actor.thought.slice(0,18);
-      ctx.font='bold 10px system-ui';const w=Math.min(112,ctx.measureText(label).width+18);
+      ctx.font='bold 10px system-ui';const w=Math.min(112,textWidth('bold 10px system-ui',label)+18);
       const bx=-w/2,by=-68;
       ctx.fillStyle=palette?.background??'rgba(23,30,37,.90)';ctx.beginPath();ctx.roundRect(bx,by,w,20,7);ctx.fill();
       ctx.fillStyle=palette?.foreground??'#f9ebde';ctx.textAlign='center';ctx.textBaseline='middle';
@@ -94,7 +112,7 @@ export function createAvatarScene(root:HTMLElement,options:AvatarSceneOptions={}
     if(drawNames){
       ctx.font='600 11px system-ui';ctx.textAlign='center';ctx.textBaseline='top';
       if(palette){
-        const label=actor.name.slice(0,20),w=Math.min(width-2,placement.margin*2,ctx.measureText(label).width+10);
+        const label=actor.name.slice(0,20),w=Math.min(width-2,placement.margin*2,textWidth('600 11px system-ui',label)+10);
         ctx.fillStyle=palette.background;ctx.beginPath();ctx.roundRect(x-w/2,ground+6,w,18,5);ctx.fill();
         ctx.fillStyle=palette.foreground;ctx.fillText(label,x,ground+9,Math.max(1,w-6));return;
       }
@@ -146,8 +164,8 @@ export function createAvatarScene(root:HTMLElement,options:AvatarSceneOptions={}
       if(patch.palette!==undefined)palette=patch.palette;
       world.configure(patch);reconcile();
     },
-    clear(){world.clear();reconcile();},
+    clear(){world.clear();clearTextWidths();reconcile();},
     snapshot:world.snapshot,
-    dispose(){if(disposed)return;disposed=true;stop();document.removeEventListener('visibilitychange',reconcile);world.dispose();canvas.remove();},
+    dispose(){if(disposed)return;disposed=true;stop();document.removeEventListener('visibilitychange',reconcile);world.dispose();clearTextWidths();fonts?.removeEventListener('loadingdone',clearTextWidths);fonts?.removeEventListener('loadingerror',clearTextWidths);canvas.remove();},
   };
 }

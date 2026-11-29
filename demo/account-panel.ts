@@ -1,3 +1,4 @@
+import {browserTwitchAccount,watchBrowserTwitchAccount} from '../src/twitch-browser-account';
 import {createYouTubeKeyControls} from './youtube-key-controls';
 import {createServiceBadge} from '../src/renderers';
 
@@ -32,13 +33,20 @@ export function createAccountPanel({root,notice,feedback,fetcher=fetch,navigate=
  function render(){
   notice.textContent=mode==='checking'?'Checking relay availability…':mode==='hosted'
    ?'Account sign-in is available only in the local relay. This hosted editor connects Twitch and Kick directly, and uses the relay for YouTube and TikTok.'
-   :mode==='browser'?'Twitch and Kick connect anonymously. YouTube has an optional API-key preview. Run pnpm live for anonymous YouTube, TikTok and account authorization.'
+   :mode==='browser'?'Twitch and Kick connect anonymously by default. Optional Twitch broadcaster authorization and YouTube API-key access depend on this build and browser profile. TikTok needs a compatible hosted relay.'
    :mode==='preview'?'No live relay is available in this preview. Run pnpm dev or pnpm live to manage local accounts.'
    :loading?'Checking local account status…':failed?'Could not read local account status. Close and reopen Accounts to retry.'
    :'Manage account authorization for the local relay. Accounts belong to a platform, not an individual channel.';
   for(const {provider,state,actions,identityDetail} of rows){
    actions.replaceChildren();identityDetail.hidden=true;identityDetail.textContent='';
    const id=provider.id;
+   if(mode==='browser'&&id==='twitch'){
+    const account=browserTwitchAccount(),grant=account?.read();
+    state.textContent=grant?'Authorized: '+grant.channel:account?'Not signed in':'Browser app not configured';
+    state.dataset.connected=String(!!grant);
+    if(account){const link=document.createElement('a');link.href='./twitch-setup.html';link.textContent=grant?'Manage Twitch authorization':'Sign in with Twitch';actions.append(link);}
+    continue;
+   }
    if(mode==='browser'&&id==='youtube'){state.textContent='Optional API key';state.dataset.connected='false';createYouTubeKeyControls(actions);continue;}
    const connected=status?.connected[id]===true,configured=status?.configured[id]===true;
    const label=id==='tiktok'?'No sign-in':mode!=='local'?'Local authorization only':loading?'Checking…':!status?'Status unavailable':connected?'Signed in':configured?'Not signed in':'App not configured';
@@ -72,7 +80,7 @@ export function createAccountPanel({root,notice,feedback,fetcher=fetch,navigate=
   }
  }
  async function refresh(){
-  if(mode!=='local')return;
+  if(mode!=='local'){render();return;}
   const attempt=++revision;
   loading=true;failed=false;render();
   try{
@@ -117,10 +125,11 @@ export function createAccountPanel({root,notice,feedback,fetcher=fetch,navigate=
   }catch(error){feedback.textContent=error instanceof Error?error.message:'Account request failed';}
   finally{busy=false;render();}
  }
+ const unwatch=watchBrowserTwitchAccount(()=>{if(mode==='browser')render();});
  render();
  return {
   setMode(next:AccountMode){if(mode===next)return;++revision;mode=next;status=null;loading=false;failed=false;render();},
   refresh,
-  dispose(){++revision;controller.abort();},
+  dispose(){++revision;controller.abort();unwatch();},
  };
 }

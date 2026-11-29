@@ -165,3 +165,47 @@ describe('independent wall motion settings',()=>{
     wall.dispose();
   });
 });
+
+it('reads all resized artwork before writing placement, including combined size and spawn changes',()=>{
+ const root=document.createElement('div');document.body.append(root);
+ let widthReads=0,heightReads=0;
+ Object.defineProperties(root,{clientWidth:{get(){widthReads++;return 400;}},clientHeight:{get(){heightReads++;return 300;}}});
+ const wall=createEmoteWall(root,{motion:'still',size:48,spawn:'full'});
+ try{
+  for(let i=0;i<4;i++)wall.receive({...packet,id:'batch'+i});
+  const items=Array.from(root.querySelectorAll<HTMLElement>('[data-wall-item]'));
+  const before=items.map(e=>e.style.left),reads:string[][]=[];
+  for(const item of items)Object.defineProperties(item,{offsetWidth:{get(){reads.push(items.map(e=>e.style.left));return 60;}},offsetHeight:{get(){return parseFloat(item.style.height);}}});
+  wall.configure({size:64,spawn:'edges',motion:'orbit',wallDistance:20});
+  expect(widthReads).toBe(1);expect(heightReads).toBe(1);
+  expect(reads).toEqual(items.map(()=>before));
+  expect(items.every(e=>e.style.height==='64px'&&parseFloat(e.style.left)>=20&&parseFloat(e.style.left)<=320)).toBe(true);
+  expect(Array.from(root.querySelectorAll('[data-wall-item]'))).toEqual(items);
+ }finally{wall.dispose();root.remove();}
+});
+
+it('batches resize observer deliveries and cancels pending work for removed artwork',async()=>{
+ let notify!:ResizeObserverCallback;
+ class Observer {
+  constructor(callback:ResizeObserverCallback){notify=callback;}
+  observe(){} unobserve(){} disconnect(){}
+ }
+ vi.stubGlobal('ResizeObserver',Observer);
+ const root=document.createElement('div');document.body.append(root);
+ let widthReads=0;
+ Object.defineProperties(root,{clientWidth:{get(){widthReads++;return 400;}},clientHeight:{value:300}});
+ const wall=createEmoteWall(root,{motion:'still'});
+ try{
+  for(let i=0;i<3;i++)wall.receive({...packet,id:'resize'+i});
+  const items=Array.from(root.querySelectorAll<HTMLElement>('[data-wall-item]'));
+  const read=vi.fn(()=>60);
+  for(const item of items)Object.defineProperties(item,{offsetWidth:{get:read},offsetHeight:{value:48}});
+  notify([root,items[0]!,items[1]!].map(target=>({target} as unknown as ResizeObserverEntry)),{} as ResizeObserver);
+  wall.removeMessage('resize1');
+  await Promise.resolve();
+  expect(widthReads).toBe(1);expect(read).toHaveBeenCalledTimes(2);
+  notify([{target:root} as unknown as ResizeObserverEntry],{} as ResizeObserver);
+  wall.dispose();await Promise.resolve();
+  expect(read).toHaveBeenCalledTimes(2);
+ }finally{wall.dispose();root.remove();}
+});

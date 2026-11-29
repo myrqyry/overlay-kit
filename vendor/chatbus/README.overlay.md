@@ -13,7 +13,8 @@ automatically synced fork.
 
 The snapshot includes shared Kick role-artwork discovery and the browser-safe
 ./kick-artwork export. Overlay Kit does not maintain a duplicate provider
-lookup or sanitizer. The snapshot is pinned to a published Chatbus commit.
+lookup or sanitizer. This local development snapshot is pinned to an unpublished Chatbus commit.
+Before public export, publish that exact commit upstream and recheck provenance.
 
 The LICENSE and NOTICE are copied unmodified from Chatbus upstream, which
 now uses Elastic License 2.0. The archived source and manifest are also

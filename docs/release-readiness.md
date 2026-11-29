@@ -13,8 +13,10 @@ claim that every possible downstream deployment or redistribution is licensed.
 - Overlay Kit and the pinned Chatbus source snapshot both use the
   unmodified Elastic License 2.0. Chatbus upstream source, package manifest,
   LICENSE and NOTICE are pinned to the upstream commit
-  `3154287af43c99b0153b8c455737ce5bfcbea59d`. The upstream repository is
-  https://github.com/myrqyry/chatbus.
+  `01f7cd144e407f658510d3f473039d3784527387`. The upstream repository is
+  https://github.com/myrqyry/chatbus. This development revision is not yet
+  published upstream; public export is pending publication of that exact
+  commit and a fresh release-readiness check.
 - The installed production dependency inventory covers 70 package versions.
   Most are MIT, Apache-2.0, BSD or other permissive terms. The complete known
   license and copyright texts and the exact version identifiers are in
@@ -73,8 +75,9 @@ From a clean committed checkout:
 ```sh
 pnpm install --frozen-lockfile
 pnpm licenses:check
-pnpm test
 pnpm build
+pnpm test
+pnpm build:pages
 pnpm release:source /absolute/path/overlay-kit-source.zip
 ```
 
@@ -88,3 +91,62 @@ is external and installed normally with pnpm. Verify an extracted candidate with
 secret scanner and a fresh frozen install/build before publishing. A scan
 is not permission to publish. Native OBS CEF and actual hosted production
 verification are tracked separately.
+
+## Fresh-export qualification: 2026-11-28
+
+Candidate development commit `4314f9850fcbd10de420bdf8db58cdc12021dbf4`.
+A clean Git archive contained 527 allowlisted files, no internal work-state
+records, Git metadata or installed dependencies; all 98 upstream vendored
+files matched the local pinned Chatbus commit exactly. The extracted
+archive passed a fresh offline frozen-lockfile install, normal build,
+810 tests across 155 files, and the default unconfigured Pages build.
+Both builds generated the portable overlay template; the 70-version
+notice inventory passed. A registry production dependency audit returned
+zero advisories (69 dependencies including optional dependencies, per
+the audit report). This is a point-in-time check, not a security guarantee.
+
+The actual extracted Pages build at the project subpath passed real
+anonymous Twitch shared-worker delivery, survivor and blocked-worker
+fallback, and real Twitch source-profile recovery, stale editor conflict
+and deletion/snapshot fallback. Kick widget and YouTube account
+sharing/revocation tests used upstream fixtures. The default build hid
+Twitch sign-in and rejected authenticated worker ports. No real Twitch
+or Google credentials, native OBS retest, external deployment or
+dependency changes were involved.
+
+The candidate archive SHA-256 was
+`a848c48da74f71d9d8ccd3cb071247ff4a5693cff327bd44459779dae3109310`.
+A limited text-pattern check found no matches for private-key headers
+or common GitHub, OpenAI, AWS and Google key formats. A dedicated
+current secret scanner was unavailable; comprehensive scan and final
+public-diff review remain release gates. The exact pinned Chatbus
+revision is still unpublished; the upstream main observed at this
+check was `3154287af43c99b0153b8c455737ce5bfcbea59d`.
+The public Overlay Kit main remained
+`854170199cc10e4e1cd60543783ae576d2f25a30`.
+The pinned Chatbus revision includes earlier companion-process
+development commits; inspect that upstream publication scope before
+publishing. Neither repository was changed remotely.
+
+### Publication and rollback sequence
+
+1. Review the intended Chatbus history for publication and publish the
+   exact pinned commit, or choose a separately reviewed public revision
+   and re-vendor/rebuild/requalify the candidate. Verify the remote
+   contains the selected revision.
+2. Refresh the reviewed source archive and complete a dedicated secret
+   scan and public-diff review, including notices and docs. Leave
+   Twitch account authorization unconfigured unless a dedicated-origin
+   storage trust review, registration and real consent tests are complete.
+3. Prepare a normal commit in the existing public checkout from the
+   reviewed export, preserving public history. Recheck remote main and
+   verify the workflow's build/test/Pages result before promoting.
+   Pushing public main triggers automatic Pages deployment; do not use
+   that branch merely to stage an unreviewed candidate.
+4. After an authorized deployment, confirm the deployed commit, editor
+   and all source URLs, real public Twitch/Kick delivery and optional
+   setup flows. If a regression requires rollback, revert the public
+   update with a normal commit and verify the resulting Pages deployment.
+   Do not rewrite public or development history.
+
+No publication is authorized by this document alone.
