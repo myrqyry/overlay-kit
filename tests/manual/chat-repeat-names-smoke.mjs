@@ -9,7 +9,7 @@ let browser;
 try{
  await server.listen();
  browser=await chromium.launch({executablePath:process.env.BROWSER_BIN??'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
- const page=await browser.newPage({viewport:{width:360,height:650}}),errors=[];
+ const page=await browser.newPage({viewport:{width:360,height:1800}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.goto(server.resolvedUrls.local[0]+'chat.html?live=0');
  const results=await page.evaluate(async()=>{
@@ -31,9 +31,26 @@ try{
    const bounds=row.getBoundingClientRect();
    out.push({patch,rects,bodyBottom:body.bottom,headerBottom:header.bottom,bounds:{left:bounds.left,right:bounds.right},message:row.querySelector('.overlay-message-content').textContent,rows:feed.snapshot().length});
   }
-  feed.dispose();return out;
+  // Keep the actual renderer and source clipping behavior in the large-group check.
+  feed.clear();
+  feed.configure({layout:'stack',nameplateStyle:'inline',textAlign:'left',repeatNameLimit:50,repeatShowCount:true,newLineAfterUsername:true});
+  for(let i=0;i<60;i++){
+   const m=msg(i%7);
+   feed.receive({...m,id:'large'+i,user:{...m.user,id:'large'+i,username:'large'+i,name:'Viewer '+i}});
+  }
+  await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
+  const large=root.querySelector('[data-message-id="large0"]');
+  const labels=[...large.querySelectorAll('[data-repeat-username]')];
+  const count=labels.length,overflow=large.querySelector('.overlay-repeat-more')?.textContent;
+  const distinct=new Set(labels.map(e=>e.textContent)).size;
+  feed.configure({repeatNameLimit:4});
+  const reduced=large.querySelectorAll('[data-repeat-username]').length;
+  feed.configure({repeatNameLimit:50});
+  const restored=large.querySelectorAll('[data-repeat-username]').length;
+  feed.dispose();return {out,large:{count,overflow,distinct,reduced,restored}};
  });
- for(const r of results){
+ assert.deepEqual(results.large,{count:50,overflow:"+9 more",distinct:50,reduced:4,restored:50});
+ for(const r of results.out){
   assert.deepEqual(r.rects.map(x=>x.text),['Moss','Fern','Clover','Willow','+2 more']);
   assert.equal(r.message,'Good morning!');assert.equal(r.rows,1);
   assert.ok(r.rects.every((x,i)=>x.height>0&&(i===0||x.top>=r.rects[i-1].bottom-.5)),JSON.stringify(r));
@@ -41,5 +58,5 @@ try{
   assert.ok(r.rects.every(x=>x.left>=r.bounds.left-.5&&x.right<=r.bounds.right+.5),JSON.stringify(r));
  }
  assert.deepEqual(errors,[]);
- console.log('PASS: collective name stacks, four-additional-name default, overflow, inline/floating/strip, alignment, independent counter, nonoverlapping visible names and body');
+ console.log('PASS: collective name stacks, four-additional-name default, overflow, inline/floating/strip, alignment, independent counter, nonoverlapping visible names and body; 50-name maximum and live reduction/restoration');
 }finally{await browser?.close();await server.close();}

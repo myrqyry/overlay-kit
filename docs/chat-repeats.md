@@ -14,7 +14,7 @@ Controls roundtrip through presets and browser-source URLs:
 - repeatWindow=15 (seconds of inactivity, 1–120)
 - repeatCount=1 (show counter; 0 hides it)
 - repeatNames=1 (show additional usernames; 0 hides the footer)
-- repeatNameLimit=4 (additional names, 1–20)
+- repeatNameLimit=4 (additional names, 1–50)
 
 The default is off; when enabled, exact matching, same sender, 15-second
 inactivity and visible counter are defaults. Normalized and near matching apply
@@ -29,8 +29,8 @@ Collective mode retains the first sender's visual identity and labels the
 number of distinct chatters. By default, additional distinct names appear
 vertically beneath the message in their original chat colors (four additional
 names, with +N more for overflow). The Chat → Content controls independently
-toggle the footer and counter and adjust the limit from 1 to 20. The first
-sender does not consume this limit. The first 20 additional identities are
+toggle the footer and counter and adjust the limit from 1 to 50. The first
+sender does not consume this limit. The first 50 additional identities are
 retained so live limit changes reveal previously hidden names; full bounded
 moderation membership remains independent. Hiding usernames hides the footer.
 Additional names use solid username colors, not extra badges or name paint. To honor moderation, deleting any constituent

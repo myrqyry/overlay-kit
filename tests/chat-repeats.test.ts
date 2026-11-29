@@ -127,21 +127,21 @@ describe('collective repeat name stacks',()=>{
   }finally{f.dispose();}
  });
  it('keeps storage and visible names bounded at the maximum and removes an overflow sender',()=>{
-  const root=document.createElement('div');const f=createChatFeed(root,{repeatMode:'count',repeatScope:'channel',repeatNameLimit:20,deleteEffect:'none'});
+  const root=document.createElement('div');const f=createChatFeed(root,{repeatMode:'count',repeatScope:'channel',repeatNameLimit:50,deleteEffect:'none'});
   try{
-   for(let i=0;i<30;i++)f.receive(msg(String(i),'hello','viewer'+i));
-   expect(names(root)).toHaveLength(20);
+   for(let i=0;i<60;i++)f.receive(msg(String(i),'hello','viewer'+i));
+   expect(names(root)).toHaveLength(50);
    expect(root.querySelector('.overlay-repeat-more')?.textContent).toBe('+9 more');
-   f.configure({repeatNameLimit:1000});expect(names(root)).toHaveLength(20);
+   f.configure({repeatNameLimit:1000});expect(names(root)).toHaveLength(50);
    f.configure({repeatNameLimit:2});expect(names(root)).toEqual(['viewer1','viewer2']);
-   f.configure({repeatNameLimit:20});expect(names(root)).toHaveLength(20);
-   f.removeMessage('29');expect(f.snapshot()).toHaveLength(0);
+   f.configure({repeatNameLimit:50});expect(names(root)).toHaveLength(50);
+   f.removeMessage('59');expect(f.snapshot()).toHaveLength(0);
   }finally{f.dispose();}
  });
  it('preserves option through chat URLs',()=>{
-  const settings=normalizeOptions({repeatScope:'channel',repeatStackNames:false,repeatNameLimit:12});
-  expect(readOptions('?'+writeOptions(settings,'chat'),'chat')).toMatchObject({repeatStackNames:false,repeatNameLimit:12});
-  expect(normalizeOptions({repeatNameLimit:1000}).repeatNameLimit).toBe(20);
+  const settings=normalizeOptions({repeatScope:'channel',repeatStackNames:false,repeatNameLimit:50});
+  expect(readOptions('?'+writeOptions(settings,'chat'),'chat')).toMatchObject({repeatStackNames:false,repeatNameLimit:50});
+  expect(normalizeOptions({repeatNameLimit:1000}).repeatNameLimit).toBe(50);
   expect(normalizeOptions({repeatNameLimit:-1}).repeatNameLimit).toBe(1);
  });
 });

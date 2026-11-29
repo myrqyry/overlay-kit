@@ -370,7 +370,7 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
     const group=grouped.get(id);
     if(updateNames&&rowPresentation.has(element)){
       const visible=group&&layoutSettings.repeatStackNames!==false&&group.observation.uniqueSenderCount>1;
-      const limit=Math.round(clamp(layoutSettings.repeatNameLimit??4,1,20,4));
+      const limit=Math.round(clamp(layoutSettings.repeatNameLimit??4,1,50,4));
       const names=visible?[...group.names.values()].slice(1,limit+1):[];
       syncRepeatNameStack(element,appearance,names,
         visible?Math.max(0,group.observation.uniqueSenderCount-1-names.length):0);
@@ -536,7 +536,7 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
             if(group){
               const grew=observation.uniqueSenderCount!==group.observation.uniqueSenderCount||group.members.size===1;
               group.observation=observation;
-              if(group.names.size<21&&!group.names.has(input.sender))group.names.set(input.sender,{name:message.user.name,color:message.user.color});
+              if(group.names.size<51&&!group.names.has(input.sender))group.names.set(input.sender,{name:message.user.name,color:message.user.color});
               group.members.set(message.id,{id:message.user.id,username:message.user.username});
               aliases.set(message.id,id);
               if(grew)reflow.beforeChange();
