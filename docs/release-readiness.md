@@ -47,7 +47,10 @@ claim that every possible downstream deployment or redistribution is licensed.
   The fallback provenance remains recorded in
   [the manifest](../licenses/upstream/sources.json) for transparency.
 - Kick role SVGs are fetched at runtime by Chatbus and are absent from the
-  clean source/build; native remote provider art and optional personal
+  clean source/build. The official compact Kick platform mark (not a role
+  badge) is inlined with source provenance in NOTICE to avoid runtime asset
+  fetches; this is platform identification, not endorsement or a license
+  grant. Native remote provider art and optional personal
   artwork retain their own rights. The service-identifying pictograms,
   platform names and screenshots are not a grant of platform trademark or
   asset rights. Runtime fetching is undocumented and not proof of permission

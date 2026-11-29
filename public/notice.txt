@@ -32,6 +32,12 @@ and terms remain applicable. In particular:
 - See TECHNICAL.md for design references and provenance.
 
 Official Kick role SVGs are acquired at runtime, not shipped in the source tree.
+The compact Kick platform identifier in src/renderers.ts uses the official
+K mark from https://static.kick.com/kick-logo-k.svg (retrieved 2026-11-29;
+SHA-256 b23cf94292aa81106ffccaeb3e73bb0e81af11029b365d73eb30556421c57c58).
+The mark identifies Kick as a message source; it remains the property of
+its rights holder and is not relicensed under Overlay Kit’s software license.
+See https://about.kick.com/brand for published brand resources.
 See docs/release-readiness.md for the completed source distribution review,
 notice provenance, and the clean source export procedure. Platform names and
 service-identifying pictograms identify integrations, not endorsement.
