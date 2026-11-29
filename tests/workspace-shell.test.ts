@@ -21,22 +21,26 @@ describe('desktop-style overlay workspace shell', () => {
     expect(doc.querySelector('.panel [role=tab]')).toBeNull();
     expect(doc.querySelector('main[role=tabpanel]')?.getAttribute('aria-labelledby')).toBe('edit-wall');
     expect(doc.querySelector('.editor-switcher')).toBeNull();
-    expect(doc.querySelector('header.app-chrome .live-session #live-platform')).not.toBeNull();
-    expect(Array.from(doc.querySelectorAll('header.app-chrome .live-session #live-platform option')).map(x=>x.getAttribute('value')))
+    expect(doc.querySelector('aside#overlay-inspector .option-tools .live-session #live-platform')).not.toBeNull();
+    expect(Array.from(doc.querySelectorAll('aside#overlay-inspector .option-tools .live-session #live-platform option')).map(x=>x.getAttribute('value')))
       .toEqual(['twitch','kick','youtube','tiktok']);
-    expect(doc.querySelector('header.app-chrome .live-session #live-channel')).not.toBeNull();
+    expect(doc.querySelector('aside#overlay-inspector .option-tools .live-session #live-channel')).not.toBeNull();
     const field=doc.querySelector('.live-session .live-source-field')!;
     expect(field.querySelector('#live-platform[hidden]')).not.toBeNull();
     expect(field.querySelector('#live-platform-trigger[aria-haspopup="menu"][aria-controls="live-platform-menu"]')).not.toBeNull();
     expect(field.querySelector('#live-channel[placeholder="Twitch username"]')).not.toBeNull();
     expect(field.querySelector('#live-toggle')).not.toBeNull();
     expect(field.querySelector('#live-platform-menu[role="menu"][hidden]')).not.toBeNull();
-    expect(doc.querySelector('header.app-chrome .live-session #live-toggle[aria-label]')).not.toBeNull();
-    expect(doc.querySelector('header.app-chrome .live-session #live-connect')).toBeNull();
-    expect(doc.querySelector('header.app-chrome .live-session #live-disconnect')).toBeNull();
-    expect(doc.querySelectorAll('header.app-chrome .live-session .live-status-dot')).toHaveLength(0);
+    expect(doc.querySelector('aside#overlay-inspector .option-tools .live-session #live-toggle[aria-label]')).not.toBeNull();
+    expect(doc.querySelector('aside#overlay-inspector .option-tools .live-session #live-connect')).toBeNull();
+    expect(doc.querySelector('aside#overlay-inspector .option-tools .live-session #live-disconnect')).toBeNull();
+    expect(doc.querySelectorAll('aside#overlay-inspector .option-tools .live-session .live-status-dot')).toHaveLength(0);
     expect(doc.querySelector('#live-source-menu[role=menu][hidden]')).not.toBeNull();
-    expect(doc.querySelector('header.app-chrome .live-session #live-sources[aria-label="Connected chat sources"]')).not.toBeNull();
+    expect(doc.querySelector('aside#overlay-inspector .option-tools .live-session #live-sources[aria-label="Connected chat sources"]')).not.toBeNull();
+    const connection=doc.querySelector('.option-tools > .live-session')!;
+    expect(connection.nextElementSibling?.className).toBe('inspector-search');
+    expect(doc.querySelector('header .live-session')).toBeNull();
+    expect(doc.querySelectorAll('#live-channel')).toHaveLength(1);
     expect(doc.querySelector('.panel .live-tools')).toBeNull();
     expect(doc.querySelector('.live-session #live-account')).toBeNull();
     expect(doc.querySelector('.chrome-tools #open-accounts[aria-haspopup=dialog]')).not.toBeNull();

@@ -32,6 +32,7 @@ try{
  }
  for(const [w,h] of [[1440,900],[1024,768],[390,844]]){
   await page.setViewportSize({width:w!,height:h!});
+  if(w!<=720)await page.locator("#show-settings").click();
   const g=await page.evaluate(`(()=>{
    const rect=(id)=>{const r=document.querySelector(id).getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};};
    return {field:rect('.live-source-field'),trigger:rect('#live-platform-trigger'),channel:rect('#live-channel'),toggle:rect('#live-toggle'),inputPadding:parseFloat(getComputedStyle(document.querySelector('#live-channel')).paddingRight),toggleBackground:getComputedStyle(document.querySelector('#live-toggle')).backgroundImage,documentWidth:document.documentElement.scrollWidth};
@@ -56,6 +57,7 @@ try{
   assert.ok((await accounts.locator('[data-provider=tiktok]').textContent()).includes('No sign-in'));
   const accountBox=await accounts.boundingBox();assert.ok(accountBox&&accountBox.x>=0&&accountBox.x+accountBox.width<=w!&&accountBox.y>=0&&accountBox.y+accountBox.height<=h!);
   await page.keyboard.press('Escape');assert.ok(await accounts.isHidden());
+  if(w!<=720)await page.locator("#show-preview").click();
   console.log('GEOMETRY',JSON.stringify({viewport:w,fieldWidth:g.field.width,inputWidth:g.channel.width,menuWidth:menuBox.width}));
  }
  await page.setViewportSize({width:1440,height:900});
@@ -65,11 +67,12 @@ try{
   while(await clients()!==n&&Date.now()<deadline)await new Promise(r=>setTimeout(r,50));
   assert.equal(await clients(),n);
  };
- await waitClients(5);
- await page.locator('#edit-avatars').hover();await page.locator('#enable-avatars').uncheck();
- await waitClients(4);
+ // The current defaults enable Wall and Chat, plus the editor connection.
+ await waitClients(3);
  await page.locator('#edit-avatars').hover();await page.locator('#enable-avatars').check();
- await waitClients(5);
+ await waitClients(4);
+ await page.locator('#edit-avatars').hover();await page.locator('#enable-avatars').uncheck();
+ await waitClients(3);
  await channel.fill('fixture_twitch');await toggle.click();
  await page.locator('#live-sources .live-source-chip[data-platform=twitch]').waitFor();
  await choose('youtube');assert.equal(await channel.getAttribute('placeholder'),'YouTube live URL or video ID');

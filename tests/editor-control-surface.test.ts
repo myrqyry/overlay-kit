@@ -14,7 +14,7 @@ describe('editor control surface visual contract',()=>{
   expect(css).toContain('appearance:none');
   expect(css).toContain('.option-tools {');
   expect(css).toContain('position:sticky');
-  expect(css).toContain(".workspace-header {grid-column:1 / -1;grid-row:3;");
+  expect(css).toContain(".workspace-header {grid-column:1 / -1;grid-row:2;");
   expect(css).toContain(".workspace-tab-actions");
   expect(css).not.toContain(".source-copy-chips");
   expect(css).not.toContain(".stage-toolbar");

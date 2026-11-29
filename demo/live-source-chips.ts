@@ -47,7 +47,7 @@ export function createLiveSourceChips({root,menu,onAction,onSelect}:{
   activeKey=key;entry.chip.setAttribute('aria-expanded','true');
   title.textContent=labels[entry.source.platform]+' · '+entry.source.channel;
   menu.hidden=false;position();
-  menu.querySelector<HTMLButtonElement>('button')?.focus();
+  menu.querySelector<HTMLButtonElement>('button')?.focus({preventScroll:true});
  };
  menu.addEventListener('keydown',event=>{
   const items=Array.from(menu.querySelectorAll<HTMLButtonElement>('button'));
@@ -65,7 +65,15 @@ export function createLiveSourceChips({root,menu,onAction,onSelect}:{
   if(activeKey&&!menu.contains(event.target as Node)&&!entries.get(activeKey)?.chip.contains(event.target as Node))close();
  },{signal});
  window.addEventListener('resize',()=>close(),{signal});
- root.addEventListener('scroll',()=>close(),{signal});
+ root.addEventListener('scroll',()=>{
+  const entry=activeKey?entries.get(activeKey):undefined;
+  if(!entry)return;
+  // Focus-induced scrolling can arrive after the popup has opened. Keep
+  // its anchor while any portion of the chip remains in the strip.
+  const chip=entry.chip.getBoundingClientRect(),strip=root.getBoundingClientRect();
+  if(chip.right<=strip.left||chip.left>=strip.right)close();
+  else position();
+ },{signal});
  return {
   render(sources:readonly ViewerSource[],statuses:ReadonlyMap<string,Readiness>,selected:ViewerSource|null,busy:ReadonlySet<string>){
    const wanted=new Set(sources.map(sourceKey));

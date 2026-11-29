@@ -20,6 +20,16 @@ describe('per-source chip readiness and actions',()=>{
    chips.render([twitch,kick],status,kick,new Set());
    expect(root.firstElementChild).toBe(first);
    expect(menu.hidden).toBe(false);
+   vi.spyOn(root,'getBoundingClientRect').mockReturnValue(new DOMRect(0,0,200,24));
+   const chipRect=vi.spyOn(second,'getBoundingClientRect').mockReturnValue(new DOMRect(120,0,70,24));
+   root.dispatchEvent(new Event('scroll'));
+   expect(menu.hidden).toBe(false);
+   expect(menu.style.left).toBe('120px');
+   chipRect.mockReturnValue(new DOMRect(205,0,70,24));
+   root.dispatchEvent(new Event('scroll'));
+   expect(menu.hidden).toBe(true);
+   chipRect.mockReturnValue(new DOMRect(120,0,70,24));
+   second.click();
    menu.querySelector<HTMLButtonElement>('[data-action=reconnect]')!.click();
    expect(action).toHaveBeenCalledWith('reconnect',kick);
    expect(menu.hidden).toBe(true);

@@ -2,9 +2,9 @@
 
 **Make chat part of the scene.**
 
-A self-hosted browser-overlay studio for streamers who want their chat and emotes to look like part of their stream, rather than a generic widget.
+A browser-first overlay studio for streamers who want their chat and emotes to look like part of their stream, rather than a generic widget.
 
-Mix live chat from Twitch, Kick, YouTube and TikTok, design independent Emote Wall and Chat overlays, and use them as browser sources in OBS.
+Mix supported live chat sources, design independent Emote Wall, Chat, Avatars and Events overlays, and use them as browser sources in OBS. [Open the hosted editor](https://myrqyry.github.io/overlay-kit/) for public Twitch and Kick without installing anything; see platform support below for YouTube and TikTok.
 
 ![Emote Wall editor with floating emotes and emoji](docs/media/emote-wall.webp)
 
@@ -33,8 +33,8 @@ Design a chat overlay around your own typography, layout and visual style.
 - Vertical stack, horizontal strip or latest-message-only layouts, with independent message and text alignment.
 - Flexible message widths, floating nameplates, fonts, spacing, opacity and edge fades.
 - Native and third-party emotes, badges, 7TV name paints and supported viewer/source portraits.
-- Name-paint backgrounds and outlines, Paper and Phosphor styles, message and letter animations.
-- Optional repeat-message grouping, compact links and source-scoped moderation.
+- Name-paint backgrounds and outlines, configurable color palettes, message and letter animations.
+- Optional repeat-message grouping with wrapping, color-tinted +username chips, adjustable from 1–50 additional chatters, compact links and source-scoped moderation.
 
 <details>
 <summary>See the standard chat layout</summary>
@@ -45,7 +45,11 @@ Design a chat overlay around your own typography, layout and visual style.
 
 ## Get started
 
-Requires **Node.js 24** and **pnpm 11**. No Docker, separate Chatbus checkout or registry token is required.
+For public Twitch or Kick, open the [browser-only editor](https://myrqyry.github.io/overlay-kit/), choose a source above the settings search, and copy the selected workspace’s browser-source link into OBS. No local server is required.
+
+### Local relay
+
+The local relay requires **Node.js 24** and **pnpm 11**. No Docker, separate Chatbus checkout or registry token is required.
 
 Clone or download this repository, open a terminal in its folder, then run:
 
@@ -58,7 +62,7 @@ Open [http://127.0.0.1:5219](http://127.0.0.1:5219/).
 
 1. Select **Emote wall** or **Chat overlay** in the control room.
 2. Use **Send emote + message** or **Send sample burst** to experiment without connecting a live channel.
-3. Choose a platform in the live-source field, enter your channel or YouTube live video ID/URL, and click the link icon or press Enter. Repeat to add another source.
+3. Choose a platform in the live-source field above the settings search in the left sidebar, enter your channel or YouTube live video ID/URL, and click the link icon or press Enter. Repeat to add another source.
 4. Customize the overlay. Hover its workspace tab (or focus it and press Down) and choose **Copy link**.
 5. In OBS, add a **Browser Source**, paste the copied URL and set the width and height to suit your layout.
 
@@ -244,13 +248,13 @@ See [optional Kick artwork](docs/kick-badges.md#optional-personal-artwork) for a
 
 ## Control room
 
-Each overlay has independent settings and a dedicated browser-source URL. Preview changes, save presets, compare views, export/import settings, and connect or disconnect individual sources without restarting the entire overlay.
+Each overlay has independent settings and a dedicated browser-source URL. The compact header aligns the title with the settings sidebar, leaving more canvas space. Connection controls and per-source readiness chips sit directly above the sticky settings search; click a chip to reconnect or disconnect that source. On phones, open Settings to manage connections and return to Preview for the canvas. Preview changes, save presets, compare views and export/import settings without restarting the entire overlay.
 
 **Avatars and Events** are additional experimental workspaces. They are not required for the Wall or Chat workflow.
 
 ## Project status
 
-Early preview (v0.1.0). Local relay and browser behavior have existing automated and Chromium verification, including documented real-provider checks. Native OBS CEF and sustained high-volume performance still require dedicated verification. The screenshots above were captured from the actual browser editor with synthetic fixtures, not live-stream footage.
+Early preview (v0.1.0). Local relay and browser behavior have existing automated and Chromium verification, including documented real-provider checks. Isolated Linux OBS software-rendered CEF checks cover selected browser-source paths; other OSs, hardware-accelerated CEF and sustained real-world high-volume operation remain unqualified. The screenshots above were captured from the actual browser editor with synthetic fixtures, not live-stream footage.
 
 ## Documentation
 
@@ -259,7 +263,9 @@ Early preview (v0.1.0). Local relay and browser behavior have existing automated
 | [Technical reference](TECHNICAL.md) | Installation details, live relay, provider boundaries, deployment, architecture and historical verification |
 | [Wall materials](docs/wall-materials.md) | Material, color and edge composition |
 | [Motion](docs/motion.md) | Animation and presentation behavior |
-| [Style packs](docs/style-packs.md) | Local presentation styles |
+| [Chat repeats](docs/chat-repeats.md) | Grouped messages, username chips and limits |
+| [Control room and connections](docs/live-source-field.md) | Compact editor layout and per-source actions |
+| [Style packs](docs/style-packs.md) | Trusted local styles and Events materials |
 | [Overlay triggers](docs/overlay-triggers.md) | Command and channel-event effects |
 | [Name paints](docs/name-paints.md) | 7TV name and message paint rendering |
 | [Preview cosmetics](docs/preview-cosmetic-cache.md) | Synthetic previews and local asset cache |

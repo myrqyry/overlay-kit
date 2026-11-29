@@ -1,6 +1,6 @@
 # Unified live source field
 
-The editor uses one rounded field with a platform logo and persistent dropdown chevron,
+The connection controls live at the top of the left settings inspector, immediately above Search settings. On narrow screens, open Settings to reach them. The editor uses one rounded field with a platform logo and persistent dropdown chevron,
 provider-specific input placeholder, and embedded right-hand link/unlink
 action. A tinted 48px selector segment, divider, and chevron (flips when open) communicate that the platform is switchable without adding a text label. The chooser shows platform logos and names, with a checked current
 choice and disabled unavailable platforms; arrow keys, Home/End, Escape,
@@ -35,7 +35,7 @@ Discoverability follow-up: 546 tests, production build and the same Chromium smo
 
 ## Per-source readiness and context actions
 
-The header no longer has aggregate readiness icons. Each configured chip
+Readiness is per-source, not a global header indicator. Each configured chip
 owns connection, emotes and badges indicators with individual state colors,
 accessible descriptions and tooltips. Click or right-click a chip, or press
 Enter/Space/ArrowDown, to open its Reconnect / Disconnect menu; selection
@@ -106,7 +106,7 @@ presets. The main header also hosts the four-panel comparison toggle
 and mobile settings access.
 
 Hover Wall, Chat, Avatars or Events (tap on touch, or press Down arrow on
-a focused tab) to reveal a compact Enabled switch and Copy link action.
+a focused tab) to reveal a compact Enabled switch, Copy link and (in production builds) HTML file action.
 There is no permanent copy-link row. Copy actions use their existing independent
 generated browser-source URLs; regular activation copies the URL and
 shows Copied only after the clipboard operation succeeds. Modifier-click
@@ -122,8 +122,8 @@ without changing the other overlays. Zero page errors. No real account
 or OBS changes. Reproduce with pnpm build and pnpm exec tsx
 tests/manual/header-workspace-smoke.mts.
 
-The editor remembers each preview enable state in local browser storage
-(all enabled initially to preserve existing workspaces). Disabling a
+The editor remembers each preview enable state in local browser storage.
+Wall and Chat are enabled on first visit; Avatars and Events start disabled. Disabling a
 preview navigates its iframe to about:blank, releasing its renderer and
 live subscriptions; edits remain available, and enabling it loads the
 latest settings. Compare omits disabled previews. If all are disabled,
@@ -142,3 +142,33 @@ Final release gate: 554 tests across 100 files, TypeScript, production
 build, and built editor header, local source, and hosted source smokes.
 The connection smokes use isolated provider fixtures, not live accounts
 or deployed Vercel/OBS.
+
+
+## Compact control room
+
+The connection field and horizontally scrolling source chips now share the
+sticky settings search block. They retain the existing source state and
+provider selection across workspace changes. Empty source lists occupy no
+extra row. Click a source chip for its anchored actions; scrolling keeps the
+menu aligned while any of that chip is visible, and closes it when the chip
+leaves the strip. The desktop brand column and inspector share a width
+(305px, or 270px at viewports up to 1000px); the title uses 27px lettering.
+The mobile layout keeps the original title size and uses two compact header
+rows, with connections in the Settings panel.
+
+Measured in Chromium at 1600 × 815, compared with the prior editor:
+header 69→38px, section summaries 44→32px, a typical select row 86→63px,
+search 38→30px, preview canvas 691→736px. The tested text, icon and slider
+sizes were retained; the title increased from 15 to 27px.
+
+Verification: 814 tests across 155 files, TypeScript, hosted, Pages and
+portable builds. Browser geometry checks at 1600/1024/800/390/320px,
+workspace preset/copy/touch checks, and the real loopback HTTP/WebSocket
+source-menu test with synthetic Twitch/TikTok providers passed. No new
+real provider or native OBS qualification was performed for this editor
+layout change. Reproduce with:
+
+- `node tests/manual/editor-density-smoke.mjs` (optional
+  `BASELINE_EDITOR_CSS` points to the previous stylesheet).
+- `pnpm build`, then `pnpm exec tsx tests/manual/header-workspace-smoke.mts`
+  and `pnpm exec tsx tests/manual/live-source-field-smoke.mts`.

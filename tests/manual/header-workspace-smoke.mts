@@ -29,7 +29,7 @@ try{
   await page.setViewportSize({width:w!,height:h!});
   const geometry=await page.evaluate(`(()=>{
    const rect=(s)=>{const r=document.querySelector(s).getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height};};
-   const ids=['.app-chrome','.workspace-header','.chrome-tools','.live-session','.preview-space','.preview-grid'];
+   const ids=['.app-chrome','.workspace-header','.chrome-tools','.workbench-brand','.preview-space','.preview-grid'];
    return {boxes:ids.map(rect),viewport:document.documentElement.scrollWidth,mainChildren:[...document.querySelector('main').children].map(e=>e.id)};
   })()`);
   assert.equal(geometry.viewport,w);
@@ -38,10 +38,17 @@ try{
   for(const id of ['#open-presets','#compare-previews','#open-accounts','#import-all-settings','#export-all-settings']){
    const r=await page.locator(id).boundingBox();assert.ok(r&&r.x>=0&&r.x+r.width<=w!+1,'header action '+id+' '+w);
   }
-  assert.equal(await page.locator('.source-copy-chip:visible').count(),0);
+  assert.equal(await page.locator('a.source-copy-chip:visible').count(),0);
+  if(w!>720){
+   const brand=await page.locator('.workbench-brand').boundingBox(),panel=await page.locator('#overlay-inspector').boundingBox();
+   assert.ok(brand&&panel&&Math.abs(brand.width-panel.width)<1,'brand aligns with sidebar');
+   assert.ok(geometry.boxes[0].height<=40,'compact desktop header');
+   const connection=await page.locator('.live-session').boundingBox(),search=await page.locator('#search-options').boundingBox();
+   assert.ok(connection&&search&&connection.y+connection.height<=search.y&&connection.x>=panel.x&&connection.x+connection.width<=panel.x+panel.width,'connection above search');
+  }else assert.ok(geometry.boxes[0].height<=68,'compact mobile header');
   for(const view of links){
    await page.locator('#edit-'+view).hover();
-   assert.equal(await page.locator('.source-copy-chip:visible').count(),1);
+   assert.equal(await page.locator('a.source-copy-chip:visible').count(),1);
    const chip=page.locator('#'+view+'-url');
    const r=await chip.boundingBox();assert.ok(r&&r.x>=0&&r.x+r.width<=w!+1,'link '+view+' '+w);
    assert.ok(r.width<=100,'copy chip stretched: '+view+' '+r.width+'px at '+w);
@@ -56,6 +63,10 @@ try{
   assert.equal(await page.locator('.preview-card:visible').count(),1);
   if(w!<=720){
    await page.locator('#show-settings').click();assert.ok(await page.locator('#overlay-inspector').isVisible());
+   assert.ok(await page.locator('#live-channel').isVisible());
+   await page.locator('#live-platform-trigger').click();
+   await page.locator('#live-platform-menu').waitFor();
+   await page.keyboard.press('Escape');assert.ok(await page.locator('#live-platform-menu').isHidden());
    await page.locator('#compare-previews').click();assert.ok(await page.locator('#preview-grid').isVisible());
    await page.locator('#compare-previews').click();
   }
