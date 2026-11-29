@@ -82,3 +82,66 @@ describe('chat repeat presentation',()=>{
   f.clear();f.receive(msg('4'));expect(f.snapshot().map(x=>x.id)).toEqual(['4']);f.dispose();
  });
 });
+
+describe('collective repeat name stacks',()=>{
+ const names=(root:HTMLElement)=>Array.from(root.querySelectorAll('.overlay-repeat-names [data-repeat-username]'),n=>n.textContent);
+ it('stacks distinct senders in arrival order without replacing message content or first name',()=>{
+  const root=document.createElement('div');const f=createChatFeed(root,{repeatMode:'count',repeatScope:'channel'});
+  try{
+   f.receive(msg('1'));const row=root.firstElementChild!,body=row.querySelector('.overlay-message-content'),first=row.querySelector('[data-username]');
+   f.receive({...msg('2','hello','bob'),user:{...msg('2','hello','bob').user,id:'b',color:'#ff8800'}});
+   f.receive({...msg('3','hello','Bob'),user:{...msg('3','hello','Bob').user,id:'b'}});
+   f.receive(msg('4','hello','carol'));
+   expect(names(root)).toEqual(['bob','carol']);
+   expect(row.querySelector('[data-repeat-username]')?.getAttribute('style')).toContain('rgb(255, 136, 0)');
+   expect(row.querySelector('.overlay-message-header [data-username]')).toBe(first);
+   expect(row.querySelector('.overlay-message-body > .overlay-repeat-names')).toBe(row.querySelector('.overlay-repeat-names'));
+   expect(row.querySelector('.overlay-message-body')?.lastElementChild?.className).toBe('overlay-repeat-names');
+   expect(row.querySelector('.overlay-message-content')).toBe(body);
+   expect(f.snapshot()).toHaveLength(1);
+   f.configure({repeatShowCount:false});expect(names(root)).toEqual(['bob','carol']);
+   f.configure({repeatStackNames:false});expect(root.querySelector('.overlay-repeat-names')).toBeNull();expect(row.querySelector('[data-username]')).toBe(first);
+   f.configure({repeatStackNames:true});expect(names(root)).toEqual(['bob','carol']);
+   f.configure({nameplateStyle:'floating',showChannel:true});f.refreshAppearance();expect(names(root)).toEqual(['bob','carol']);
+   f.configure({showNames:false});f.refreshAppearance();expect(names(root)).toEqual([]);
+   f.configure({showNames:true});f.refreshAppearance();expect(names(root)).toEqual(['bob','carol']);
+   f.removeUser({username:'bob',sourceId:'twitch:room'});expect(f.snapshot()).toHaveLength(0);
+  }finally{f.dispose();}
+ });
+ it('bounds visible names independently of the counter, retaining overflow moderation',()=>{
+  const root=document.createElement('div');const f=createChatFeed(root,{repeatMode:'count',repeatScope:'channel',repeatShowCount:false,deleteEffect:'none'});
+  try{
+   for(let i=0;i<8;i++)f.receive(msg(String(i),'hello','viewer'+i));
+   expect(names(root)).toEqual(['viewer1','viewer2','viewer3','viewer4']);
+   expect(root.querySelector('.overlay-repeat-more')?.textContent).toBe('+3 more');
+   f.receive(msg('repeat','hello','viewer7'));expect(root.querySelector('.overlay-repeat-more')?.textContent).toBe('+3 more');
+   f.configure({repeatNameLimit:2});expect(names(root)).toEqual(['viewer1','viewer2']);
+   expect(root.querySelector('.overlay-repeat-more')?.textContent).toBe('+5 more');
+   f.configure({repeatNameLimit:7});expect(names(root)).toEqual(['viewer1','viewer2','viewer3','viewer4','viewer5','viewer6','viewer7']);
+   expect(root.querySelector('.overlay-repeat-more')).toBeNull();
+   f.configure({showTimestamp:true});f.refreshAppearance();
+   expect(root.querySelector('.overlay-message-body')?.lastElementChild?.className).toBe('overlay-repeat-names');
+   f.configure({repeatNameLimit:1});
+   expect(names(root)).toEqual(['viewer1']);
+   f.removeUser({username:'viewer7',sourceId:'twitch:room'});expect(f.snapshot()).toHaveLength(0);
+  }finally{f.dispose();}
+ });
+ it('keeps storage and visible names bounded at the maximum and removes an overflow sender',()=>{
+  const root=document.createElement('div');const f=createChatFeed(root,{repeatMode:'count',repeatScope:'channel',repeatNameLimit:20,deleteEffect:'none'});
+  try{
+   for(let i=0;i<30;i++)f.receive(msg(String(i),'hello','viewer'+i));
+   expect(names(root)).toHaveLength(20);
+   expect(root.querySelector('.overlay-repeat-more')?.textContent).toBe('+9 more');
+   f.configure({repeatNameLimit:1000});expect(names(root)).toHaveLength(20);
+   f.configure({repeatNameLimit:2});expect(names(root)).toEqual(['viewer1','viewer2']);
+   f.configure({repeatNameLimit:20});expect(names(root)).toHaveLength(20);
+   f.removeMessage('29');expect(f.snapshot()).toHaveLength(0);
+  }finally{f.dispose();}
+ });
+ it('preserves option through chat URLs',()=>{
+  const settings=normalizeOptions({repeatScope:'channel',repeatStackNames:false,repeatNameLimit:12});
+  expect(readOptions('?'+writeOptions(settings,'chat'),'chat')).toMatchObject({repeatStackNames:false,repeatNameLimit:12});
+  expect(normalizeOptions({repeatNameLimit:1000}).repeatNameLimit).toBe(20);
+  expect(normalizeOptions({repeatNameLimit:-1}).repeatNameLimit).toBe(1);
+ });
+});

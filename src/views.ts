@@ -3,7 +3,7 @@ import {createResizePool} from './resize-pool';
 import {createRepeatDetector,type RepeatMatch,type RepeatSenderScope,type RepeatObservation} from '@myrqyry/chatbus';
 import {createChatEdgeTreatment,type ChatEdgeFadeSettings} from './chat-edge-fade';
 import type { DisplayMessage, EmoteArtwork,DisplayBadge,DisplayNamePaint } from './chatbus';
-import { createChatMessageElement, createEmoteArtwork, extractEmotes, setChatBadgeImages, setChatMessageBackground, setChatMessageTextColor, setChatNamePaint, safeColor, updateChatMentionColors, observeFloatingNameplateNotch, stopFloatingNameplateNotch, syncFloatingNameplateNotch, updateChatVisualAppearance, syncChatIdentityContrast, syncMessagePaintGeometry, type ChatAppearance } from './renderers';
+import { createChatMessageElement, createEmoteArtwork, extractEmotes, setChatBadgeImages, setChatMessageBackground, setChatMessageTextColor, setChatNamePaint, safeColor, updateChatMentionColors, observeFloatingNameplateNotch, stopFloatingNameplateNotch, syncFloatingNameplateNotch, updateChatVisualAppearance, syncChatIdentityContrast, syncMessagePaintGeometry, syncRepeatNameStack, type ChatAppearance } from './renderers';
 import { emojiImageUrl, splitEmojiText, type WallEmojiService } from './emoji-service';
 import { createScene, type OverflowPolicy } from './scene';
 import { startChatExit } from './chat-motion';
@@ -42,6 +42,8 @@ export interface ChatFeedSettings extends ViewSettings, ChatAppearance, ChatEdge
   repeatScope?: RepeatSenderScope;
   repeatWindowMs?: number;
   repeatShowCount?: boolean;
+  repeatStackNames?: boolean;
+  repeatNameLimit?: number;
   stylePack?: string;
   spacing?: number;
   padding?: number;
@@ -355,7 +357,7 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
   const makeRepeats=()=>createRepeatDetector({match:layoutSettings.repeatMatch,
     senderScope:layoutSettings.repeatScope,windowMs:clamp(layoutSettings.repeatWindowMs??15000,1000,120000,15000)});
   let repeats=makeRepeats();
-  const grouped=new Map<string,{observation:RepeatObservation;members:Map<string,Pick<DisplayMessage['user'],'id'|'username'>>;scope:string}>();
+  const grouped=new Map<string,{observation:RepeatObservation;members:Map<string,Pick<DisplayMessage['user'],'id'|'username'>>;names:Map<string,Pick<DisplayMessage['user'],'name'|'color'>>;scope:string}>();
   const aliases=new Map<string,string>();
   const releaseGroup=(id:string)=>{
     const group=grouped.get(id);
@@ -364,10 +366,17 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
     grouped.delete(id);
     repeats.forget(group.scope,id);
   };
-  const paintRepeat=(id:string,element:HTMLElement)=>{
+  const paintRepeat=(id:string,element:HTMLElement,updateNames=true)=>{
     const group=grouped.get(id);
+    if(updateNames&&rowPresentation.has(element)){
+      const visible=group&&layoutSettings.repeatStackNames!==false&&group.observation.uniqueSenderCount>1;
+      const limit=Math.round(clamp(layoutSettings.repeatNameLimit??4,1,20,4));
+      const names=visible?[...group.names.values()].slice(1,limit+1):[];
+      syncRepeatNameStack(element,appearance,names,
+        visible?Math.max(0,group.observation.uniqueSenderCount-1-names.length):0);
+    }
     let badge=element.querySelector<HTMLElement>('.overlay-repeat-count');
-    if(!group||layoutSettings.repeatShowCount===false){badge?.remove();delete element.dataset.repeatBadge;return;}
+    if(!group||layoutSettings.repeatShowCount===false){badge?.remove();delete element.dataset.repeatBadge;if(updateNames&&!resizePool.available)syncFloatingNameplateNotch(element);return;}
     if(!badge){
       badge=document.createElement('span');
       badge.className='overlay-repeat-count';
@@ -377,6 +386,7 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
     const {count,uniqueSenderCount}=group.observation;
     badge.textContent='×'+count+(uniqueSenderCount>1?' · '+uniqueSenderCount+' chatters':'');
     badge.setAttribute('aria-label',count+' repeated messages from '+uniqueSenderCount+' chatters');
+    if(updateNames&&!resizePool.available)syncFloatingNameplateNotch(element);
   };
   const repeatInput=(message:DisplayMessage)=>{
     // Do not collapse replies, reward/paid messages, or special message traits.
@@ -518,15 +528,20 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
               scene.patch(id,value=>{first=value;});
               if(first){
                 const representative:DisplayMessage=first;
-                group={scope:input.scope,observation,members:new Map([[id,{id:representative.user.id,username:representative.user.username}]])};
+                group={scope:input.scope,observation,members:new Map([[id,{id:representative.user.id,username:representative.user.username}]]),
+                  names:new Map([[repeatInput(representative)!.sender,{name:representative.user.name,color:representative.user.color}]])};
                 grouped.set(id,group);
               }
             }
             if(group){
+              const grew=observation.uniqueSenderCount!==group.observation.uniqueSenderCount||group.members.size===1;
               group.observation=observation;
+              if(group.names.size<21&&!group.names.has(input.sender))group.names.set(input.sender,{name:message.user.name,color:message.user.color});
               group.members.set(message.id,{id:message.user.id,username:message.user.username});
               aliases.set(message.id,id);
-              scene.patch(id,(_value,element)=>paintRepeat(id,element));
+              if(grew)reflow.beforeChange();
+              scene.patch(id,(_value,element)=>paintRepeat(id,element,grew));
+              if(grew){reflow.afterChange();schedulePrune();}
               scene.touch(id,{refresh:layoutSettings.repeatMode!=='count',bump:layoutSettings.repeatMode==='bump'});
               observeAuthor(message,scene);
               return true;
@@ -559,8 +574,11 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
         patch[key]!==undefined&&patch[key]!==layoutSettings[key]);
       layoutSettings = { ...layoutSettings, ...patch };
       if(resetRepeats)repeats=makeRepeats();
-      if(patch.repeatShowCount!==undefined)for(const id of grouped.keys())
-        scene.patch(id,(_value,element)=>paintRepeat(id,element));
+      if(patch.repeatShowCount!==undefined||patch.repeatStackNames!==undefined||patch.repeatNameLimit!==undefined){
+        reflow.beforeChange();
+        for(const id of grouped.keys())scene.patch(id,(_value,element)=>paintRepeat(id,element));
+        reflow.afterChange();
+      }
       // Keep older callers using configure({stripRows:'single'}) functional.
       if(patch.stripRows!==undefined && patch.newLineAfterUsername===undefined){
         appearance.newLineAfterUsername=patch.stripRows!=='single';

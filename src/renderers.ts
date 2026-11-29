@@ -1143,8 +1143,48 @@ export function syncChatIdentityContrast(root:HTMLElement,message:DisplayMessage
     if(message.user.namePaint)delete name.dataset.identityOutline;
     else applyIdentityColor(name,safeColor(message.user.color),enabled,background,root.dataset.nameplate==='floating');
   }
+  for(const span of Array.from(root.querySelectorAll<HTMLElement>('[data-repeat-username]')))
+    applyIdentityColor(span,span.dataset.rawIdentityColor,enabled,background,false);
   for(const span of Array.from(root.querySelectorAll<HTMLElement>('[data-mention="true"]')))
     applyIdentityColor(span,span.dataset.rawIdentityColor,enabled,background,false,true);
+}
+/** Preserve the primary name/paint DOM and place bounded additional identities
+ * beneath the message body. No remote cosmetic artwork is acquired here. */
+export function syncRepeatNameStack(root:HTMLElement,appearance:ChatAppearance,
+  extra:readonly Pick<DisplayMessage['user'],'name'|'color'>[],overflow:number):void {
+  const body=root.querySelector<HTMLElement>('.overlay-message-body');
+  if(!body)return;
+  let stack=body.querySelector<HTMLElement>(':scope > .overlay-repeat-names');
+  if(!extra.length&&!overflow||appearance.showNames===false){
+    stack?.remove();
+    delete root.dataset.repeatNames;
+    return;
+  }
+  if(!stack){
+    stack=document.createElement('div');
+    stack.className='overlay-repeat-names';
+    body.append(stack);
+  }
+  root.dataset.repeatNames='true';
+  let additional=stack.querySelector<HTMLElement>(':scope > .overlay-repeat-additional');
+  if(!additional){additional=document.createElement('span');additional.className='overlay-repeat-additional';stack.append(additional);}
+  const labels=Array.from(additional.querySelectorAll<HTMLElement>('[data-repeat-username]'));
+  for(let i=0;i<extra.length;i++){
+    const user=extra[i]!,node=labels[i]??document.createElement('strong');
+    node.dataset.repeatUsername='true';node.dir='auto';
+    const label=boundedMetadata(user.name,80);
+    if(node.textContent!==label)node.textContent=label;
+    const color=safeColor(user.color);
+    if(color)node.dataset.rawIdentityColor=color;else delete node.dataset.rawIdentityColor;
+    applyIdentityColor(node,color,appearance.identityContrast===true,root.dataset.identityBackground,false);
+    if(!labels[i])additional.append(node);
+  }
+  for(const stale of labels.slice(extra.length))stale.remove();
+  let more=stack.querySelector<HTMLElement>('.overlay-repeat-more');
+  if(overflow>0){
+    if(!more){more=document.createElement('span');more.className='overlay-repeat-more';stack.append(more);}
+    const label='+'+overflow+' more';if(more.textContent!==label)more.textContent=label;
+  }else more?.remove();
 }
 function chatEmoteHeight(message:DisplayMessage,appearance:ChatAppearance):number{
   const base=between(appearance.emoteSize,36,12,160);
@@ -1180,7 +1220,7 @@ function syncChatTimestamp(root:HTMLElement,message:DisplayMessage,appearance:Ch
   if(!text){existing?.remove();return;}
   const time=existing??document.createElement('time');
   time.dir='auto';time.dateTime=new Date(message.timestamp).toISOString();time.textContent=text;
-  if(!existing)body.append(time);
+  if(!existing)body.insertBefore(time,body.querySelector(':scope > .overlay-repeat-names'));
 }
 /** Update only presentation-owned nodes. Never replace the message body,
  * emote images, letter spans, caret, or name-paint identity. */

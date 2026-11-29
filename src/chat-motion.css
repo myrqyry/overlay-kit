@@ -569,3 +569,20 @@
 .overlay-chat-message[data-phase="exiting"][data-letter-exit]:not([data-letter-exit="none"]) .overlay-letter {
   animation-timing-function:var(--chat-exit-ease);
 }
+
+/* Additional repeat participants belong below the message, not the
+   primary nameplate. Keep the ordinary inline and floating header flow. */
+.overlay-repeat-names,.overlay-repeat-additional {
+  display:flex; flex-direction:column; align-items:flex-start;
+  min-width:0; max-width:100%;
+}
+.overlay-repeat-names {margin-top:.2em;font-size:.85em;line-height:1.25;}
+.overlay-chat-message[data-text-align="right"] .overlay-repeat-names,
+.overlay-chat-message[data-text-align="right"] .overlay-repeat-additional {align-items:flex-end;}
+.overlay-chat-message[data-text-align="center"] .overlay-repeat-names,
+.overlay-chat-message[data-text-align="center"] .overlay-repeat-additional {align-items:center;}
+.overlay-repeat-additional,.overlay-repeat-additional > [data-repeat-username] {min-width:0;max-width:100%;}
+.overlay-repeat-additional > [data-repeat-username] {
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:isolate;
+}
+.overlay-repeat-more {font-size:.85em;opacity:.8;white-space:nowrap;}

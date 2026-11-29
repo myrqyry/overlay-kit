@@ -138,6 +138,8 @@ export interface OverlayOptions {
   repeatScope: 'sender' | 'channel';
   repeatWindow: number;
   repeatShowCount: boolean;
+  repeatStackNames: boolean;
+  repeatNameLimit: number;
   nameplateStyle: 'inline' | 'floating';
   newLineAfterUsername: boolean;
   /** Historical Horizontal Strip single/double choice, retained for migration. */
@@ -193,7 +195,7 @@ export const DEFAULT_OPTIONS: Readonly<OverlayOptions> = Object.freeze({
   font: 20, usernameSize:0, identityContrast:false,textColorSource:'theme', fontFamily: 'system', googleFont: '', showBadges: true,
   showPlatformBadges:true,showSourceBadges:true,showViewerBadges:true,showRoleBadges:true,
   showSubscriberBadges:true,showGifterBadges:true,showCosmeticBadges:true,showNames: true,
-  showTimestamp: false, timestampFormat:'locale',showChannel:false,jumboEmotes:'off', showReplies:false,showMessageTraits:false,showCheerBits:false, linkDisplay:'compact', align: 'left', textAlign:'left', vertical: 'bottom', chatLayout: 'stack', repeatMode:'off',repeatMatch:'exact',repeatScope:'sender',repeatWindow:15,repeatShowCount:true, nameplateStyle:'inline', newLineAfterUsername:true, stripRows: 'double', chatStyle: 'plain',
+  showTimestamp: false, timestampFormat:'locale',showChannel:false,jumboEmotes:'off', showReplies:false,showMessageTraits:false,showCheerBits:false, linkDisplay:'compact', align: 'left', textAlign:'left', vertical: 'bottom', chatLayout: 'stack', repeatMode:'off',repeatMatch:'exact',repeatScope:'sender',repeatWindow:15,repeatShowCount:true,repeatStackNames:true,repeatNameLimit:4, nameplateStyle:'inline', newLineAfterUsername:true, stripRows: 'double', chatStyle: 'plain',
   spacing: 8, padding: 18, maxMessageWidth:0, uniformMessageWidth:false, lineHeight: 1.45,
   backgroundAlpha: 72, messageBackground:'theme', messagePaintBlur:0, messageOutline:0, radius: 12, edgeFade:0, edgeFadeStyle:'linear', edgeFadeUnit:'percent', edgeFadePixels:120, edgeFadeOpacity:0, edgeFadeHold:0, edgeFadeSteps:4, edgeFadePattern:'none', edgeFadePatternSize:6, stroke: 0, shadow: 'soft',
   enter: 'rise', exit: 'fade', enterMs: 320, exitMs: 260,
@@ -334,6 +336,8 @@ export const OPTION_DEFINITIONS: readonly OptionDefinition[] = [
   { key:'repeatMatch', query:'repeatMatch', section:'Chat • Content', kind:'select', label:'Repeat matching', hint:'Exact preserves capitalization. Normalized matches plain text case and spacing. Near additionally allows one edit in longer plain text. Emote and media identity remains exact.', choices:[{value:'exact',label:'Exact'},{value:'normalized',label:'Normalized'},{value:'near',label:'Near match'}] },
   { key:'repeatScope', query:'repeatScope', section:'Chat • Content', kind:'select', label:'Repeat participants', hint:'Same sender or everyone in the same source. Different sources are never merged.', choices:[{value:'sender',label:'Same sender'},{value:'channel',label:'Everyone in channel'}] },
   { key:'repeatWindow', query:'repeatWindow', section:'Chat • Content', kind:'range', label:'Repeat window', hint:'Seconds of inactivity before a new repeat group begins.', min:1,max:120,step:1,unit:'s' },
+  { key:'repeatStackNames', query:'repeatNames', section:'Chat • Content', kind:'toggle', label:'Stack repeat usernames', hint:'For everyone-in-channel repeats, list additional distinct chatters beneath the shared message.' },
+  { key:'repeatNameLimit', query:'repeatNameLimit', section:'Chat • Content', kind:'range', label:'Additional username limit', hint:'Maximum number of additional names under a repeated message. Remaining chatters appear as +N more.', min:1,max:20,step:1 },
   { key:'repeatShowCount', query:'repeatCount', section:'Chat • Content', kind:'toggle', label:'Show repeat counter', hint:'Show the number of messages and, in collective mode, distinct chatters in the group.' },
   { key:'align', query:'align', section:'Chat • Layout', kind:'select', label:'Message alignment', hint:'Place the whole message bubble at the left, center, or right edge of the chat canvas. Independent of the text inside it.', choices:choices('left','center','right') },
   { key:'maxMessageWidth', query:'maxMessageWidth', section:'Chat • Layout', kind:'range', label:'Max message width', hint:'Cap the width of each message bubble in pixels. Zero uses the existing layout limit. Longer chat wraps instead of reducing text size; Horizontal Strip wraps when a cap is set.', min:0, max:1920, step:10, unit:'px' },

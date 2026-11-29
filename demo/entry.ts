@@ -62,7 +62,7 @@ const chatSettings=(value:OverlayOptions)=>({
   edgeFadeStyle:value.edgeFadeStyle,edgeFadeUnit:value.edgeFadeUnit,edgeFadePixels:value.edgeFadePixels,
   edgeFadeOpacity:value.edgeFadeOpacity,edgeFadeHold:value.edgeFadeHold,edgeFadeSteps:value.edgeFadeSteps,edgeFadePattern:value.edgeFadePattern,edgeFadePatternSize:value.edgeFadePatternSize,
   align:value.align,textAlign:value.textAlign,vertical:value.vertical,layout:value.chatLayout,nameplateStyle:value.nameplateStyle,newLineAfterUsername:value.newLineAfterUsername,stripRows:value.stripRows,
-  repeatMode:value.repeatMode,repeatMatch:value.repeatMatch,repeatScope:value.repeatScope,repeatWindowMs:value.repeatWindow*1000,repeatShowCount:value.repeatShowCount,
+  repeatMode:value.repeatMode,repeatMatch:value.repeatMatch,repeatScope:value.repeatScope,repeatWindowMs:value.repeatWindow*1000,repeatShowCount:value.repeatShowCount,repeatStackNames:value.repeatStackNames,repeatNameLimit:value.repeatNameLimit,
   stylePack:value.chatStyle,spacing:value.spacing,padding:value.padding,maxMessageWidth:value.maxMessageWidth,uniformMessageWidth:value.uniformMessageWidth,
   enter:value.enter,exit:value.exit,enterMs:value.enterMs,exitMs:value.exitMs,
   deleteEffect:value.deleteEffect,deleteMs:value.deleteMs,
