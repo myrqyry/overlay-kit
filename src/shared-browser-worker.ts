@@ -59,7 +59,7 @@ scope.onconnect=event=>{
     try{port.postMessage({type:'expired'});}finally{close();}
    },twitch??(apiKey&&fingerprint?{apiKey,fingerprint}:undefined),()=>{
     try{port.postMessage({type:'revoked'});}finally{close();}
-   });
+   },data.recentChat===true);
    if(closed){subscription.dispose();return;}
    port.postMessage({type:'ready'});
   }catch{if(!closed)try{port.postMessage({type:'error'});}finally{close();}}

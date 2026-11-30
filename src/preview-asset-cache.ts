@@ -184,8 +184,8 @@ export function createPreviewAssetLibrary(options:PreviewAssetLibraryOptions={})
       if(event.type==='badges'||event.type==='identity'){
         const item=tracked.get(event.messageId);
         if(!item)return false;
-        item.badges=sanitizedBadges(event.badges);
-        if(event.type==='identity'&&event.namePaint)item.paint=sanitizedPaint(event.namePaint);
+        if(event.badges!==undefined)item.badges=sanitizedBadges(event.badges);
+        if(event.type==='identity'&&event.namePaint!==undefined)item.paint=sanitizedPaint(event.namePaint);
         return save(item);
       }
       if(event.type==='delete')return remove((_,id)=>id===event.messageId);

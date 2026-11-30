@@ -121,9 +121,12 @@ export function createLiveHub(
           ...(sourceAvatarColor?{color:sourceAvatarColor}:{}),
           tooltip:channel+' on '+(platform==='twitch'?'Twitch':'Kick'),
         }] : [];
+      // Retain independent native and cosmetic identities for the renderer.
+      // FFZ replacement hints are presentation preferences, not role revocation.
       const resolveBadges = (refs:BadgeRef[],preexisting:Badge[],cosmetics?:ResolvedCosmetics) =>
-        mergeBadges(preexisting,badgeCatalog?.resolve(refs) ?? [],
-          kickBadgeCatalog?.resolve(refs) ?? [],cosmetics?.badges ?? []);
+        mergeBadges(...[preexisting,badgeCatalog?.resolve(refs) ?? [],
+          kickBadgeCatalog?.resolve(refs) ?? [],cosmetics?.badges ?? []].map(group=>
+            group.map(badge=>badge.replaces?{...badge,replaces:undefined}:badge)));
       const displayBadges = (items:Badge[],refs:BadgeRef[]=[],username?:string,viewerUrl?:string) => [
         ...sourceAvatarBadge(),
         ...(viewerUrl && username && username.toLowerCase()!==channel ? [{

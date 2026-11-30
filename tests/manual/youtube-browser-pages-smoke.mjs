@@ -38,7 +38,7 @@ try{
  await editor.waitForFunction(()=>document.querySelector('#live-status')?.textContent?.includes('Browser-direct'));
  await editor.locator('#live-platform').selectOption('youtube',{force:true});
  await editor.locator('#live-channel').fill(video);
- await editor.locator('#live-toggle').click();
+ await editor.locator('#live-preview-enabled').check();await editor.locator('#live-toggle').click();
  await editor.waitForFunction(()=>document.querySelector('#live-status')?.textContent?.includes('restricted Data API key'));
  assert.equal(lookups,0);assert.equal(polls,0);
  await editor.locator('#open-accounts').click();

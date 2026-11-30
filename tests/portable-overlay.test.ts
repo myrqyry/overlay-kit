@@ -15,6 +15,15 @@ describe('portable overlay snapshots',()=>{
   const doc=new DOMParser().parseFromString(html,'text/html');
   expect(doc.body.dataset.view).toBe('chat');expect(doc.body.dataset.portableQuery).toBe(q);
  });
+ it('embeds only explicitly paired, selected local scopes in a private HTML snapshot',()=>{
+  const endpoint='http://127.0.0.1:5220/events?token='+'a'.repeat(64);
+  const q=createPortableQuery('chat','?nativeLocal=secret',[{platform:'twitch',channel:'room'}],{provider:'auto',grants:[{channel:'twitch:room',endpoint}]});
+  expect(new URLSearchParams(q).getAll('nativeLocal')).toEqual([JSON.stringify({channel:'twitch:room',endpoint})]);
+  expect(q).not.toContain('secret');
+  expect(()=>createPortableQuery('chat','',[{platform:'twitch',channel:'room'}],{provider:'auto',grants:[{channel:'twitch:other',endpoint}]})).toThrow(/scope|channel/i);
+  expect(()=>createPortableQuery('chat','',[{platform:'twitch',channel:'room'}],{provider:'chatterino',grants:[]})).toThrow(/pair/i);
+  expect(createPortableQuery('chat','?nativeLocal=secret',[{platform:'twitch',channel:'room'}])).not.toContain('nativeLocal');
+ });
  it('rejects unsupported providers rather than silently dropping their chat',()=>{
   expect(()=>createPortableQuery('events','',[{platform:'youtube',channel:'jfKfPfyJRdk'}])).toThrow(/YouTube|youtube/);
   expect(()=>createPortableQuery('wall','',[{platform:'tiktok',channel:'example'}])).toThrow(/TikTok|tiktok/);

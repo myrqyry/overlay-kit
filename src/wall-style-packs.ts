@@ -1,8 +1,9 @@
+import {mountBoilingInk} from './wall-boiling-ink';
 import {createLocalStyleRegistry,type LocalStylePack} from './style-pack-registry';
 
 /** Emote-wall material treatments, separate from motion/placement/lifetime. */
 export type WallStylePack=LocalStylePack;
-export type BuiltinWallStyle='original'|'cut-paper'|'ink-wash'|'holo-foil';
+export type BuiltinWallStyle='original'|'cut-paper'|'ink-wash'|'holo-foil'|'boiling-ink';
 
 let nextInkFilter=0;
 /** One local filter per wall. The color stays with real image layers; only
@@ -122,6 +123,7 @@ const builtin:readonly WallStylePack[]=Object.freeze([
   Object.freeze({id:'original',name:'Original',description:'Raw emote artwork with no added material effects.'}),
   Object.freeze({id:'cut-paper',name:'Cut Paper',description:'Silhouette-following paper lift and soft physical shadow, not a rectangular frame.'}),
   Object.freeze({id:'ink-wash',name:'Ink Wash',description:'Subtle desaturated pigment, soft ink edge and translucent print softness.',mount:mountInkWash}),
+  Object.freeze({id:'boiling-ink',name:'Boiling Ink',description:'Hand-drawn four-pose ink wobble with visibility-aware motion.',mount:mountBoilingInk}),
   Object.freeze({id:'holo-foil',name:'Holo Foil',description:'Subtle spectral foil flecks clipped to the complete emote silhouette; no movement of artwork layers.',mount:mountHoloFoil}),
 ]);
 const registry=createLocalStyleRegistry('wallStyle',builtin);

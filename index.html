@@ -110,7 +110,18 @@
                 <span id="live-toggle-icon" data-mingcute="link"></span>
               </button>
             </div>
-            <div id="live-sources" class="live-source-chips" aria-label="Connected chat sources"></div>
+            <label id="live-preview-control" class="native-pair-option" hidden><input id="live-preview-enabled" type="checkbox"> Live chat preview</label>
+            <div id="native-source-preferences" class="native-source-preferences" hidden>
+              <span class="native-detected">Chatterino detected</span>
+              <label for="native-shared-channel">Shared channels</label>
+              <select id="native-shared-channel" aria-label="Shared Chatterino channels"><option value="">Choose a shared channel</option></select>
+              <button id="add-native-channel" type="button" disabled>Add</button>
+              <span id="native-catalog-notice" class="native-catalog-notice" hidden></span>
+              <label for="chat-provider">Chat feed</label>
+              <select id="chat-provider" aria-label="Preferred chat feed"><option value="auto">Automatic</option><option value="chatbus">Chatbus</option><option value="chatterino">Chatterino</option></select>
+              <label class="native-pair-option" title="Explicitly include channel-scoped read-only local access in downloaded HTML. Keep paired files private."><input id="pair-native-html" type="checkbox"> Pair downloaded HTML</label>
+            </div>
+            <div id="live-sources" class="live-source-chips" aria-label="Selected chat sources"></div>
             <div id="live-source-menu" class="live-source-menu" role="menu" aria-label="Chat source actions" hidden></div>
             <span id="live-status" class="sr-only" role="status">Checking live source…</span>
           </div>

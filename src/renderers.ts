@@ -157,6 +157,9 @@ export interface ChatAppearance {
   emojiService?: EmojiService;
   showBadges?: boolean;
   showPlatformBadges?: boolean;
+  badgeOrder?: 'provider' | 'grouped';
+  ffzBotPair?: boolean;
+  platformStripe?: boolean;
   showSourceBadges?: boolean;
   showViewerBadges?: boolean;
   showRoleBadges?: boolean;
@@ -367,20 +370,43 @@ export function extractEmotes(message: DisplayMessage): EmoteArtwork[] {
   return message.parts.flatMap(part => part.type === 'emote' ? [part.emote] : []);
 }
 /** Classify stable normalized badge metadata, not translated display text or URLs. */
+type BadgeCategory='source'|'viewer'|'role'|'subscriber'|'gifter'|'cosmetic';
+const ROLE_ORDER=['broadcaster','staff','admin','lead_moderator','moderator','mod','vip','verified','partner','bot'];
+const GIFT_IDS=new Set(['sub_gifter','gifter','gift','subgift','submysterygift']);
+const SUB_IDS=new Set(['subscriber','founder','sub']);
+const COSMETIC_PROVIDERS=new Set(['7tv','bttv','ffz','chatterino']);
+const CATEGORY_ORDER:Record<BadgeCategory,number>={source:0,viewer:1,role:2,subscriber:3,gifter:4,cosmetic:5};
+function badgeCategory(badge:DisplayBadge):BadgeCategory{
+  const provider=badge.provider?.toLowerCase()??'',id=badge.id?.toLowerCase()??'';
+  if(provider==='twitch-source'||provider==='kick-source')return 'source';
+  if(provider==='twitch-user'||provider==='kick-user')return 'viewer';
+  if(COSMETIC_PROVIDERS.has(provider))return 'cosmetic';
+  if(GIFT_IDS.has(id))return 'gifter';
+  if(SUB_IDS.has(id))return 'subscriber';
+  if(provider==='kick'&&!ROLE_ORDER.includes(id))return 'cosmetic';
+  return 'role';
+}
 export function badgeVisible(badge:DisplayBadge,appearance:ChatAppearance={}):boolean {
   if(appearance.showBadges===false)return false;
-  const provider=badge.provider?.toLowerCase()??'';
-  const id=badge.id?.toLowerCase()??'';
-  if(provider==='twitch-source'||provider==='kick-source')return appearance.showSourceBadges!==false;
-  if(provider==='twitch-user')return appearance.showViewerBadges!==false;
-  if(['sub_gifter','gifter','gift','subgift','submysterygift'].includes(id))
-    return appearance.showGifterBadges!==false;
-  if(['subscriber','founder','sub'].includes(id))
-    return appearance.showSubscriberBadges!==false;
-  if(['7tv','bttv','ffz'].includes(provider))return appearance.showCosmeticBadges!==false;
-  if(provider==='kick' && !['moderator','mod','vip','verified','broadcaster','staff','admin','bot','partner'].includes(id))
-    return appearance.showCosmeticBadges!==false;
-  return appearance.showRoleBadges!==false;
+  switch(badgeCategory(badge)){
+    case 'source':return appearance.showSourceBadges!==false;
+    case 'viewer':return appearance.showViewerBadges!==false;
+    case 'role':return appearance.showRoleBadges!==false;
+    case 'subscriber':return appearance.showSubscriberBadges!==false;
+    case 'gifter':return appearance.showGifterBadges!==false;
+    case 'cosmetic':return appearance.showCosmeticBadges!==false;
+  }
+}
+function visibleBadges(badges:readonly DisplayBadge[],appearance:ChatAppearance):DisplayBadge[]{
+  const visible=badges.slice(0,50).filter(badge=>badgeVisible(badge,appearance));
+  if(appearance.badgeOrder!=='grouped')return visible;
+  const rank=(badge:DisplayBadge)=>{
+    const group=badgeCategory(badge);
+    const role=group==='role'?ROLE_ORDER.indexOf(badge.id?.toLowerCase()??''):-1;
+    return CATEGORY_ORDER[group]*32+(group==='role'?(role<0?ROLE_ORDER.length:role):0);
+  };
+  // Stable sort preserves provider ordering within equal-priority groups.
+  return visible.map(badge=>({badge,rank:rank(badge)})).sort((a,b)=>a.rank-b.rank).map(x=>x.badge);
 }
 /** Preserve label occupancy through late badge/identity patches without
  * rebuilding a live message or leaving a phantom floating header gap.
@@ -534,7 +560,10 @@ export function setChatBadgeImages(
   const container=element.querySelector<HTMLElement>('[data-badge-container]');
   if(!container)return;
   const nodes:HTMLElement[]=[];
-  for(const badge of badges.slice(0,50).filter(badge=>badgeVisible(badge,appearance))) {
+  let bot:HTMLImageElement|undefined,role:HTMLImageElement|undefined;
+  let rolePriority=Infinity;
+  const pairRoles=['broadcaster','lead_moderator','moderator','vip'];
+  for(const badge of visibleBadges(badges,appearance)) {
     const fallback=()=>{
       if(!badge.text || badge.text.length>24 || !/^[A-Z0-9 ]+$/.test(badge.text))return undefined;
       const chip=document.createElement('span');
@@ -562,18 +591,53 @@ export function setChatBadgeImages(
         const header=container.closest<HTMLElement>('.overlay-message-header');
         if(header)syncChatHeaderOccupancy(header);
       },{once:true});
+      if(appearance.ffzBotPair===true){
+        // FFZ's current public catalog assigns ID 2 to its bot cosmetic.
+        // Require the real provider + ID and a visible native Twitch role.
+        if(!bot&&badge.provider==='ffz'&&badge.id==='2')bot=img;
+        if(badge.provider==='twitch'){
+          const priority=pairRoles.indexOf(badge.id??'');
+          if(priority>=0&&priority<rolePriority){role=img;rolePriority=priority;}
+        }
+      }
       nodes.push(img);continue;
     }
     const chip=fallback();if(chip)nodes.push(chip);
+  }
+  if(bot&&role){
+    const pair=document.createElement('span');
+    pair.className='overlay-ffz-bot-pair';
+    pair.append(role,bot);
+    // Keep both original images and their accessible labels. Only placement
+    // changes; an unsuccessful image must not replace the other identity.
+    for(const [failed,other] of [[role,bot],[bot,role]] as const){
+      failed.addEventListener('error',()=>{
+        if(pair.parentNode&&pair.contains(other))pair.replaceWith(other);
+      },{once:true});
+    }
+    nodes[nodes.indexOf(role)]=pair;
+    nodes.splice(nodes.indexOf(bot),1);
   }
   container.replaceChildren(...nodes);
   const header=container.closest<HTMLElement>('.overlay-message-header');
   if(header)syncChatHeaderOccupancy(header);
 }
 const SERVICE_LABELS:Record<string,string>={twitch:'Twitch',kick:'Kick',youtube:'YouTube',tiktok:'TikTok'};
+/** Independent platform cue, with no new network request or layout item. */
+function syncPlatformStripe(root:HTMLElement,message:DisplayMessage,appearance:ChatAppearance):void{
+  const existing=root.querySelector<HTMLElement>(':scope > .overlay-platform-stripe');
+  const key=message.platform?.trim().toLowerCase();
+  const label=key&&Object.hasOwn(SERVICE_LABELS,key)?SERVICE_LABELS[key]:undefined;
+  if(appearance.platformStripe!==true||!key||!label){existing?.remove();return;}
+  const stripe=existing??document.createElement('span');
+  stripe.className='overlay-platform-stripe';stripe.dataset.platform=key;
+  stripe.setAttribute('role','img');stripe.setAttribute('aria-label',label);
+  if(!existing)root.append(stripe);
+}
+
 export function createServiceBadge(platform:string|undefined):HTMLElement|null{
   const key=platform?.trim().toLowerCase();
-  const label=key?SERVICE_LABELS[key]:undefined;
+  const label=key&&Object.hasOwn(SERVICE_LABELS,key)?SERVICE_LABELS[key]:undefined;
   if(!key||!label)return null;
   const badge=document.createElement('span');
   badge.className='overlay-service-badge';
@@ -1248,6 +1312,8 @@ export function updateChatVisualAppearance(root:HTMLElement,message:DisplayMessa
     if(appearance.background&&(appearance.messageBackground??'theme')==='theme')root.style.background=appearance.background;
   }
   if(changed.has('textColorSource'))setChatMessageTextColor(root,message,appearance);
+  if(changed.has('badgeOrder')||changed.has('ffzBotPair'))setChatBadgeImages(root,message.user.badges,appearance,message.user.color);
+  if(changed.has('platformStripe'))syncPlatformStripe(root,message,appearance);
   if(has('identityContrast','stylePack','backgroundAlpha','background','messageBackground','messagePaintBlur','themeBackground'))syncChatIdentityContrast(root,message,appearance);
   if(has('showReplies','showMessageTraits','showCheerBits'))syncChatMetadata(root,message,appearance);
   if(has('showChannel'))syncChatChannel(root,message,appearance);
@@ -1290,6 +1356,7 @@ export function createChatMessageElement(message: DisplayMessage, appearance: Ch
   const body = document.createElement('div');
   body.className = 'overlay-message-body';
   root.append(header, body);
+  syncPlatformStripe(root,message,appearance);
   header.style.position='relative';
   // Floating portraits have user-color shadow rings that extend beyond
   // the image box. A clipped header slices their bottom arcs off, especially

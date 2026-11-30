@@ -8,6 +8,7 @@ import {watchBrowserYouTubeKey} from './youtube-browser-key';
 type Open=(source:ViewerSource,receive:(packet:SharedPacket)=>void)=>{dispose():void};
 type Options={
  receive:(source:ViewerSource,packet:SharedPacket)=>void;
+ recentChat?:boolean;
  onOpen?:(source:ViewerSource)=>void;
  onRemove?:(source:ViewerSource)=>void;
  beforeCredentialReconnect?:(source:ViewerSource)=>void;
@@ -18,7 +19,7 @@ type Options={
  * connection lifetime. Neither the editor nor renderer needs account watchers. */
 export function createPreferredSourceSession(capability:PreferredLiveCapability,options:Options,
  open:Open=(source,receive)=>connectPreferredSource(capability,source,
-  value=>receive({type:'event',value}),value=>receive({type:'status',value}),value=>receive({type:'signal',value}))){
+  value=>receive({type:'event',value}),value=>receive({type:'status',value}),value=>receive({type:'signal',value}),options.recentChat)) {
  let disposed=false;
  const sessions=createSourceSubscriptions<SharedPacket>((source,receive)=>{
   options.onOpen?.(source);
@@ -27,7 +28,7 @@ export function createPreferredSourceSession(capability:PreferredLiveCapability,
  const reconnectProvider=(platform:'twitch'|'youtube')=>{
   if(!disposed)sessions.reconnectMatching(source=>source.platform===platform,options.beforeCredentialReconnect);
  };
- const stopWatchers=capability.mode==='browser'&&!options.previewOpen
+ const stopWatchers=capability.mode==='browser'&&!capability.nativeBridge&&!options.previewOpen
   ?[watchBrowserTwitchAccount(()=>reconnectProvider('twitch')),watchBrowserYouTubeKey(()=>reconnectProvider('youtube'))]:[];
  return {
   sync(sources:readonly ViewerSource[]){if(!disposed)sessions.sync(sources.filter(source=>capability.platforms.includes(source.platform)));},

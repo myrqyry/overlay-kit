@@ -4,9 +4,9 @@ import { toSocialSignal, type ChatEvent, type SocialSignalV1 } from '@myrqyry/ch
 import { fromChatbus, type DisplayMessage, type DisplayBadge, type DisplayNamePaint } from './chatbus';
 
 export type OverlayLiveEvent =
-  | { type: 'message'; message: DisplayMessage }
+  | { type: 'message'; message: DisplayMessage; replay?:true }
   | { type: 'badges'; messageId:string; badges:DisplayBadge[] }
-  | { type: 'identity'; messageId:string; badges:DisplayBadge[]; namePaint?:DisplayNamePaint }
+  | { type: 'identity'; messageId:string; badges?:DisplayBadge[]; namePaint?:DisplayNamePaint|null }
   | { type: 'delete'; messageId: string }
   | { type: 'clear'; sourceId?:string }
   | { type: 'user-clear'; sourceId?:string; userId?: string; username?: string };

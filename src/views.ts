@@ -125,7 +125,7 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
     'resolveMentionColor',
   ] as const satisfies readonly (keyof ChatAppearance)[];
   const visualAppearanceKeys = [
-    'showTimestamp','timestampFormat','showChannel','jumboEmotes','identityContrast','stylePack','showReplies','showMessageTraits','showCheerBits','fontSize','usernameSize','textColorSource','googleFont','emoteSize','textAlign','background','textColor',
+    'badgeOrder','ffzBotPair','platformStripe','showTimestamp','timestampFormat','showChannel','jumboEmotes','identityContrast','stylePack','showReplies','showMessageTraits','showCheerBits','fontSize','usernameSize','textColorSource','googleFont','emoteSize','textAlign','background','textColor',
     'fontFamily','stroke','shadow','lineHeight','backgroundAlpha','themeBackground','messageBackground','messagePaintBlur','messageOutline','radius',
   ] as const satisfies readonly (keyof ChatAppearance)[];
   let renderMessage = settings.renderMessage;
@@ -644,14 +644,17 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
         syncFloatingNameplateNotch(element);
       });
     },
-    updateIdentity(id:string,identity:{badges:readonly DisplayBadge[];namePaint?:DisplayNamePaint}) {
+    updateIdentity(id:string,identity:{badges?:readonly DisplayBadge[];namePaint?:DisplayNamePaint|null}) {
       return scene.patch(id,(message,element)=>{
-        message.user.badges=[...identity.badges];
-        setChatBadgeImages(element,identity.badges,appearance,message.user.color);
-        syncFloatingNameplateNotch(element);
-        if(identity.namePaint) {
-          message.user.namePaint=identity.namePaint;
-          setChatNamePaint(element,identity.namePaint);
+        if(identity.badges!==undefined){
+          message.user.badges=[...identity.badges];
+          setChatBadgeImages(element,identity.badges,appearance,message.user.color);
+          syncFloatingNameplateNotch(element);
+        }
+        if(identity.namePaint!==undefined) {
+          if(identity.namePaint===null)delete message.user.namePaint;
+          else message.user.namePaint=identity.namePaint;
+          setChatNamePaint(element,identity.namePaint??undefined);
           setChatMessageBackground(element,message,appearance);
           setChatMessageTextColor(element,message,appearance);
           syncChatIdentityContrast(element,message,appearance);

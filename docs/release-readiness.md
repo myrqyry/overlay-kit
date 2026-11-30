@@ -8,6 +8,15 @@ redistribution gaps have been addressed through source-only distribution
 and preserved notices. This is the reviewed distribution method, not a
 claim that every possible downstream deployment or redistribution is licensed.
 
+## Publication provenance update (2026-11-30)
+
+The vendored Chatbus tree is identical to the published commit
+`4b729a20a14d418d81d03d9d04b87eb6e476ca2e`. The previous local pin
+`261743e5d9b5e1c7f05a67a7c15cdd7d919b056a` has the same Git tree
+hash. The current pin resolves in the public upstream repository.
+The review and unpublished-revision notes below describe the earlier
+2026-11-28 candidate, not the current publication state.
+
 ## License scope
 
 - Overlay Kit and the pinned Chatbus source snapshot both use the

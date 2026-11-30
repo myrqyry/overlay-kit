@@ -15,6 +15,8 @@ import {createPreviewSimulator} from '../src/preview-simulator';
 import {restorePreviewCanvases,normalizePreviewCanvas,fitPreviewScale,type PreviewCanvas} from '../src/preview-canvas';
 import type {BrowserPreviewPacket} from '../src/browser-preview-packets';
 import {getPreferredLiveCapability} from '../src/browser-live-client';
+import {readChatterinoEndpoint} from '../src/chatterino-source';
+import {discoverChatterino,discoverChatterinoCatalog,discoveryOrigin,providerPreference} from '../src/native-source-discovery';
 import { createOverlayBridge } from '../src/bridge';
 import { connectLiveSource, type WireLiveStatus } from '../src/live-client';
 import {sourceKey} from '../src/source-subscriptions';
@@ -116,6 +118,10 @@ let liveFeed: {dispose():void} | null = null;
 let activeLiveSources:ViewerSource[]=[];
 let hostedLive=false;
 let directBrowserLive=false;
+let nativeDetected=false;
+const livePreview=input<HTMLInputElement>('live-preview-enabled');
+const previewSources=()=>!directBrowserLive||livePreview.checked?selectedHostedSources:[];
+const syncPreviewSources=()=>hostedSession?.sync(previewSources());
 let liveCapabilityKnown=false;
 let rewardCatalogMode:RewardCatalogMode='preview';
 const editorRewards=createEditorRewardCatalog();
@@ -158,7 +164,7 @@ const sourceChips=createLiveSourceChips({
   onAction(action,source){void commandLive(action,source);},
 });
 function renderSourceChips(sources:readonly ViewerSource[]){
-  sourceChips.render(sources,sourceStatuses,draftSource(),busySources);
+  sourceChips.render(sources,sourceStatuses,draftSource(),busySources,{previewEnabled:!directBrowserLive||livePreview.checked,showProvider:nativeDetected});
 }
 function setLiveToggle(connected:boolean,enabled=true){
   const action=connected?'disconnect':'connect';
@@ -166,7 +172,7 @@ function setLiveToggle(connected:boolean,enabled=true){
   liveToggle.setAttribute('aria-label',connected?'Remove selected chat source':'Add selected chat source');
   liveToggle.title=connected?'Remove selected chat source':'Add selected chat source';
   liveToggle.disabled=!enabled;
-  liveToggleIcon.dataset.mingcute=connected?'unlink':'link';
+  liveToggleIcon.dataset.mingcute=connected?'unlink':directBrowserLive?'add':'link';
   hydrateMingcuteIcons(liveToggle);
 }
 function syncHostedControls(){
@@ -199,7 +205,8 @@ function renderLive(status:WireLiveStatus) {
   liveStatus.textContent=sources.length
     ? sources.map(source=>{
         const detail=sourceStatuses.get(sourceKey(source));
-        return source.platform+' '+source.channel+': '+(detail?.state??'connecting')
+        return source.platform+' '+source.channel+': '+(detail?.state??(directBrowserLive&&!livePreview.checked?'preview off':'connecting'))
+          +(detail?.provider?' · '+(detail.provider==='chatterino'?'Chatterino':'Chatbus'):'')
           +' · Emotes: '+(detail?.emotes??'idle')+' · Badges: '+(detail?.badges??'idle')
           +(detail?.eventSub?' · EventSub: '+detail.eventSub.reason+' ('+detail.eventSub.active.join(', ')+')':'')
           +(detail?.error?' · '+detail.error:'');
@@ -223,7 +230,7 @@ async function commandLive(action: 'connect'|SourceAction,target?:ViewerSource) 
   if(busySources.has(key))return;
   if(hostedLive){
     if(action==='reconnect'){
-      if(!includesSource(selectedHostedSources,selected))return;
+      if(!includesSource(selectedHostedSources,selected)||(directBrowserLive&&!livePreview.checked))return;
       sourceStatuses.delete(key);
       hostedSession?.reconnect(selected);
       sendHostedSources(selected);
@@ -247,8 +254,8 @@ async function commandLive(action: 'connect'|SourceAction,target?:ViewerSource) 
       else localStorage.removeItem(HOSTED_CHANNEL_KEY);
       localStorage.setItem(HOSTED_SOURCES_KEY,JSON.stringify(selectedHostedSources));
     }catch{/* Browser storage is optional. */}
-    hostedSession?.sync(selectedHostedSources);
-    refresh();sendHostedSources();syncHostedControls();
+    syncPreviewSources();
+    refresh();sendHostedSources();renderLive({state:'idle',channel:null,emotes:'idle',badges:'idle',error:null});
     return;
   }
   busySources.add(key);syncLocalControls();
@@ -287,11 +294,68 @@ livePlatform.addEventListener('change',()=>{
   if(hostedLive){selectedHostedPlatform=platform;selectedHostedChannel=normalized;syncHostedControls();}
   else syncLocalControls();
 });
+livePreview.addEventListener('change',()=>{
+ syncPreviewSources();sendHostedSources();renderLive({state:'idle',channel:null,emotes:'idle',badges:'idle',error:null});
+});
+const nativeCatalog=input<HTMLSelectElement>('native-shared-channel');
+const nativeAdd=input<HTMLButtonElement>('add-native-channel');
+const nativeNotice=input('native-catalog-notice');
+let catalogProbe=0;
+async function refreshNativeCatalog(){
+ if(!directBrowserLive||!discoveryOrigin(location.origin))return;
+ const id=++catalogProbe;
+ const explicit=readChatterinoEndpoint(location.hash);
+ const result=await discoverChatterinoCatalog(fetch,explicit?Number(new URL(explicit).port):5220);
+ if(id!==catalogProbe)return;
+ nativeDetected=result!==null;
+ input('native-source-preferences').hidden=!nativeDetected;
+ const previous=nativeCatalog.value;
+ nativeCatalog.replaceChildren(new Option('Choose a shared channel',''));
+ for(const source of result?.channels??[]){
+  const key=sourceKey(source);
+  const option=new Option((source.platform==='twitch'?'Twitch':'Kick')+' · '+source.channel,key);
+  nativeCatalog.add(option);
+ }
+ if(Array.from(nativeCatalog.options).some(o=>o.value===previous))nativeCatalog.value=previous;
+ nativeCatalog.disabled=!result?.channels.length;
+ nativeAdd.disabled=!nativeCatalog.value;
+ nativeNotice.hidden=!result||result.channels.length>0;
+ nativeNotice.textContent=result?.catalogEnabled?'No channels are shared.':'Enable “Show shared channel names in Overlay Kit” in Chatterino settings, or enter a channel manually.';
+ if(!nativeDetected)pairNativeHtml.checked=false;
+ syncHostedControls();
+}
+nativeCatalog.addEventListener('change',()=>{nativeAdd.disabled=!nativeCatalog.value;});
+nativeAdd.addEventListener('click',()=>{
+ const [platform,channel]=nativeCatalog.value.split(':');
+ if((platform==='twitch'||platform==='kick')&&channel)void commandLive('connect',{platform,channel});
+});
+window.addEventListener('focus',()=>{void refreshNativeCatalog();});
+const nativePreference=input<HTMLSelectElement>('chat-provider');
+const pairNativeHtml=input<HTMLInputElement>('pair-native-html');
+nativePreference.value=readChatterinoEndpoint(location.hash)?'chatterino':providerPreference(new URLSearchParams(location.search).get('chatProvider'));
+const providerLink=(link:string)=>{
+ const url=new URL(link,location.href);
+ const preference=providerPreference(nativePreference.value);
+ if(preference==='auto')url.searchParams.delete('chatProvider');else url.searchParams.set('chatProvider',preference);
+ return url.href;
+};
+nativePreference.addEventListener('change',()=>{
+ const url=new URL(location.href);
+ const preference=providerPreference(nativePreference.value);
+ if(preference==='auto')url.searchParams.delete('chatProvider');else url.searchParams.set('chatProvider',preference);
+ if(readChatterinoEndpoint(location.hash)){url.hash='';location.assign(url.href);return;}
+ history.replaceState(null,'',url.href);
+ pairNativeHtml.disabled=preference==='chatbus';
+ for(const source of selectedHostedSources)hostedSession?.reconnect(source);
+ refresh();
+});
 void getPreferredLiveCapability().then(async capability=>{
   liveCapabilityKnown=true;
   rewardCatalogMode=capability?.mode??'preview';
   localProfileCapability=capability?.mode==='local'&&location.hostname==='127.0.0.1';
   browserProfileCapability=capability?.mode==='browser';
+  input('native-source-preferences').hidden=true;
+  pairNativeHtml.disabled=nativePreference.value==='chatbus';
   syncProfilePanel();
   accountPanel.setMode(capability?.mode??'preview');
   const oauthResult=new URLSearchParams(location.search).get('oauth');
@@ -314,7 +378,10 @@ void getPreferredLiveCapability().then(async capability=>{
   if(capability.mode==='hosted'||capability.mode==='browser'){
     hostedLive=true;
     directBrowserLive=capability.mode==='browser';
-    liveStatus.textContent=directBrowserLive?'Browser-direct Twitch and Kick. YouTube: optional API key in Accounts. TikTok: local relay.':'Twitch and Kick connect directly; YouTube and TikTok use the hosted relay.';
+    input('live-preview-control').hidden=!directBrowserLive;
+    // Source membership is a configuration choice; preview is a separate opt-in.
+    void refreshNativeCatalog();
+    liveStatus.textContent=capability.mode==='browser'&&capability.nativeBridge?'Native Chatterino: select matching Twitch/Kick channels. Waiting for OBS events.':directBrowserLive?'Browser-direct Twitch and Kick. YouTube: optional API key in Accounts. TikTok: local relay.':'Twitch and Kick connect directly; YouTube and TikTok use the hosted relay.';
 
     const defaultChannel=normalizeViewerChannel(capability.channel,capability.platform);
     selectedHostedSources=restoreHostedViewerSources(
@@ -350,7 +417,7 @@ void getPreferredLiveCapability().then(async capability=>{
       onRemove:source=>{editorRewards.remove(source);sourceStatuses.delete(sourceKey(source));},
     });
     refresh(undefined,true);
-    hostedSession.sync(selectedHostedSources);
+    syncPreviewSources();
     syncHostedControls();
     return;
   }
@@ -453,7 +520,18 @@ for(const button of Array.from(document.querySelectorAll<HTMLButtonElement>('[da
   try{
    if(!liveCapabilityKnown)throw Error('Wait for the live-source check before downloading.');
    const sources=hostedLive?selectedHostedSources:activeLiveSources;
-   const query=createPortableQuery(view,writeOptions(resolvedPalette(current[view],view),view),sources);
+   const preference=providerPreference(nativePreference.value);
+   const grants:{channel:string;endpoint:string}[]=[];
+   if(nativeDetected&&pairNativeHtml.checked&&preference!=='chatbus'){
+    const explicit=readChatterinoEndpoint(location.hash);
+    const port=explicit?Number(new URL(explicit).port):5220;
+    for(const source of sources){
+     const endpoint=await discoverChatterino(source,true,fetch,port);
+     if(endpoint)grants.push({channel:sourceKey(source),endpoint});
+    }
+    if(!grants.length)throw Error('No shared channels paired. Enable automatic discovery in Chatterino, or uncheck Pair downloaded HTML.');
+   }
+   const query=createPortableQuery(view,writeOptions(resolvedPalette(current[view],view),view),sources,{provider:preference,grants});
    const response=await fetch(new URL('portable-overlay.html',location.href));
    if(!response.ok)throw Error('HTML export is unavailable in this build.');
    const html=renderPortableOverlay(await response.text(),view,query);
@@ -462,7 +540,7 @@ for(const button of Array.from(document.querySelectorAll<HTMLButtonElement>('[da
    const link=document.createElement('a');link.href=url;link.download='overlay-kit-'+view+'.html';
    document.body.append(link);link.click();link.remove();
    setTimeout(()=>URL.revokeObjectURL(url),1000);
-   notify('Downloaded '+viewNames[view]+' HTML snapshot. Select it using OBS Browser Source → Local File.');
+   notify('Downloaded '+viewNames[view]+' HTML snapshot. Select it using OBS Browser Source → Local File.'+(grants.length?' Paired file: keep it private.':''));
   }catch(error){notify(error instanceof Error?error.message:'HTML download failed.');}
   finally{button.disabled=false;}
  });
@@ -651,7 +729,7 @@ function syncProfilePanel(){
   const link=profileSession.link(selectedView,selectedHostedSources);
   profileCopy.disabled=!link;
   profileLink.hidden=!link;
-  if(link)profileLink.href=link;
+  if(link){const native=readChatterinoEndpoint(location.hash);profileLink.href=native?providerLink(link)+'#chatterino='+encodeURIComponent(native):providerLink(link);}
   else profileLink.removeAttribute('href');
   profileStatus.textContent=entry?.error?entry.error:entry?.busy?'Saving profile…':attached?'Syncing committed edits · '+entry.name+(browserProfileCapability?' (this browser profile)':''):entry.saved?'Saved · not syncing' :'Not attached';
   syncBrowserProfileControls(entry);
@@ -667,7 +745,8 @@ profilePublish.addEventListener('click',()=>{
 profileStop.addEventListener('click',()=>profileSession.stop(selectedView));
 profileCopy.addEventListener('click',async()=>{
   const link=profileSession.link(selectedView,selectedHostedSources);if(!link)return;
-  const url=new URL(link,location.href).href;
+  const target=new URL(providerLink(link),location.href);const native=readChatterinoEndpoint(location.hash);if(native)target.hash='chatterino='+encodeURIComponent(native);
+  const url=target.href;
   try{await navigator.clipboard.writeText(url);notify('Stable source profile link copied.');}
   catch{notify('Clipboard unavailable. Open or copy the stable source link directly.');}
 });
@@ -889,9 +968,9 @@ for (const def of OPTION_DEFINITIONS) {
         const items=await editorRewards.load(rewardCatalogMode);
         for(const value of items.slice(0,200)){
           if(!value||typeof value!=='object')continue;
-          const item=value as {id?:unknown;title?:unknown;channel?:unknown;platform?:unknown;cost?:unknown;enabled?:unknown};
+          const item=value as {id?:unknown;title?:unknown;channel?:unknown;platform?:unknown;cost?:unknown;bitsCost?:unknown;kind?:unknown;paused?:unknown;outOfStock?:unknown;enabled?:unknown};
           if(typeof item?.id!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(item.id)||typeof item.title!=='string')continue;
-          const opt=document.createElement('option');opt.value=item.id;opt.textContent=(item.platform==='kick'?'Kick (observed) · ':'Twitch · ')+(typeof item.channel==='string'?item.channel.slice(0,64)+' · ':'')+item.title.slice(0,100)+(Number.isSafeInteger(item.cost)?' ('+item.cost+' points)':'')+(item.enabled===false?' · disabled':'');
+          const opt=document.createElement('option');opt.value=item.id;opt.textContent=(item.platform==='kick'?'Kick (observed) · ':'Twitch · ')+(typeof item.channel==='string'?item.channel.slice(0,64)+' · ':'')+item.title.slice(0,100)+(item.kind==='custom-power-up'?' · Power-up'+(Number.isSafeInteger(item.bitsCost)?' ('+item.bitsCost+' Bits)':''):Number.isSafeInteger(item.cost)?' ('+item.cost+' points)':'')+(item.enabled===false?' · disabled':'')+(item.paused===true?' · paused':'')+(item.outOfStock===true?' · out of stock':'');
           rewards.append(opt);
         }
         feedback.textContent=rewards.options.length>1?'Choose a reward and an effect. Kick entries are observed redemptions, not a complete reward catalog.':rewardCatalogMode==='browser'||rewardCatalogMode==='hosted'?'No rewards available yet. Connect your authorized Twitch channel or keep a Kick source connected until a reward with an ID is redeemed.':'No rewards available. Connect an authorized Twitch channel or wait for a Kick reward with an ID to be redeemed.';
@@ -1089,7 +1168,7 @@ function sendHostedSources(reconnect?:ViewerSource,frame?:HTMLIFrameElement){
   for(const target of frame?[frame]:Object.values(previewFrames)){
     if(target.src==='about:blank')continue;
     target.contentWindow?.postMessage({type:'overlay-kit-preview-sources',
-      sources:selectedHostedSources,reconnect},location.origin);
+      sources:previewSources(),reconnect},location.origin);
     for(const source of selectedHostedSources){
       const current=sourceStatuses.get(sourceKey(source));
       if(current)publishBrowserPreviewPacket(source,{type:'status',value:current},target);
@@ -1151,10 +1230,16 @@ function refresh(only?: OverlayEditorView,forceReload=false) {
   const make = (path: string, view: OverlayEditorView, preview: boolean) => {
     const parts = new URLSearchParams(writeOptions(resolvedPalette(current[view],view), view));
     if (preview) parts.set('preview', '1');
-    if(!liveCapabilityKnown)parts.set('live','0');
+    if(!liveCapabilityKnown||(preview&&directBrowserLive&&!livePreview.checked))parts.set('live','0');
     const search=parts.toString();
     const url=path+(search?'?'+search:'');
-    return hostedLive ? withViewerSources(url,selectedHostedSources) : url;
+    const scoped=hostedLive ? withViewerSources(url,preview?previewSources():selectedHostedSources) : url;
+    const native=readChatterinoEndpoint(location.hash);
+    // Keep the capability out of preview iframe URLs, presets and backups.
+    // Preview frames receive the editor's parent packets; only explicit
+    // viewer links need the secret in their local URL fragment.
+    const preferred=!preview&&directBrowserLive?providerLink(scoped):scoped;
+    return !preview&&native?preferred+'#chatterino='+encodeURIComponent(native):preferred;
   };
   linkWall.href = make('wall.html', 'wall', false);
   linkChat.href = make('chat.html', 'chat', false);

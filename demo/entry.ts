@@ -29,6 +29,7 @@ import { sampleMessage } from './sample';
 import {createPreviewAssetLibrary} from '../src/preview-asset-cache';
 import {createTriggerDirector,parseTriggerRules,type TriggerEffect} from '../src/overlay-triggers';
 import {createTriggerPresentation} from '../src/trigger-presentation';
+import {createRuntimeDiagnostics,diagnosticsRequested} from './runtime-diagnostics';
 import './styles.css';
 import { localKickArtwork } from './local-kick-artwork';
 
@@ -52,7 +53,7 @@ const chatSettings=(value:OverlayOptions)=>({
   themeBackground:value.chatStyle==='plain'?findColorway(value.chatPalette)?.palette.dock.slice(0,7):undefined,
   maxActive:value.max,ttlMs:value.ttl*1000,fontSize:value.font,usernameSize:value.usernameSize,identityContrast:value.identityContrast,textColorSource:value.textColorSource,emoteSize:value.size,
   googleFont:value.googleFont,showBadges:value.showBadges,emojiService:value.chatEmojiService,
-  showPlatformBadges:value.showPlatformBadges,showSourceBadges:value.showSourceBadges,
+  showPlatformBadges:value.showPlatformBadges,badgeOrder:value.badgeOrder,ffzBotPair:value.ffzBotPair,platformStripe:value.platformStripe,showSourceBadges:value.showSourceBadges,
   showViewerBadges:value.showViewerBadges,showRoleBadges:value.showRoleBadges,
   showSubscriberBadges:value.showSubscriberBadges,showGifterBadges:value.showGifterBadges,
   showCosmeticBadges:value.showCosmeticBadges,
@@ -123,6 +124,11 @@ const chatFeed = view==='chat' ? createChatFeed(root,chatSettings(options)) : nu
 const wallFeed = view==='wall' ? createEmoteWall(root,wallSettings(options)) : null;
 const avatarScene = view==='avatars' ? createAvatarScene(root,avatarSettings(options)) : null;
 const consumer = chatFeed ?? wallFeed ?? avatarScene;
+// Debug instrumentation is deliberately outside the scene and only allocated on request.
+const diagnostics=diagnosticsRequested(sourceSearch)?createRuntimeDiagnostics(document.body,view??'overlay',()=>{
+  if(consumer)return consumer.snapshot().length;
+  const state=eventOverlay?.state();return state?Number(state.active)+state.pending:0;
+}):null;
 // Rule effects borrow existing style-pack lifecycles and restore the latest
 // user-selected baseline, even if inspector settings change while active.
 const triggerView=view==='chat'||view==='wall'?view:null;
@@ -143,7 +149,8 @@ let chorus = view === 'wall' && options.wallChorus ? createEmoteChorusDetector()
 const receiveEvent = (event: OverlayLiveEvent) => {
   if(!admission.accept(event))return;
   if(event.type==='message'){
-    triggerDirector?.receiveMessage(event.message);
+    if(event.replay&&view!=='chat')return;
+    if(!event.replay)triggerDirector?.receiveMessage(event.message);
     if(view==='chat'&&!chatDisplay.accept(event.message))return;
   }
   const cue=chorus?.observe(event);
@@ -227,6 +234,7 @@ if(liveEnabled||(preview&&window.parent!==window)) void getPreferredLiveCapabili
       if(channel)sources=[{platform,channel}];
     }
     hostedFeeds=createPreferredSourceSession(capability,{
+      recentChat:view==='chat'&&!preview&&params.get('recentChat')==='1',
       ...(preview&&window.parent!==window?{previewOpen:parentPackets.open}:{}),
       receive:(source,packet)=>{
       const key=sourceKey(source);
@@ -394,6 +402,7 @@ const onPreviewTrigger=(event:MessageEvent)=>{
 };
 window.addEventListener('message',onPreviewTrigger);
 window.addEventListener('pagehide', () => {
+  diagnostics?.dispose();
   window.removeEventListener('message',onParentPacket);
   hostedFeeds?.dispose();window.removeEventListener('message',onPreviewSources);
   for(const feed of liveFeeds)feed.dispose(); bridge?.dispose();

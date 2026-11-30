@@ -1,12 +1,27 @@
 import {readOptions,writeOptions,type OverlayEditorView} from './options';
+import {readChatterinoEndpoint} from './chatterino-source';
+import type {ChatProviderPreference} from './native-source-discovery';
 import {normalizeViewerChannel,withViewerSources,type ViewerSource} from './channel-choice';
 
-export function createPortableQuery(view:OverlayEditorView,search:string,sources:readonly ViewerSource[]):string{
+export function createPortableQuery(view:OverlayEditorView,search:string,sources:readonly ViewerSource[],pairing?:{provider:ChatProviderPreference;grants:readonly {channel:string;endpoint:string}[]}):string{
  for(const source of sources){
   if(source.platform!=='twitch'&&source.platform!=='kick')throw Error('Local HTML does not yet support '+source.platform+'; use the browser-source link instead.');
   if(!normalizeViewerChannel(source.channel,source.platform))throw Error('Invalid '+source.platform+' channel');
  }
- return withViewerSources('?'+writeOptions(readOptions(search,view),view),sources).slice(1);
+ const params=new URLSearchParams(withViewerSources('?'+writeOptions(readOptions(search,view),view),sources).slice(1));
+ if(pairing){
+  const selected=new Set(sources.map(source=>source.platform+':'+normalizeViewerChannel(source.channel,source.platform)));
+  const seen=new Set<string>();
+  for(const grant of pairing.grants){
+   if(!selected.has(grant.channel)||seen.has(grant.channel))throw Error('Invalid local pairing channel scope');
+   const endpoint=readChatterinoEndpoint('#chatterino='+encodeURIComponent(grant.endpoint));
+   if(!endpoint||pairing.provider==='chatbus')throw Error('Invalid local pairing endpoint');
+   params.append('nativeLocal',JSON.stringify({channel:grant.channel,endpoint}));seen.add(grant.channel);
+  }
+  if(pairing.provider==='chatterino'&&seen.size!==selected.size)throw Error('Pair all selected channels for Chatterino-only HTML');
+  if(pairing.provider!=='auto')params.set('chatProvider',pairing.provider);
+ }
+ return params.toString();
 }
 const escapeAttribute=(s:string)=>s.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 export function renderPortableOverlay(template:string,view:OverlayEditorView,query:string):string{

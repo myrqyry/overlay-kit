@@ -5,7 +5,7 @@ import type { SocialSignalV1 } from '@myrqyry/chatbus';
 export interface LiveConsumer {
   receive(message: DisplayMessage): unknown;
   updateBadges?(messageId:string,badges:readonly DisplayBadge[]):unknown;
-  updateIdentity?(messageId:string,identity:{badges:readonly DisplayBadge[];namePaint?:DisplayNamePaint}):unknown;
+  updateIdentity?(messageId:string,identity:{badges?:readonly DisplayBadge[];namePaint?:DisplayNamePaint|null}):unknown;
   removeMessage(messageId: string): unknown;
   removeUser(target: { sourceId?:string; userId?: string; username?: string }): unknown;
   removeSource?(sourceId:string):unknown;
@@ -23,6 +23,7 @@ export function applyLiveEvent(consumer: LiveConsumer, event: OverlayLiveEvent):
 }
 export interface EventSubHealth {reason:'subscribed'|'degraded'|'revoked'|'repaired';active:string[]}
 export interface WireLiveSourceStatus {
+  provider?:'chatterino'|'chatbus';
   eventSub?:EventSubHealth;
   platform?: ViewerPlatform|null;
   channel: string | null;

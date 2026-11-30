@@ -72,7 +72,7 @@ export function createAccountPanel({root,notice,feedback,fetcher=fetch,navigate=
    if(id==='twitch'&&configured){
     const eventButton=document.createElement('button');eventButton.type='button';
     eventButton.textContent=status.twitchEvents?.enabled?'Refresh broadcaster authorization':'Enable broadcaster events';
-    eventButton.title='Authorize read-only follows, channel point rewards, hype trains, polls, predictions, goals, charity, Bits, shoutouts, ad starts and subscription lifecycle for your own channel.';
+    eventButton.title='Authorize read-only follows, channel point rewards, hype trains, polls, predictions, goals, charity, Bits, shoutouts, ad starts, subscription lifecycle and pinned chat messages for your own channel.';
     eventButton.disabled=busy;
     eventButton.addEventListener('click',()=>void change('twitch',false,true),{signal:controller.signal});
     actions.append(eventButton);

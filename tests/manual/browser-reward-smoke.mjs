@@ -33,7 +33,7 @@ try{
  await editor.goto(origin+prefix+'?sharedChat=0');
  await editor.waitForFunction(()=>document.querySelector('#live-status')?.textContent?.includes('Browser-direct'));
  await editor.locator('#live-platform').selectOption('kick',{force:true});
- await editor.locator('#live-channel').fill('garden');await editor.locator('#live-toggle').click();
+ await editor.locator('#live-channel').fill('garden');await editor.locator('#live-preview-enabled').check();await editor.locator('#live-toggle').click();
  await editor.waitForFunction(()=>document.querySelector('#live-status')?.textContent?.includes('kick garden: connected'));
  assert.equal(sockets.length,1);
  await editor.locator('#edit-chat').click();await editor.locator('#search-options').fill('Commands and channel events');

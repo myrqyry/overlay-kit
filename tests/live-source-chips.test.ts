@@ -42,6 +42,26 @@ describe('per-source chip readiness and actions',()=>{
    expect(menu.hidden).toBe(true);
   }finally{chips.dispose();root.remove();menu.remove();}
  });
+ it('shows actual provider only in the detected integration and distinguishes configured idle sources',()=>{
+  const root=document.createElement('div'),menu=document.createElement('div');
+  document.body.append(root,menu);
+  const chips=createLiveSourceChips({root,menu,onAction:vi.fn(),onSelect:vi.fn()});
+  const chip=()=>root.querySelector<HTMLButtonElement>('.live-source-chip')!;
+  const label=()=>chip().querySelector<HTMLElement>('.live-source-chip-provider')!;
+  try{
+   chips.render([twitch],new Map(),null,new Set(),{previewEnabled:false,showProvider:false});
+   expect(label().hidden).toBe(true);
+   expect(chip().querySelector<HTMLElement>('.live-status-dot')!.dataset.state).toBe('idle');
+   chip().click();
+   expect(menu.querySelector<HTMLButtonElement>('[data-action=reconnect]')!.disabled).toBe(true);
+   chips.render([twitch],new Map([['twitch:garden',{state:'connected',emotes:'ready',provider:'chatterino' as const}]]),null,new Set(),{showProvider:true});
+   expect(label().hidden).toBe(false);expect(label().textContent).toBe('Chatterino');
+   chips.render([twitch],new Map([['twitch:garden',{state:'connected',emotes:'ready',provider:'chatbus' as const}]]),null,new Set(),{showProvider:true});
+   expect(label().textContent).toBe('Chatbus');
+   chips.render([twitch],new Map([['twitch:garden',{state:'connected',emotes:'ready',provider:'chatbus' as const}]]),null,new Set(),{showProvider:false});
+   expect(label().hidden).toBe(true);
+  }finally{chips.dispose();root.remove();menu.remove();}
+ });
  it('reconciles hosted subscriptions independently, invalidates stale callbacks and reconnects only requested source',()=>{
   const opened:string[]=[],closed:string[]=[],received:string[]=[],callbacks:((v:string)=>void)[]=[];
   const sessions=createSourceSubscriptions<string>((source,onValue)=>{

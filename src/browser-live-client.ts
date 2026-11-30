@@ -8,15 +8,19 @@ import {connectSharedBrowserClient} from './shared-browser-client';
 import {createSharedBrowserWorker} from './shared-browser-worker-factory';
 import {readBrowserYouTubeApiKey,normalizeBrowserYouTubeApiKey,readBrowserYouTubeSharing} from './youtube-browser-key';
 import {browserTwitchAccount} from './twitch-browser-account';
+import {connectChatterinoSource,readChatterinoEndpoint} from './chatterino-source';
+import {connectDiscoveredSource,discoverChatterino,discoveryOrigin,providerPreference,readPortableGrants} from './native-source-discovery';
 export {connectBrowserLiveSource} from './browser-direct-source';
 
 export interface BrowserCapability {
- mode:'browser';platform:ViewerPlatform;platforms:ViewerPlatform[];channel:null;
+ mode:'browser';platform:ViewerPlatform;platforms:ViewerPlatform[];channel:null;nativeBridge?:string;
 }
 export type PreferredLiveCapability=LiveCapability|BrowserCapability;
 /** Explicit static build: no same-origin API expected. Existing local and
  * hosted builds keep their original server discovery and behavior. */
 export async function getPreferredLiveCapability(browserOnly=import.meta.env.VITE_OVERLAY_BROWSER_ONLY==='1'):Promise<PreferredLiveCapability|null>{
+ const native=readChatterinoEndpoint(globalThis.location?.hash??'');
+ if(native!==undefined)return native?{mode:'browser',platform:'twitch',platforms:['twitch','kick'],channel:null,nativeBridge:native}:null;
  if(import.meta.env.VITE_OVERLAY_PORTABLE==='1')return {mode:'browser',platform:'twitch',platforms:[...browserPublicPlatforms],channel:null};
  if(browserOnly)return {mode:'browser',platform:'twitch',platforms:[...browserPublicPlatforms,'youtube'],channel:null};
  return getLiveCapability();
@@ -29,13 +33,29 @@ export function preferredSourceTransport(capability:PreferredLiveCapability,plat
 /** Pages is browser-only; hosted sharing remains explicit and local
  * authenticated relay connections never enter the anonymous shared worker. */
 export function shouldShareBrowserChat(capability:PreferredLiveCapability,platform:ViewerPlatform,params:URLSearchParams,workerAvailable:boolean,youtubeApiKey?:string,youtubeSharing=false):boolean{
- if(!workerAvailable||preferredSourceTransport(capability,platform)!=='browser')return false;
+ if(!workerAvailable||(capability.mode==='browser'&&capability.nativeBridge)||preferredSourceTransport(capability,platform)!=='browser')return false;
  if(platform==='youtube')return capability.mode==='browser'&&(params.get('sharedYouTube')==='1'||youtubeSharing&&params.get('sharedYouTube')!=='0')&&params.get('sharedChat')!=='0'&&!!normalizeBrowserYouTubeApiKey(youtubeApiKey);
  if(!supportsBrowserPublicChat(platform))return false;
  const flag=params.get('sharedChat');
  return flag==='1'||(capability.mode==='browser'&&flag!=='0');
 }
-export function connectPreferredSource(capability:PreferredLiveCapability,selection:ViewerSource,onEvent:(event:OverlayLiveEvent)=>void,onStatus?: (status:WireLiveStatus)=>void,onSignal?:(signal:SocialSignalV1)=>void){
+export function connectPreferredSource(capability:PreferredLiveCapability,selection:ViewerSource,onEvent:(event:OverlayLiveEvent)=>void,onStatus?: (status:WireLiveStatus)=>void,onSignal?:(signal:SocialSignalV1)=>void,recentChat=false){
+ if(capability.mode==='browser'&&capability.nativeBridge)
+  return connectChatterinoSource(capability.nativeBridge,selection,onEvent,status=>onStatus?.({...status,provider:'chatterino'}),onSignal);
+ const params=new URLSearchParams(import.meta.env.VITE_OVERLAY_PORTABLE==='1'?document.body.dataset.portableQuery??'':globalThis.location?.search??'');
+ const preference=providerPreference(params.get('chatProvider'));
+ const nativePlatform=selection.platform==='twitch'||selection.platform==='kick';
+ const portable=import.meta.env.VITE_OVERLAY_PORTABLE==='1';
+ const paired=portable?readPortableGrants(params,selection):null;
+ if(capability.mode==='browser'&&nativePlatform&&preference!=='chatbus'&&(paired||(!portable&&discoveryOrigin(globalThis.location?.origin??''))||preference==='chatterino')){
+  return connectDiscoveredSource(selection,()=>paired?Promise.resolve(paired):!portable&&discoveryOrigin(globalThis.location?.origin??'')?discoverChatterino(selection):Promise.resolve(null),
+   (endpoint,report)=>connectChatterinoSource(endpoint,selection,onEvent,report,onSignal),
+   ()=>connectPreferredDirect(capability,selection,onEvent,onStatus,onSignal,recentChat),onStatus,preference);
+ }
+ return connectPreferredDirect(capability,selection,onEvent,onStatus,onSignal,recentChat);
+}
+function connectPreferredDirect(capability:PreferredLiveCapability,selection:ViewerSource,onEvent:(event:OverlayLiveEvent)=>void,report?: (status:WireLiveStatus)=>void,onSignal?:(signal:SocialSignalV1)=>void,recentChat=false){
+ const onStatus=(status:WireLiveStatus)=>report?.({...status,provider:'chatbus'});
  if(preferredSourceTransport(capability,selection.platform)==='browser'){
   const direct=()=>connectBrowserLiveSource(onEvent,onStatus,onSignal,selection);
   const account=capability.mode==='browser'&&selection.platform==='twitch'?browserTwitchAccount():undefined;
@@ -55,7 +75,7 @@ export function connectPreferredSource(capability:PreferredLiveCapability,select
   }
   const youtubeApiKey=selection.platform==='youtube'?readBrowserYouTubeApiKey():undefined;
   if(import.meta.env.VITE_OVERLAY_PORTABLE!=='1'&&shouldShareBrowserChat(capability,selection.platform,new URLSearchParams(location.search),typeof SharedWorker!=='undefined',youtubeApiKey,selection.platform==='youtube'&&readBrowserYouTubeSharing())){
-   return connectSharedBrowserClient(selection,receive,createSharedBrowserWorker,direct,youtubeApiKey);
+   return connectSharedBrowserClient(selection,receive,createSharedBrowserWorker,direct,youtubeApiKey,undefined,recentChat);
   }
   return direct();
  }

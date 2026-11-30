@@ -6,7 +6,7 @@ const account=browserTwitchAccount();
 const status=document.getElementById('twitch-status')!,button=document.getElementById('twitch-action') as HTMLButtonElement;
 const render=(message?:string)=>{
  const grant=account?.read();
- status.textContent=message??(grant?'Authorized as '+grant.channel+'. Live events are confirmed only after connecting.':'Not signed in.');
+ status.textContent=message??(grant?'Authorized as '+grant.channel+'. Live events are confirmed only after connecting.':'Not signed in. Broadcaster authorization includes read-only events and pinned messages.');
  button.hidden=!account;button.textContent=grant?'Sign out':'Sign in with Twitch';
 };
 if(!account){render('Browser authorization is not configured for this build. Anonymous chat remains available.');}

@@ -76,7 +76,7 @@ try{
  await editor.goto('http://127.0.0.1:'+server.address().port+prefix);
  await editor.waitForFunction(()=>document.querySelector('#live-status')?.textContent?.includes('Browser-direct'));
  await editor.locator('#live-platform').selectOption('kick',{force:true});
- await editor.locator('#live-channel').fill('garden');await editor.locator('#live-toggle').click();
+ await editor.locator('#live-channel').fill('garden');await editor.locator('#live-preview-enabled').check();await editor.locator('#live-toggle').click();
  await editor.waitForFunction(()=>document.querySelector('#live-status')?.textContent?.includes('kick garden: connected'));
  await editor.locator('#edit-chat').click();await editor.locator('#search-options').fill('Commands and channel events');
  await editor.locator('#reward-load-chat').click();

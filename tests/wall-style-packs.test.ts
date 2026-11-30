@@ -12,16 +12,16 @@ const message=(id:string):DisplayMessage=>({
 describe('emote wall materials as reusable style packs',()=>{
  it('ships stable original, cut-paper and ink-wash material packs',()=>{
    const packs=listWallStylePacks();
-   expect(packs.map(x=>x.id)).toEqual(['original','cut-paper','ink-wash','holo-foil']);
+   expect(packs.map(x=>x.id)).toEqual(['original','cut-paper','ink-wash','boiling-ink','holo-foil']);
    expect(getWallStylePack('cut-paper')?.name).toBeTruthy();
    expect(getWallStylePack('https://example.com/script.js')).toBeUndefined();
  });
  it('round-trips styles through wall-only editor and OBS URLs, retaining original default',()=>{
    expect(DEFAULT_OPTIONS.wallStyle).toBe('original');
    expect(optionsForEditor('wall',false).find(o=>o.key==='wallStyle')?.choices?.map(x=>x.value))
-      .toEqual(['original','cut-paper','ink-wash','holo-foil']);
+      .toEqual(['original','cut-paper','ink-wash','boiling-ink','holo-foil']);
    expect(optionsForEditor('chat',true).some(o=>o.key==='wallStyle')).toBe(false);
-   for(const wallStyle of ['cut-paper','ink-wash','holo-foil'] as const){
+   for(const wallStyle of ['cut-paper','ink-wash','boiling-ink','holo-foil'] as const){
       const settings=normalizeOptions({wallStyle});
       const url=writeOptions(settings,'wall');
       expect(url).toContain('wallStyle='+wallStyle);

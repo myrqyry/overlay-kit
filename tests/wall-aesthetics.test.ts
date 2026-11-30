@@ -22,7 +22,7 @@ describe('independent visual choices for emote wall',()=>{
     expect(optionsForEditor('chat',true).some(x=>x.key==='wallColor'||x.key==='wallFinish')).toBe(false);
   });
   it('roundtrips mixable aesthetics in wall URLs and saved presets but not chat URLs',()=>{
-    for(const wallStyle of ['original','cut-paper','ink-wash','holo-foil'] as const) {
+    for(const wallStyle of ['original','cut-paper','ink-wash','boiling-ink','holo-foil'] as const) {
       for(const wallColor of ['original','vivid','monochrome'] as const) {
         for(const wallFinish of ['none','halo','relief'] as const){
           const settings=normalizeOptions({wallStyle,wallColor,wallFinish,motion:'orbit'});

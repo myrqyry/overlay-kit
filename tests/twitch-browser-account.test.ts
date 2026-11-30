@@ -10,6 +10,7 @@ describe('static Twitch account',()=>{
   const a=setup(),url=new URL(a.begin());
   expect(url.origin).toBe('https://id.twitch.tv');expect(url.searchParams.get('response_type')).toBe('token');
   expect(url.searchParams.get('redirect_uri')).toBe(config.redirectUri);expect(url.searchParams.get('scope')).toContain('channel:read:polls');
+  expect(url.searchParams.get('scope')).toContain('moderator:read:chat_messages');
   expect(url.searchParams.get('scope')).not.toMatch(/manage:|channel:moderate/);
   expect(await a.complete('#state=wrong&access_token='+token+'&token_type=bearer')).toBe(false);
   expect(a.read()).toBeUndefined();

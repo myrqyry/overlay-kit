@@ -90,7 +90,7 @@ In the studio, synthetic preview fixtures remain visible after a live transport 
 
 ## The options system: from minimal to genuinely configurable
 
-The editor derives its 159 validated controls from one TypeScript manifest in src/options.ts (77 Chat, 30 Wall, 6 Avatars and 46 Events at this checkpoint). The editor is a compact, desktop-style workspace. **Emote Wall**, **Chat**, **Avatars**, and **Events** are top-level tabs in the application chrome, not buttons hidden inside the sidebar. Each tab gets a dedicated main 16:9 preview canvas with its own scoped settings in a left inspector; each view has independent settings; Chat separates **Layout**, **Styling**, and **Animations** instead of mixing appearance and motion in one group; Styling includes an optional **Exit edge fade** with six profiles, pixel or percent distance, edge opacity, hold, terrace steps, and optional patterned transparency (Pixel dither, Scattered grain, Torn paper), automatically following the side older chat leaves from, chat and wall keep separate lifetime/capacity/artwork controls, and avatars have population/size/behavior controls. Enabled inactive previews remain mounted and receive events. Hover a workspace tab (tap on touch, or press Down arrow when focused) to reveal three inline icons on its right: preview visibility (eye), Copy link, and portable HTML file (file export). The controls are siblings of the tab button, not nested interactive elements. Turning Enabled off unloads that preview, including its rendering and live subscriptions, and persists the choice in the browser. The optional **Compare** control shows only enabled previews; changing tabs itself never reloads them. All applicable settings for the active tab are available, and search stays scoped to that editor; the New line after username toggle is hidden when Floating label makes it inapplicable, without deleting its saved value. Each control belongs to its own view; the manifest is the source of truth for the current control count. Category groups can collapse independently. The active editor tab survives reloads, and left/right arrow keys move between accessible workspace tabs. The editor is **viewport-locked**: the document itself never scrolls and preview canvases preserve a 16:9 aspect ratio while resizing to the available stage. On desktop the left inspector alone scrolls; the main preview and compact top tabs stay in place. Connection controls and source readiness chips share the sticky inspector search area. The brand column and inspector share a CSS width variable (305px desktop, 270px at widths up to 1000px); the desktop header is 38px tall. On narrow screens, connection controls are accessible through Settings. See [control room layout](docs/live-source-field.md#compact-control-room) for the measured density and verification. On narrow screens the preview and settings are **two separate viewport-filling panels** selected using the Settings / Preview buttons, so users do not need to scroll through controls to reach the canvas. Compare mode fits inside that same window. The original Chat and Wall OBS source pages remain available; Avatars and Events add a third and fourth source.
+The editor derives its 162 validated controls from one TypeScript manifest in src/options.ts (80 Chat, 30 Wall, 6 Avatars and 46 Events at this checkpoint). The editor is a compact, desktop-style workspace. **Emote Wall**, **Chat**, **Avatars**, and **Events** are top-level tabs in the application chrome, not buttons hidden inside the sidebar. Each tab gets a dedicated main 16:9 preview canvas with its own scoped settings in a left inspector; each view has independent settings; Chat separates **Layout**, **Styling**, and **Animations** instead of mixing appearance and motion in one group; Styling includes an optional **Exit edge fade** with six profiles, pixel or percent distance, edge opacity, hold, terrace steps, and optional patterned transparency (Pixel dither, Scattered grain, Torn paper), automatically following the side older chat leaves from, chat and wall keep separate lifetime/capacity/artwork controls, and avatars have population/size/behavior controls. Enabled inactive previews remain mounted and receive events. Hover a workspace tab (tap on touch, or press Down arrow when focused) to reveal three inline icons on its right: preview visibility (eye), Copy link, and portable HTML file (file export). The controls are siblings of the tab button, not nested interactive elements. Turning Enabled off unloads that preview, including its rendering and live subscriptions, and persists the choice in the browser. The optional **Compare** control shows only enabled previews; changing tabs itself never reloads them. All applicable settings for the active tab are available, and search stays scoped to that editor; the New line after username toggle is hidden when Floating label makes it inapplicable, without deleting its saved value. Each control belongs to its own view; the manifest is the source of truth for the current control count. Category groups can collapse independently. The active editor tab survives reloads, and left/right arrow keys move between accessible workspace tabs. The editor is **viewport-locked**: the document itself never scrolls and preview canvases preserve a 16:9 aspect ratio while resizing to the available stage. On desktop the left inspector alone scrolls; the main preview and compact top tabs stay in place. Connection controls and source readiness chips share the sticky inspector search area. The brand column and inspector share a CSS width variable (305px desktop, 270px at widths up to 1000px); the desktop header is 38px tall. On narrow screens, connection controls are accessible through Settings. See [control room layout](docs/live-source-field.md#compact-control-room) for the measured density and verification. On narrow screens the preview and settings are **two separate viewport-filling panels** selected using the Settings / Preview buttons, so users do not need to scroll through controls to reach the canvas. Compare mode fits inside that same window. The original Chat and Wall OBS source pages remain available; Avatars and Events add a third and fourth source.
 
 - **Admission filters:** Chat, Emote Wall and Avatars each have an independent bounded comma-separated ignored-username list. Matching is exact and case-insensitive after normalizing an optional `@`; ignored messages never enter the scene or trigger Wall Chorus. The same admission path is used by live input and Studio preview fixtures.
 - **Chat capacity/artwork:** independent chat message limit, lifetime and emote height.
@@ -389,3 +389,79 @@ loaded images, avoiding cross-origin GPU texture permission failures and
 production pixel reads. WebGL feedback prototypes remain test-only. See
 [recursive trails](docs/wall-recursion.md) for options, limitations and
 verification.
+
+## Chat platform presentation
+
+Chat → Badges offers provider order (default) or grouped by type, with
+source/viewer portraits followed by roles, subscriptions, gifts and
+cosmetics. Known roles have a deterministic priority; equal-priority
+items retain input order. The optional platform color stripe is independent
+of icon and badge visibility, uses only normalized platform identity and
+local CSS, and does not modify bubble padding, paint or outline. Both
+settings round-trip through chat URLs and update mounted rows without
+replacing message content or username DOM. No provider or asset lookup is
+added. Kick viewer portraits are classified as viewer badges, just like
+Twitch viewer portraits. Unknown platforms have no stripe.
+
+See `tests/manual/chat-platform-presentation-smoke.mjs` for the built
+editor and source verification at 320×240 across Stack, Strip and Latest
+Only with inline/floating nameplates.
+
+## Chatterino cosmetics
+
+Twitch identity enrichment now joins Chatterino with the existing BTTV,
+FFZ and 7TV lookups through Chatbus's exported runtime loader. The public
+catalog at https://api.chatterino.com/badges uses exact Twitch user IDs,
+not display names or IDs from other platforms. One in-memory indexed
+catalog per runtime coalesces requests, caches success for 15 minutes
+and failure for one minute, and caps the response at 512 KiB, 64 rows
+and 50,000 membership records. Images retain their provider URLs and
+scales; no artwork or membership database is bundled. The existing
+cosmetic visibility and badge-order settings apply. Chat delivery does
+not wait for enrichment. No additional relay is required.
+
+Qualification: real catalog returned HTTP 200 and permissive CORS on
+2026-11-29; built Pages runtime in Chromium with two synthetic anonymous
+IRC messages using a runtime-discovered public membership ID fetched
+the actual cross-origin catalog once and decoded both remote images
+(72x104 each), preserving the mounted message content. Other cosmetic
+providers were isolated in the fixture. Unit tests cover failure
+cooldown, unsafe URLs, exact membership, response cap, shared requests,
+and resolver integration. Native OBS, standalone file runtime, and
+actual live-chat arrivals from a Chatterino recipient were not separately
+qualified. See tests/manual/browser-chatterino-smoke.mjs.
+
+
+### FFZ bot and native role composition
+
+The overlay live hub deliberately retains both normalized native and
+cosmetic badge identities, treating FFZ replacement hints as presentation
+preferences rather than role revocations. This means independently hiding
+cosmetics no longer hides a native moderator badge that FFZ would replace.
+Chatbus's generic merge API remains unchanged for other consumers.
+
+Chat → Badges → Pair FFZ bot with role (default off, `ffzBotPair=1`) joins
+the original FFZ bot artwork (public catalog ID 2) with one existing
+visible native Twitch broadcaster, lead moderator, moderator or VIP badge
+in that priority order. Both original images retain their proportions and
+accessible labels. Other roles and cosmetics stay independent. Both
+visibility categories must be enabled; image failure dissolves the pair
+without hiding the other icon. No badge art, membership data, new lookup
+or synthetic moderation role is introduced. Late identity enrichment and
+changes to the pairing option update badge presentation without replacing
+message content or username DOM.
+
+Verified on 2026-11-29 with the live FFZ catalog and IVR native Twitch
+badge catalog in the built GitHub Pages source at 320×240. A synthetic IRC
+message carried an explicit moderator badge reference; FFZ arrived first,
+native art was delayed, and both remote images decoded at 72×72. The
+final pair had no overlapping images with entrance motion disabled.
+The same content and username DOM survived the update. See
+`tests/manual/browser-ffz-bot-pair-smoke.mjs`. Native OBS and actual live
+bot/moderator messages were not separately tested.
+
+ChatIS remains unimplemented: the inspected ChatYX service uses a
+username-based image URL pattern, not an authoritative shared membership
+catalog. Adding speculative per-chatter image probes would conflict with
+the browser-first bounded-request design. Revisit if a suitable verified
+catalog or batched identity API is found.

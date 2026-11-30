@@ -2,7 +2,7 @@ import {describe,it,expect,vi} from 'vitest';
 import type {Badge, NamePaint, UserCosmetics} from '@myrqyry/chatbus';
 import {createUserCosmeticsResolver, type CosmeticSources} from '../server/cosmetics';
 
-const badge=(provider:'bttv'|'ffz'|'7tv',id:string):Badge=>({
+const badge=(provider:'bttv'|'ffz'|'7tv'|'chatterino',id:string):Badge=>({
  provider,id,scope:'user',images:[{url:'https://example.net/'+provider+'.png'}],
 });
 const paint:NamePaint={id:'paint',provider:'7tv',color:0xffff0066,
@@ -24,6 +24,18 @@ describe('shared Chatbus identity cosmetics resolver',()=>{
   expect(sources.bttv).toHaveBeenCalledTimes(1);
   expect(sources.ffz).toHaveBeenCalledTimes(1);
   expect(sources.sevenTv).toHaveBeenCalledTimes(1);
+ });
+ it('joins optional Chatterino by exact Twitch ID and isolates failure',async()=>{
+  const chatterino=vi.fn(async()=>({value:[badge('chatterino','supporter')],ok:true}));
+  const sources={bttv:async()=>({value:[],ok:true}),ffz:async()=>({value:[],ok:true}),sevenTv:async()=>({value:cosmetics,ok:true}),chatterino};
+  const resolver=createUserCosmeticsResolver(sources);
+  expect(await resolver.resolve({id:'123',username:'Viewer'})).toMatchObject({badges:[{provider:'7tv'},{provider:'chatterino'}],namePaint:paint});
+  expect(chatterino).toHaveBeenCalledWith('123');
+  await resolver.resolve({username:'unknown'});
+  expect(chatterino).toHaveBeenCalledTimes(1);
+  chatterino.mockRejectedValueOnce(Error('offline'));
+  expect(await resolver.resolve({id:'456',username:'Other'})).toMatchObject({badges:[{provider:'7tv'}],namePaint:paint});
+  resolver.close();
  });
  it('prefers current 7TV v4 layered paint while retaining v3 as a fallback',async()=>{
   const v4Paint={id:'v4',provider:'7tv',layers:[

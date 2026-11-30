@@ -84,8 +84,8 @@ export function startLetterScramble(
   if (!win || reduced || letters.length === 0) return () => undefined;
 
   const symbols = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789?/#*+=';
-  const duration = Math.max(120, Math.min(1200, durationMs));
-  const started = Date.now();
+  const duration = boundedDuration(durationMs);
+  const started = win.performance.now();
   let timer: number | undefined;
   let stopped = false;
 
@@ -111,7 +111,7 @@ export function startLetterScramble(
 
   const tick = () => {
     if (stopped) return;
-    const elapsed = Date.now() - started;
+    const elapsed = Math.max(0, win.performance.now() - started);
     let waiting = false;
     for (let i = 0; i < letters.length; i++) {
       const letter = letters[i]!;
@@ -136,8 +136,10 @@ export function startLetterScramble(
 
 /** Shared cadence for the CSS reveal and its visual caret. The existing
  * 'Letter entrance duration' control chooses 30–110ms per grapheme. */
+const boundedDuration=(durationMs:number):number=>Number.isFinite(durationMs) ? Math.max(120,Math.min(1200,durationMs)) : 320;
+
 export function typewriterStepMs(durationMs: number): number {
-  const bounded = Number.isFinite(durationMs) ? Math.max(120, Math.min(1200, durationMs)) : 320;
+  const bounded = boundedDuration(durationMs);
   return Math.max(30, Math.min(110, Math.round(bounded / 6)));
 }
 
@@ -169,7 +171,7 @@ export function startLetterTypewriter(row: HTMLElement, durationMs: number, onFi
   // standalone messages or early-render failures.
   for (const step of steps) step.style.display = 'none';
   const cadence = typewriterStepMs(durationMs);
-  const started = Date.now();
+  const started = win.performance.now();
   let shown = 0;
   let timer: number | undefined;
   let stopped = false;
@@ -190,7 +192,7 @@ export function startLetterTypewriter(row: HTMLElement, durationMs: number, onFi
   };
   const tick = () => {
     if (stopped) return;
-    const elapsed = Math.max(0, Date.now() - started);
+    const elapsed = Math.max(0, win.performance.now() - started);
     revealThrough(Math.min(steps.length, 1 + Math.floor(elapsed / cadence)));
     if (shown === steps.length) {
       stop();

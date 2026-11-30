@@ -3,15 +3,19 @@
 No real OBS profile, recording, streaming, or persistent test state.
 Only the loopback copy of the built files is instrumented.
 """
-import argparse
+import argparse, html, urllib.request, urllib.parse, atexit
 import http.server, json, os, pathlib, subprocess, tempfile, threading, time, uuid, signal, resource
 parser=argparse.ArgumentParser(description=__doc__)
-parser.add_argument('--mode',choices=['shared','fallback','direct','portable','youtube','twitch-auth','recursion'],default='shared')
+parser.add_argument('--mode',choices=['shared','fallback','direct','portable','youtube','twitch-auth','recursion','native-discovery'],default='shared')
+parser.add_argument('--diagnostics',action='store_true',help='Require the runtime diagnostics HUD during recursion mode')
 parser.add_argument('--hardware',action='store_true',help='Do not disable CEF hardware acceleration in the temporary profile')
 parser.add_argument('--channel',default='xqc')
 parser.add_argument('--platform',choices=['twitch','kick'],default='twitch',help='Kick is supported only in portable mode')
 parser.add_argument('--timeout',type=int,default=60)
+parser.add_argument('--native-fixture',type=pathlib.Path)
 args=parser.parse_args()
+if args.mode=='native-discovery' and not args.native_fixture:parser.error('--native-fixture required')
+if args.diagnostics and args.mode!='recursion':parser.error('--diagnostics requires recursion mode')
 import re
 if args.platform=='kick' and args.mode!='portable':parser.error('Kick requires portable mode')
 if not re.fullmatch(r'[a-z0-9_-]{1,40}' if args.platform=='kick' else r'[a-z0-9_]{1,25}',args.channel):parser.error('invalid channel')
@@ -145,6 +149,8 @@ const ready=setInterval(()=>{
  },250);
 },100);
 </script>"""
+   if args.mode=='recursion' and args.diagnostics:
+    inject=inject.replace("if(old&&old!==positions&&pixels>500&&++checks>=3){", "const hud=document.querySelector('.overlay-runtime-diagnostics');if(old&&old!==positions&&pixels>500&&hud?.textContent.includes('callbacks/s')&&hud.textContent.includes('3 active')&&++checks>=3){report('diagnostics',{text:hud.textContent});")
    if args.mode=='twitch-auth':
     inject=inject.replace("get('probe'),","get('probe')??'A',")
     inject+=r"""
@@ -226,7 +232,7 @@ with tempfile.TemporaryDirectory(prefix='overlay-obs-',dir='/dev/shm' if pathlib
  (config/'user.ini').write_text('[General]\nFirstRun=true\nBrowserHWAccel='+str(args.hardware).lower()+'\nLastVersion=537001984\n[Basic]\nProfile=Probe\nProfileDir=Probe\nSceneCollection=Probe\nSceneCollectionFile=Probe\nConfigOnNewProfile=false\n[BasicWindow]\nPreviewEnabled=true\n')
  (config/'global.ini').write_text('[General]\nFirstRun=true\nBrowserHWAccel='+str(args.hardware).lower()+'\n[Video]\nRenderer=OpenGL\n')
  (profile/'basic.ini').write_text('[General]\nName=Probe\n[Video]\nBaseCX=640\nBaseCY=480\nOutputCX=640\nOutputCY=480\nFPSCommon=10\n[Audio]\nSampleRate=48000\nChannelSetup=Stereo\n')
- httpd=http.server.ThreadingHTTPServer(('127.0.0.1',0),Server);threading.Thread(target=httpd.serve_forever,daemon=True).start();port=httpd.server_address[1]
+ httpd=http.server.ThreadingHTTPServer(('127.0.0.1',5219 if args.mode=='native-discovery' else 0),Server);threading.Thread(target=httpd.serve_forever,daemon=True).start();port=httpd.server_address[1]
  app_origin=f'http://127.0.0.1:{port}'
  api=None
  if args.mode=='youtube':
@@ -236,16 +242,36 @@ with tempfile.TemporaryDirectory(prefix='overlay-obs-',dir='/dev/shm' if pathlib
  sources=[src(n,'browser_source',dict(url=f"http://127.0.0.1:{port}/overlay-kit/chat.html?{'sharedChat=0&' if args.mode=='direct' else ''}source=twitch:{args.channel}&probe={n}",width=320,height=240,shutdown=False,shutdown_when_not_visible=False)) for n in ['A','B']]
  if args.mode=='recursion':
   for source in sources:
-   source['settings']['url']=app_origin+'/overlay-kit/wall.html?preview=1&wallField=recursion&distance=70&wallTrailResolution=100&wallTrailHalfLife=0.5&wallTtl=60&probe='+source['name']
+   source['settings']['url']=app_origin+'/overlay-kit/wall.html?preview=1&wallField=recursion&distance=70&wallTrailResolution=100&wallTrailHalfLife=0.5&wallTtl=60&probe='+source['name']+('&debug=1&live=0' if args.diagnostics else '')
  if args.mode=='youtube':
   sources[0]['settings']['url']=app_origin+'/overlay-kit/youtube-setup.html?probe=A'
   sources[1]['settings']['url']=app_origin+'/overlay-kit/events.html?source=youtube:'+YT_VIDEO+'&poll=1&probe=B'
  if args.mode=='twitch-auth':
   sources[0]['settings']['url']=app_origin+'/overlay-kit/twitch-setup.html?probe=A'
   sources[1]['settings']['url']=app_origin+'/overlay-kit/events.html?source=twitch:garden&poll=1&probe=B'
- if args.mode=='portable':
+ native=None
+ if args.mode=='native-discovery':
+  fixture_log=(t/'native.log').open('w+')
+  native=subprocess.Popen([str(args.native_fixture.resolve(strict=True)),'--serve-browser-fixture'],env={**os.environ,'QT_QPA_PLATFORM':'offscreen','C7_DISCOVERY_FIXTURE_PORT':'5220'},stdout=fixture_log,stderr=fixture_log)
+  def stop_native():
+   if native.poll() is None:
+    native.terminate()
+    try:native.wait(timeout=5)
+    except subprocess.TimeoutExpired:native.kill();native.wait()
+  atexit.register(stop_native)
+  deadline=time.monotonic()+8
+  while time.monotonic()<deadline:
+   fixture_log.seek(0)
+   if 'FIXTURE_READY 5220' in fixture_log.read():break
+   assert native.poll() is None,'Native fixture exited'
+   time.sleep(.05)
+  else:raise AssertionError('Native fixture did not start')
+  req=urllib.request.Request('http://127.0.0.1:5220/discover?channel=twitch%3Aroom&portable=1',headers={'Origin':app_origin})
+  with urllib.request.urlopen(req,timeout=3) as r:grant=json.load(r)
+  sources[0]['settings']['url']=app_origin+'/overlay-kit/chat.html?source=twitch:room&probe=A'
+ if args.mode in ('portable','native-discovery'):
   template=(ROOT/'portable-overlay.html').read_text()
-  for source in sources:
+  for source in sources[1:] if args.mode=='native-discovery' else sources:
    name=source['name']
    inject="""<script>
 const report=(kind,extra={})=>fetch(PROBE,{method:'POST',body:JSON.stringify({kind,source:NAME,...extra})}).catch(()=>{});
@@ -254,7 +280,10 @@ window.addEventListener('error',e=>report('page-error',{message:e.message}));
 const ws=window.WebSocket;window.WebSocket=class extends ws{constructor(...args){super(...args);report('page-socket',{provider:String(args[0]).includes('twitch')?'twitch':'other'});}};
 const seen=new Set();setInterval(()=>{for(const el of document.querySelectorAll('.overlay-chat-message[data-message-id]')){const id=el.getAttribute('data-message-id');if(!seen.has(id)){seen.add(id);report('chat',{id});}}},300);
 </script>""".replace('PROBE',json.dumps(f'http://127.0.0.1:{port}/probe')).replace('NAME',json.dumps(name))
-   file=t/(name+'.html');file.write_text(template.replace('<head>','<head>'+inject,1).replace('data-view="__OVERLAY_VIEW__" data-portable-query="__OVERLAY_QUERY__"',f'data-view="chat" data-portable-query="source={args.platform}:{args.channel}"'))
+   query=f'source={args.platform}:{args.channel}'
+   if args.mode=='native-discovery':
+    query=urllib.parse.urlencode([('source','twitch:room'),('chatProvider','chatterino'),('nativeLocal',json.dumps(dict(channel=grant['channel'],endpoint=grant['endpoint'])))])
+   file=t/(name+'.html');file.write_text(template.replace('<head>','<head>'+inject,1).replace('data-view="__OVERLAY_VIEW__" data-portable-query="__OVERLAY_QUERY__"',f'data-view="chat" data-portable-query="{html.escape(query,quote=True)}"'))
    source['settings'].pop('url');source['settings'].update(is_local_file=True,local_file=str(file))
  items=[dict(name=s['name'],source_uuid=s['uuid'],visible=True,locked=False,rot=0,align=5,bounds_type=0,bounds_align=0,pos=dict(x=i*320,y=0),scale=dict(x=1,y=1),bounds=dict(x=0,y=0),id=i+1) for i,s in enumerate(sources)]
  scene=src('Probe','scene',dict(items=items,id_counter=2));scene['canvas_uuid']='6c69626f-6273-4c00-9d88-c5136d61696e';sources.append(scene)
@@ -282,6 +311,8 @@ const seen=new Set();setInterval(()=>{for(const el of document.querySelectorAll(
      assert {e.get('source') for e in events if e.get('kind')=='recursion'}=={'A','B'}
      assert {e.get('source') for e in events if e.get('kind')=='recursion-disabled' and e.get('heads')==3}=={'A','B'}
      assert counts.get('page-error',0)==0
+     if args.diagnostics:
+      assert {e.get('source') for e in events if e.get('kind')=='diagnostics' and '3 active' in e.get('text','') and 'p95' in e.get('text','')}=={'A','B'}
      print('PASS: native OBS CEF two recursive walls, real texture pixels, moving heads and disable cleanup',flush=True)
     elif args.mode=='youtube':
      assert {e.get('source') for e in events if e.get('kind')=='poll'}=={'A','B'},'Both native sources must render the current poll'
@@ -336,6 +367,11 @@ const seen=new Set();setInterval(()=>{for(const el of document.querySelectorAll(
      if args.mode=='shared':
       assert counts.get('worker-start')==1 and counts.get('worker-socket')==1,'Expected one worker and provider socket'
       assert counts.get('page-socket',0)==0,'Unexpected direct provider socket'
+     elif args.mode=='native-discovery':
+      assert counts.get('worker-start',0)==0 and counts.get('worker-load',0)==0,'Unexpected worker start'
+      assert counts.get('page-socket',0)==0,'Unexpected direct provider socket'
+      assert all(i.startswith('twitch:room:') for i in a&b)
+      print('PASS: actual OBS CEF ordinary browser URL auto discovery and paired Local File share native event IDs',flush=True)
      else:
       assert counts.get('worker-start',0)==0,'Unexpected worker start'
       assert counts.get('page-socket',0)==2,'Expected two direct provider sockets'
@@ -351,3 +387,4 @@ const seen=new Set();setInterval(()=>{for(const el of document.querySelectorAll(
     except subprocess.TimeoutExpired:os.killpg(p.pid,signal.SIGKILL);p.wait()
    httpd.shutdown()
    if api:api.shutdown()
+   if native:stop_native()

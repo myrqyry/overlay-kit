@@ -16,6 +16,29 @@ describe('pinned message lifecycle',()=>{
   cache.receive(set('m3',5000));now=10001;expect(cache.snapshot()).toEqual([]);
   cache.receive(set('m4',11000));cache.retainSources(new Set());expect(cache.snapshot()).toEqual([]);
  });
+ it('keeps Twitch pins distinct from Kick, refreshes only authoritative observations, and expires stale state',()=>{
+  let now=1000;const cache=createBroadcastStateCache(()=>now);
+  cache.retainSources(new Set(['twitch:garden','kick:garden']));
+  const twitch=(p:NonNullable<SocialSignalV1['pin']>,time:number):SocialSignalV1=>{
+   const v=signal(p,time);return {...v,source:{...v.source,platform:'twitch',origin:'replay'}};
+  };
+  cache.receive(set());
+  cache.receive(twitch({phase:'set',messageId:'t1',text:'Hi',username:'viewer'},now));
+  expect(cache.snapshot()).toHaveLength(2);
+  now=31000;
+  cache.receive(twitch({phase:'set',messageId:'t1',text:'Hi',username:'viewer'},now));
+  expect(cache.snapshot()).toHaveLength(1);
+  expect(cache.snapshot()[0]?.pin?.expiresAtMs).toBe(121000);
+  now=100000;expect(cache.snapshot()).toHaveLength(1);
+  cache.receive(twitch({phase:'set',messageId:'t1',text:'Hi',username:'viewer',expiresAtMs:110000},now));
+  expect(cache.snapshot()[0]?.pin?.expiresAtMs).toBe(110000);
+  now=110001;expect(cache.snapshot()).toEqual([]);
+  cache.receive(twitch({phase:'set',messageId:'t2',text:'New',username:'viewer'},now));
+  cache.receive(twitch({phase:'remove',messageId:'t1'},now+1));expect(cache.snapshot()).toHaveLength(1);
+  cache.receive(twitch({phase:'remove',messageId:'t2'},now+2));expect(cache.snapshot()).toEqual([]);
+  cache.receive(twitch({phase:'set',messageId:'t3',text:'New',username:'viewer'},now+3));
+  now+=90004;expect(cache.snapshot()).toEqual([]);
+ });
  it('renders safe text, keeps one card, removes on matching unpin/expiry, no timer leak',()=>{
   vi.useFakeTimers();vi.setSystemTime(1000);
   const root=document.createElement('div'),w=createPinnedMessageWidget(root,{enabled:true});

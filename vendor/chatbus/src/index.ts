@@ -89,6 +89,7 @@ export {
   resolveBadgeRefs,
 } from './identity/badges';
 export type { TwitchBadgeApiOptions } from './identity/badges';
+export {createChatterinoBadgeLoader,fetchChatterinoBadgesForUserDetailed} from './identity/chatterino';
 export {
   clearSevenTvUserCosmeticsCache,
   fetchSevenTvUserCosmetics,
@@ -385,3 +386,5 @@ export {createKickTransportArbiter} from './platforms/kick/arbitration';
 export type {KickTransportBinding,KickTransportArbiter} from './platforms/kick/arbitration';
 
 export {createKickPollTracker} from './platforms/kick/polls';
+
+export {fetchTwitchSharedChatState,fetchTwitchPinnedMessage,type TwitchCurrentChatStateOptions} from './platforms/twitch/current-chat-state';

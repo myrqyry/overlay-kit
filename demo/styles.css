@@ -1281,3 +1281,50 @@ body[data-view="chat"][data-colorway][data-colorway-scheme="light"] #overlay-roo
 body.editor-surface .reward-trigger-picker{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;align-items:center;}
 .reward-trigger-picker select{min-width:0;width:100%;}
 .reward-trigger-picker small{grid-column:1/-1;}
+
+/* Explicit debug sources only; never occupy space inside the scene. */
+.overlay-runtime-diagnostics {
+ position:fixed;z-index:2147483647;top:6px;right:6px;box-sizing:border-box;
+ max-width:calc(100vw - 12px);margin:0;padding:7px 9px;border:1px solid #668d83;
+ border-radius:6px;background:#101c20ee;color:#d8f9ed;pointer-events:none;
+ font:11px/1.45 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;
+ font-variant-numeric:tabular-nums;contain:layout paint;
+}
+
+/* Independent inset platform marker. The existing 12px bubble gutter
+   reserves clearance; do not change the outline, nameplate or text layout. */
+.overlay-platform-stripe {
+ position:absolute;left:3px;top:min(10px,20%);bottom:min(10px,20%);width:3px;
+ z-index:2;border-radius:3px;pointer-events:none;
+}
+.overlay-platform-stripe[data-platform="twitch"]{background:#9146ff;}
+.overlay-platform-stripe[data-platform="kick"]{background:#53fc18;}
+.overlay-platform-stripe[data-platform="youtube"]{background:#ff0033;}
+.overlay-platform-stripe[data-platform="tiktok"]{background:linear-gradient(#25f4ee,#fe2c55);}
+
+/* Pair actual provider artwork rather than drawing a synthetic role badge. */
+.overlay-ffz-bot-pair {
+ display:inline-flex;align-items:center;gap:.09em;margin-right:.3em;
+ padding:0 .12em;vertical-align:middle;position:relative;top:-.08em;
+ border-radius:.22em;box-shadow:inset 0 0 0 1px currentColor;
+}
+.overlay-ffz-bot-pair > .overlay-badge {margin:0;top:0;flex-shrink:0;}
+
+.native-source-preferences:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:6px 0; font-size:11px; }
+.native-source-preferences select { flex:1; min-width:100px; font:inherit; }
+.native-pair-option { display:flex; align-items:center; gap:5px; flex-basis:100%; cursor:pointer; }
+.native-pair-option input { margin:0; }
+
+#live-preview-control:not([hidden]) { grid-column:1; font-size:11px; padding:3px 0; }
+#native-source-preferences { grid-column:1; }
+.native-detected { flex-basis:100%; font-weight:600; }
+.native-catalog-notice { flex-basis:100%; font-size:10px; opacity:.8; }
+#native-shared-channel { min-width:0; }
+.live-source-chip-provider { flex-shrink:0; font-size:8px; opacity:.85; border-left:1px solid currentColor; padding-left:3px; }
+.live-source-chip[data-provider=chatterino],.live-source-chip[data-provider=chatbus] { max-width:190px; }
+
+#live-preview-control[hidden],#native-source-preferences[hidden],.live-source-chip-provider[hidden],#native-catalog-notice[hidden] {display:none!important;}
+#live-preview-control {grid-row:3;}
+#native-source-preferences {grid-row:4;}
+body.editor-surface .live-source-chips .live-source-chip[data-provider=chatterino],
+body.editor-surface .live-source-chips .live-source-chip[data-provider=chatbus] {max-width:190px;}

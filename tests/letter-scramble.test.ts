@@ -142,3 +142,26 @@ describe('glitch scramble letter entrance', () => {
     feed.dispose();
   });
 });
+
+describe('scramble clock and duration robustness',()=>{
+ it('does not finish early when the system wall clock jumps',()=>{
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-10-19T00:00:00Z'));
+  const el=createChatMessageElement(mixed,{letterEnter:'scramble'});
+  const done=vi.fn();const stop=startLetterScramble(el,320,done);
+  vi.setSystemTime(new Date('2026-10-19T01:00:00Z'));
+  vi.advanceTimersByTime(45);
+  expect(el.querySelector('[data-scrambling]')).not.toBeNull();
+  expect(done).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(2000);
+  expect(done).toHaveBeenCalledTimes(1);stop();
+ });
+ it('normalizes nonfinite public duration arguments rather than keeping timers alive forever',()=>{
+  vi.useFakeTimers();
+  const el=createChatMessageElement(mixed,{letterEnter:'scramble'});
+  const done=vi.fn();const stop=startLetterScramble(el,NaN,done);
+  vi.advanceTimersByTime(2500);
+  expect(el.querySelector('[data-scrambling]')).toBeNull();
+  expect(done).toHaveBeenCalledTimes(1);stop();
+ });
+});

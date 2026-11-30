@@ -4,7 +4,7 @@ import {liveSourceKey} from '../src/live-platform';
 import type {SocialSignalV1} from '@myrqyry/chatbus';
 import {createPinnedState} from '../src/pinned-state';
 import {createStreamState} from '../src/stream-status';
-type Reward={channel:string;id:string;title:string;cost?:number;enabled?:boolean;platform?:'kick';observed?:true};
+type Reward={channel:string;id:string;title:string;cost?:number;bitsCost?:number;kind?:'custom-power-up';paused?:boolean;outOfStock?:boolean;enabled?:boolean;platform?:'kick';observed?:true};
 type RewardRecord=Reward&{observedAt?:number};
 type Entry={signal:SocialSignalV1;deadline:number;source:string};
 type Stamp={time:number;id:string;terminal:boolean;source:string};
@@ -80,7 +80,7 @@ export function createBroadcastStateCache(now=Date.now){
     const key=JSON.stringify([source,'reward',id]),removed=r.status==='removed';
     if(!stamp(key,time,id,removed,source,r.status==='added'&&time>(stamps.get(key)?.time??-1)))return;
     if(removed)rewards.delete(key);
-    else if(title){rewards.set(key,{channel,id,title,observedAt:time,...(count(r.cost)?{cost:r.cost}:{}),...(typeof r.enabled==='boolean'?{enabled:r.enabled}:{})});trim(rewards,MAX_REWARDS);}
+    else if(title){rewards.set(key,{channel,id,title,observedAt:time,...(r.kind==='custom-power-up'?{kind:'custom-power-up' as const,...(count(r.bitsCost)?{bitsCost:r.bitsCost}:{}),...(r.paused===true?{paused:true}:{}),...(r.outOfStock===true?{outOfStock:true}:{})}:count(r.cost)?{cost:r.cost}:{}),...(typeof r.enabled==='boolean'?{enabled:r.enabled}:{})});trim(rewards,MAX_REWARDS);}
     return;
    }
    const v=signal.event.type==='hype-train'?signal.hypeTrain:signal.engagement;
@@ -117,7 +117,7 @@ export function createBroadcastStateCache(now=Date.now){
    return [...rewards.values()].flatMap(r=>!r.platform&&r.observedAt!==undefined?[{
     schemaVersion:1,producer:'chatbus',source:{platform:'twitch',channelName:r.channel,origin:'replay'},
     event:{type:'reward-catalog',occurredAtMs:r.observedAt,receivedAtMs:r.observedAt},
-    reward:{id:r.id,title:r.title,status:'snapshot',...(r.cost!==undefined?{cost:r.cost}:{}),...(r.enabled!==undefined?{enabled:r.enabled}:{})},
+    reward:{id:r.id,title:r.title,status:'snapshot',...(r.kind==='custom-power-up'?{kind:r.kind,...(r.bitsCost!==undefined?{bitsCost:r.bitsCost}:{}),...(r.paused?{paused:true}:{}),...(r.outOfStock?{outOfStock:true}:{})}:r.cost!==undefined?{cost:r.cost}:{}),...(r.enabled!==undefined?{enabled:r.enabled}:{})},
    }]:[]);
   },
   rewards(){return [...rewards.values()].map(({observedAt,...reward})=>reward).sort((a,b)=>a.channel.localeCompare(b.channel)||a.title.localeCompare(b.title));},

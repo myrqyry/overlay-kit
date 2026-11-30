@@ -33,7 +33,7 @@ Design a chat overlay around your own typography, layout and visual style.
 
 - Vertical stack, horizontal strip or latest-message-only layouts, with independent message and text alignment.
 - Flexible message widths, floating nameplates, fonts, spacing, opacity and edge fades.
-- Native and third-party emotes, badges, 7TV name paints and supported viewer/source portraits.
+- Native and third-party emotes, badges, 7TV name paints and supported viewer/source portraits. Optional grouped badge order, platform-colored message stripes and FFZ bot/role pairing (Chat → Badges).
 - Name-paint backgrounds and outlines, configurable color palettes, message and letter animations.
 - Optional repeat-message grouping with wrapping, color-tinted +username chips, adjustable from 1–50 additional chatters, compact links and source-scoped moderation.
 
@@ -46,7 +46,40 @@ Design a chat overlay around your own typography, layout and visual style.
 
 ## Get started
 
-For public Twitch or Kick, open the [browser-only editor](https://myrqyry.github.io/overlay-kit/), choose a source above the settings search, and copy the selected workspace’s browser-source link into OBS. No local server is required.
+For public Twitch or Kick, open the [browser-only editor](https://myrqyry.github.io/overlay-kit/), choose a source above the settings search, and copy the selected workspace’s browser-source link into OBS. No local server is required. Adding a channel in the browser-only editor
+configures the output URLs and exports without opening a chat connection.
+Enable **Live chat preview** when you want actual messages in the editor;
+the generated browser source connects independently of the preview switch.
+
+### Native Chatterino event source
+
+With Chatterino7-OBS installed, open the dock gear or **Tools → Chatterino7 Settings** in OBS.
+Choose the open Twitch/Kick channels to share, enable the read-only local
+overlay stream and **Allow Overlay Kit automatic discovery for shared channels**,
+keep port 5220, then OK. Enable **Show shared channel names in Overlay Kit**
+if you want the Studio to list your explicitly shared rooms. The Studio detects
+the native service on load and window focus; Chatterino-specific options stay
+hidden when the service is not detected. Add a shared channel from the picker
+or enter its name manually. Leave **Chat feed → Automatic** selected. The ordinary browser-source URL
+discovers the authorized local stream. No token needs to appear in that URL.
+Grant the browser's local-network permission if requested.
+
+**Chatbus** bypasses discovery; **Chatterino** requires the native feed for
+Twitch/Kick; **Automatic** uses the native feed when authorized and falls back
+to Chatbus if discovery or the local connection fails. Other supported platforms
+continue to use their normal transport. Reconnect or refresh to retry native
+selection after fallback. When Chatterino is detected, each live channel chip
+identifies its current feed as Chatterino or Chatbus. The local stream status
+is not provider health.
+The explicit token-bearing editor link remains supported for custom ports;
+keep that link private.
+
+For a local HTML download, select **Pair downloaded HTML** before downloading
+to include per-channel read-only grants. Select the resulting file in OBS
+Browser Source → Local File. Without pairing, the file remains a standalone
+Chatbus snapshot (Chatterino-only requires pairing). Keep paired files private,
+and rotate the bridge token to revoke them. No account credentials are exported.
+See [portable HTML](docs/portable-html.md) for details.
 
 ### Local relay
 
@@ -234,7 +267,7 @@ Overlay Kit combines sources in one normalized chat stream. Provider capabilitie
 | YouTube | Official Live Chat API with server credentials or optional browser key; Node public reader | Public reader uses undocumented endpoints and has reduced event coverage. |
 | TikTok | Optional server-side public LIVE connector | Unofficial signing service; native TikTok emote and badge art is not implemented. |
 
-BTTV, FFZ and 7TV cosmetics are resolved through Chatbus where available. Some badge/identity lookups use third-party services. Unofficial providers may change or become unavailable; failures should not be mistaken for successful connections.
+BTTV, FFZ, 7TV and Chatterino cosmetics are resolved through Chatbus where available. Chatterino badges use the public Twitch-ID membership catalog, fetched once per runtime cache window, and load artwork directly from provider URLs. Some badge/identity lookups use third-party services. Unofficial providers may change or become unavailable; failures should not be mistaken for successful connections.
 
 ## Optional artwork
 

@@ -36,7 +36,7 @@ describe('desktop-style overlay workspace shell', () => {
     expect(doc.querySelector('aside#overlay-inspector .option-tools .live-session #live-disconnect')).toBeNull();
     expect(doc.querySelectorAll('aside#overlay-inspector .option-tools .live-session .live-status-dot')).toHaveLength(0);
     expect(doc.querySelector('#live-source-menu[role=menu][hidden]')).not.toBeNull();
-    expect(doc.querySelector('aside#overlay-inspector .option-tools .live-session #live-sources[aria-label="Connected chat sources"]')).not.toBeNull();
+    expect(doc.querySelector('aside#overlay-inspector .option-tools .live-session #live-sources[aria-label="Selected chat sources"]')).not.toBeNull();
     const connection=doc.querySelector('.option-tools > .live-session')!;
     expect(connection.nextElementSibling?.className).toBe('inspector-search');
     expect(doc.querySelector('header .live-session')).toBeNull();

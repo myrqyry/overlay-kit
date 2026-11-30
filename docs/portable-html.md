@@ -22,17 +22,62 @@ provider normalizer. No raw URL query, account keys, private profile
 identifiers or preview parameters are copied. No sources means live=0.
 The file is a snapshot, not a profile subscription.
 
-Portable builds expose Twitch and Kick only and always use the existing
+Portable builds expose Twitch and Kick only and default to the existing
 direct browser transport. Each file has its own connection and does not
 join the hosted shared-worker pool or the same-origin editor fixture
-bridge. It does not discover a localhost API, launch anything, or depend
-on the editor or its hosting origin for rendering. Internet is still
+bridge. It does not discover a localhost API from the local file, launch anything, or
+depend on the editor or its hosting origin for rendering. Internet is still
 required for live data, external provider images/emotes/cosmetics, optional
-Google Fonts and Kick's public transport descriptor. Native authenticated
-events and public YouTube/TikTok are not qualified; selections of either
-provider are explicitly rejected at export. User-local role artwork is
+Google Fonts and Kick's public transport descriptor. Public YouTube/TikTok selections are explicitly rejected at export. User-local role artwork is
 intentionally excluded for portability and to preserve license boundaries.
-No new permission, browser bypass, relay or native OBS dependency.
+No browser-security bypass, mandatory relay or native OBS dependency.
+
+## Optional Chatterino pairing
+
+Enable the local stream and automatic discovery in Chatterino's OBS-focused
+settings for your selected channels. Optionally consent to listing shared rooms.
+The Pages editor exposes Chatterino options only after successful detection.
+Add a channel without starting live preview, then check **Pair downloaded HTML**
+before downloading. The editor requests a distinct portable, read-only,
+channel-scoped grant for each shared Twitch/Kick source. The HTML stores only
+those explicit grants, not the master bridge token or platform credentials.
+The normal HTML export remains unpaired by default. In Automatic mode
+unpaired sources use direct Chatbus; Chatterino-only requires every selected
+source to pair successfully. A paired file is private; do not upload or share
+it. Rotate the bridge token to revoke grants and re-export to restore access.
+
+The portable runtime accepts these grants only from its embedded configuration.
+It does not probe the bridge from an opaque origin. Both Chromium file:// and
+OBS CEF's http://absolute origin can use the distinct portable grant. No
+discovery grant can authorize a different room. A paired file still requires
+the local Chatterino instance to receive native events; in Automatic mode
+it can fall back to public Chatbus when unavailable.
+
+## Verification (2026-11-30)
+
+- Channel catalog and offline configuration follow-up: 864/864 tests, typecheck,
+  Pages and normal builds passed. Isolated browser smoke started without a bridge,
+  verified hidden controls, launched the native fixture, detected its catalog,
+  added a room without SSE or provider sockets, enabled native preview with the
+  visible Chatterino chip, disabled preview, then downloaded and rendered the
+  paired file independently. No live user account or OBS session was changed.
+
+- 862 Overlay Kit tests across 164 files, typecheck, production Pages and
+  normal builds passed.
+- `C7_NATIVE_FIXTURE=PATH node tests/manual/portable-download-smoke.mjs`
+  verified real Studio selection, font customization, explicit pairing,
+  download, independent local-file rendering, and no master-token export.
+- `scripts/test-chatterino-discovery-browser.py` serves unpublished Pages
+  assets at their trusted HTTPS origin through Chromium DevTools interception,
+  grants normal local-network permissions, and verifies native discovery
+  plus a paired file with no provider sockets.
+- `tests/manual/shared-browser-obs-smoke.py --mode native-discovery --native-fixture PATH`
+  (run in a loopback-only network namespace to reserve ports 5219/5220)
+  verifies actual isolated OBS 32.2.0 / CEF 127 software rendering: one
+  ordinary browser URL and one paired Local File simultaneously receive
+  common native message IDs with no shared worker or direct socket.
+  This proves loopback-hosted assets in OBS and HTTPS-origin Chromium
+  behavior, not a deployed GitHub Pages release or authenticated upstream traffic.
 
 ## Verification (2026-11-28)
 

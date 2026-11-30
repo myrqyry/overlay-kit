@@ -115,6 +115,9 @@ export interface OverlayOptions {
   chatEmojiService: EmojiService;
   showBadges: boolean;
   showPlatformBadges: boolean;
+  badgeOrder: 'provider' | 'grouped';
+  ffzBotPair: boolean;
+  platformStripe: boolean;
   showSourceBadges: boolean;
   showViewerBadges: boolean;
   showRoleBadges: boolean;
@@ -195,7 +198,7 @@ export const DEFAULT_OPTIONS: Readonly<OverlayOptions> = Object.freeze({
   chatIgnoredUsers:'', chatHideCommands:false,chatHideEmoteOnly:false,wallMaxPerMessage:0,wallMaxDuplicates:0, max: 40, ttl: 15, size: 48, wallMax: 40, wallTtl: 15, wallSize: 48, wallIgnoredUsers:'',
   chatEmojiService:'system', wallEmojiService:'off', wallGifs:false, motion: 'float',
   font: 20, usernameSize:0, identityContrast:false,textColorSource:'theme', fontFamily: 'system', googleFont: '', showBadges: true,
-  showPlatformBadges:true,showSourceBadges:true,showViewerBadges:true,showRoleBadges:true,
+  showPlatformBadges:true,badgeOrder:'provider',ffzBotPair:false,platformStripe:false,showSourceBadges:true,showViewerBadges:true,showRoleBadges:true,
   showSubscriberBadges:true,showGifterBadges:true,showCosmeticBadges:true,showNames: true,
   showTimestamp: false, timestampFormat:'locale',showChannel:false,jumboEmotes:'off', showReplies:false,showMessageTraits:false,showCheerBits:false, linkDisplay:'compact', align: 'left', textAlign:'left', vertical: 'bottom', chatLayout: 'stack', repeatMode:'off',repeatMatch:'exact',repeatScope:'sender',repeatWindow:15,repeatShowCount:true,repeatStackNames:true,repeatNameLimit:4, nameplateStyle:'inline', newLineAfterUsername:true, stripRows: 'double', chatStyle: 'plain',
   spacing: 8, padding: 18, maxMessageWidth:0, uniformMessageWidth:false, lineHeight: 1.45,
@@ -246,7 +249,7 @@ export const OPTION_DEFINITIONS: readonly OptionDefinition[] = [
   {key:'eventWidgetExit',query:'widgetExit',section:'Events • Presentation',kind:'select',label:'Persistent widget completion exit',hint:'One-shot exit at the end of the five-second completion hold.',choices:choices(...EVENT_EXITS)},
   {key:'eventWidgetExitMs',query:'widgetExitMs',section:'Events • Presentation',kind:'range',label:'Widget exit duration',hint:'Time for the selected completion exit.',min:100,max:1500,step:20,unit:'ms'},
   {key:'eventStreamStatus',query:'streamStatus',section:'Events • Presentation',kind:'toggle',label:'Stream status widget',hint:'Show the last reported live/offline state for connected Kick and Twitch sources.'},
-  {key:'eventPinnedMessage',query:'pinnedMessage',section:'Events • Presentation',kind:'toggle',label:'Pinned message widget',hint:'Show native Kick pinned messages in the persistent widget lane.'},
+  {key:'eventPinnedMessage',query:'pinnedMessage',section:'Events • Presentation',kind:'toggle',label:'Pinned message widget',hint:'Show native Kick pins and authorized Twitch pin observations in the persistent widget lane. Twitch requires broadcaster sign-in with pin-read permission.'},
   {key:'eventPoll',query:'poll',section:'Events • Presentation',kind:'toggle',label:'Poll widget',hint:'Display Twitch, Kick and official YouTube poll choices and reported vote totals.'},
   {key:'eventPrediction',query:'prediction',section:'Events • Presentation',kind:'toggle',label:'Prediction widget',hint:'Display Channel Points stakes, participants, lock and result.'},
   {key:'eventCharity',query:'charity',section:'Events • Presentation',kind:'toggle',label:'Charity campaign widget',hint:'Show campaign progress in the original currency; stays visible until the campaign stops.'},
@@ -287,7 +290,7 @@ export const OPTION_DEFINITIONS: readonly OptionDefinition[] = [
   { key:'size', query:'size', section:'Chat • Artwork', kind:'range', label:'Chat emote height', hint:'Height of emotes inside chat messages.', min:12, max:180, step:1, unit:'px' },
   { key:'wallGifs', query:'wallGifs', section:'Wall • Artwork',kind:'toggle',label:'Twitch subscriber GIFs',hint:'Optional: let Twitch GIPHY subscriber GIFs float on the wall as bounded image items. Off by default. Does not promote pasted GIF links or media from other providers.' },
   { key:'wallEmojiService', query:'wallEmoji', section:'Wall • Artwork', kind:'select', label:'Unicode emoji on wall', hint:'Add Unicode emoji from chat text alongside emotes. System uses the host native font (Apple artwork only on Apple devices). Off preserves current behavior.', choices:[{value:'off',label:'Off'},{value:'system',label:'System emoji (native)'},{value:'noto',label:'Google Noto Color Emoji'},{value:'twemoji',label:'Twemoji'},{value:'openmoji',label:'OpenMoji'}] },
-  { key:'wallStyle', query:'wallStyle', section:'Wall • Artwork', kind:'select', label:'Material', hint:'Unmodified, cut paper, ink wash, or silhouette-masked holo foil. Combines with color and edge treatments.', choices:listWallStylePacks().map(pack=>({value:pack.id,label:pack.name})) },
+  { key:'wallStyle', query:'wallStyle', section:'Wall • Artwork', kind:'select', label:'Material', hint:'Unmodified, cut paper, ink wash, animated boiling ink, or silhouette-masked holo foil. Combines with color and edge treatments.', choices:listWallStylePacks().map(pack=>({value:pack.id,label:pack.name})) },
   { key:'wallColor', query:'wallColor', section:'Wall • Artwork', kind:'select', label:'Color treatment', hint:'Color treatment independent of the material and motion.', choices:WALL_COLOR_CHOICES },
   { key:'wallFinish', query:'wallFinish', section:'Wall • Artwork', kind:'select', label:'Edge finish', hint:'A separate soft halo or tactile rim. Mix with material and color.', choices:WALL_FINISH_CHOICES },
   {key:'wallMaxPerMessage',query:'wallMaxPerMessage',section:'Wall • Capacity',kind:'range',label:'Emotes per message',hint:'Zero is unlimited. Caps message-derived emotes, GIFs and Unicode artwork; optional chorus effects have their own budget.',min:0,max:20,step:1},
@@ -300,12 +303,15 @@ export const OPTION_DEFINITIONS: readonly OptionDefinition[] = [
   { key:'showNames', query:'names', section:'Chat • Content', kind:'toggle', label:'Display usernames', hint:'Names can be hidden for minimal chat.' },
   { key:'showBadges', query:'badges', section:'Chat • Badges', kind:'toggle', label:'Display badges', hint:'Master switch for portraits, roles, gifts, and cosmetics. Platform icons have their own independent switch.' },
   { key:'showPlatformBadges', query:'platformBadges', section:'Chat • Badges', kind:'toggle', label:'Platform icons', hint:'Small Twitch, Kick, YouTube, or TikTok icon beside each message.' },
+  {key:'badgeOrder',query:'badgeOrder',section:'Chat • Badges',kind:'select',label:'Badge order',hint:'Keep provider order or group portraits, roles, subscribers, gifts and cosmetics. Only presentation changes.',choices:[{value:'provider',label:'Provider order'},{value:'grouped',label:'Grouped by type'}]},
+  {key:'ffzBotPair',query:'ffzBotPair',section:'Chat • Badges',kind:'toggle',label:'Pair FFZ bot with role',hint:'Group the original FFZ bot icon with a visible Twitch broadcaster, moderator or VIP badge without replacing either identity.'},
+  {key:'platformStripe',query:'platformStripe',section:'Chat • Badges',kind:'toggle',label:'Platform color stripe',hint:'Show a slim platform-colored accent on the left edge of each message, independently of the platform icon.'},
   { key:'showSourceBadges', query:'sourceBadges', section:'Chat • Badges', kind:'toggle', label:'Streamer profile pictures', hint:'Channel-owner portrait identifying the source of each message.' },
   { key:'showViewerBadges', query:'viewerBadges', section:'Chat • Badges', kind:'toggle', label:'Chatter profile pictures', hint:'Individual Twitch viewer portraits when an image is available.' },
   { key:'showRoleBadges', query:'roleBadges', section:'Chat • Badges', kind:'toggle', label:'Role badges', hint:'Moderator, VIP, verified, broadcaster, and other non-subscription roles.' },
   { key:'showSubscriberBadges', query:'subscriberBadges', section:'Chat • Badges', kind:'toggle', label:'Subscriber badges', hint:'Channel subscriptions and founder milestones.' },
   { key:'showGifterBadges', query:'gifterBadges', section:'Chat • Badges', kind:'toggle', label:'Gift badges', hint:'Subscription gifter counts and milestones.' },
-  { key:'showCosmeticBadges', query:'cosmeticBadges', section:'Chat • Badges', kind:'toggle', label:'Cosmetic badges', hint:'7TV, BTTV, FFZ, and Kick collectible/level cosmetics.' },
+  { key:'showCosmeticBadges', query:'cosmeticBadges', section:'Chat • Badges', kind:'toggle', label:'Cosmetic badges', hint:'7TV, BTTV, FFZ, Chatterino, and Kick collectible/level cosmetics.' },
   {key:'showReplies',query:'replies',section:'Chat • Content',kind:'toggle',label:'Reply context',hint:'Show a compact quoted parent message when the provider supplies it. No additional fetch.'},
   {key:'showMessageTraits',query:'messageTraits',section:'Chat • Content',kind:'toggle',label:'Message traits',hint:'Mark first chats, highlighted messages and reward redemptions; italicize action messages. Only provider-supplied traits are shown.'},
   {key:'showCheerBits',query:'cheerBits',section:'Chat • Content',kind:'toggle',label:'Cheermote bit counts',hint:'Show the actual bit amount beside cheermote artwork.'},

@@ -3,6 +3,7 @@ import type {ViewerSource} from './channel-choice';
 import {normalizeViewerChannel} from './channel-choice';
 import type {OverlayLiveEvent} from './live';
 import type {WireLiveStatus,WireLiveSourceStatus} from './live-client';
+import {createLiveReplayBuffer,type LiveReplayBuffer} from '../server/live-replay';
 import {createBroadcastStateCache} from '../server/broadcast-state';
 import {normalizeBrowserYouTubeApiKey} from './youtube-browser-key';
 import {sourceConnectionState} from './broadcast-state-policy';
@@ -15,16 +16,16 @@ export const SHARED_LEASE_MS=10*60_000;
 const CREDENTIAL_LEASE_MS=3*60_000;
 export type TwitchWorkerCredential={clientId:string;accessToken:string;fingerprint:string};
 export type YouTubeWorkerCredential={apiKey:string;fingerprint:string};
-type Subscriber={receive:(packet:SharedPacket)=>void;timer:ReturnType<typeof setTimeout>|undefined;dispose():void;renew():void;revoke():void};
-type Session={subscribers:Set<Subscriber>;handle?:{dispose():void};status?:SharedPacket;state?:WireLiveSourceStatus['state'];widgets:ReturnType<typeof createBroadcastStateCache>;credentialFingerprint?:string;twitchClientId?:string};
-/** Own exactly one direct connection per normalized public channel. No chat
- * history or preview traffic is retained. Explicit credentials are isolated
+type Subscriber={recentChat:boolean;receive:(packet:SharedPacket)=>void;timer:ReturnType<typeof setTimeout>|undefined;dispose():void;renew():void;revoke():void};
+type Session={subscribers:Set<Subscriber>;handle?:{dispose():void};status?:SharedPacket;state?:WireLiveSourceStatus['state'];widgets:ReturnType<typeof createBroadcastStateCache>;recent?:LiveReplayBuffer;recentTimer?:ReturnType<typeof setInterval>;credentialFingerprint?:string;twitchClientId?:string};
+/** Own one connection per normalized channel. Chat history is opt-in,
+ * anonymous, bounded and in memory only; preview traffic is never retained. Explicit credentials are isolated
  * by provider and fingerprint and exist only in memory for the live session. */
 export function createSharedBrowserTransport(open:Open){
  const sessions=new Map<string,Session>();
  let count=0;
  return {
-  subscribe(source:ViewerSource,receive:(packet:SharedPacket)=>void,onExpire?:()=>void,credential?:YouTubeWorkerCredential|TwitchWorkerCredential,onRevoked?:()=>void){
+  subscribe(source:ViewerSource,receive:(packet:SharedPacket)=>void,onExpire?:()=>void,credential?:YouTubeWorkerCredential|TwitchWorkerCredential,onRevoked?:()=>void,recentChat=false){
    const youtube=source.platform==='youtube';
    const twitch=credential&&'accessToken' in credential?credential:undefined;
    const youtubeKey=credential&&'apiKey' in credential?credential:undefined;
@@ -43,9 +44,14 @@ export function createSharedBrowserTransport(open:Open){
    const existing=sessions.get(sessionKey);
    const session:Session=existing??{subscribers:new Set(),widgets:createBroadcastStateCache(),credentialFingerprint:credential?.fingerprint,twitchClientId:twitch?.clientId};
    if(!existing){session.widgets.retainSources(new Set([key]));sessions.set(sessionKey,session);}
+   const wantsRecent=recentChat===true&&!credential&&!youtube;
+   if(wantsRecent&&!session.recent){
+    session.recent=createLiveReplayBuffer(20,60_000);
+    session.recentTimer=setInterval(()=>session.recent?.prune(),5000);
+   }
    let disposed=false;
    const subscriber:Subscriber={
-    receive,timer:undefined,
+    recentChat:wantsRecent,receive,timer:undefined,
     renew(){
      if(disposed)return;
      if(subscriber.timer!==undefined)clearTimeout(subscriber.timer);
@@ -57,6 +63,9 @@ export function createSharedBrowserTransport(open:Open){
      disposed=true;count--;
      if(subscriber.timer!==undefined)clearTimeout(subscriber.timer);
      subscriber.timer=undefined;session.subscribers.delete(subscriber);
+     if(session.recent&&!Array.from(session.subscribers).some(s=>s.recentChat)){
+      clearInterval(session.recentTimer);session.recentTimer=undefined;session.recent=undefined;
+     }
      if(!session.subscribers.size&&sessions.get(sessionKey)===session){
       sessions.delete(sessionKey);session.handle?.dispose();
      }
@@ -68,6 +77,9 @@ export function createSharedBrowserTransport(open:Open){
    };
    if(existing){
     if(session.status)send(subscriber,session.status);
+    if(wantsRecent&&session.state==='connected'){
+     for(const value of session.recent?.snapshot()??[])if(session.subscribers.has(subscriber))send(subscriber,{type:'event',value:{...value,replay:true}});
+    }
     for(const value of [...session.widgets.snapshot(),...session.widgets.observedRewardSnapshot(),...(twitch?session.widgets.twitchRewardSnapshot():[])])if(session.subscribers.has(subscriber))send(subscriber,{type:'signal',value});
    }else{
     try{
@@ -78,9 +90,11 @@ export function createSharedBrowserTransport(open:Open){
        const state=sourceConnectionState(normalized,packet.value);
        if(session.state!==state){
         session.state=state;
+        if(state!=='connected')session.recent?.apply({type:'clear'});
         session.widgets.connectionState(normalized.platform,normalized.channel,state);
        }
       }else if(packet.type==='signal')session.widgets.receive(packet.value);
+      else if(session.state==='connected'&&session.recent&&!(packet.value.type==='message'&&packet.value.replay))session.recent.apply(packet.value);
       for(const target of [...session.subscribers])if(session.subscribers.has(target))send(target,packet);
      },youtubeKey?.apiKey,twitch,()=>{
       if(sessions.get(sessionKey)===session)for(const target of [...session.subscribers])target.revoke();

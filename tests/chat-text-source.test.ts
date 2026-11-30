@@ -130,6 +130,12 @@ describe('independent chat text color and typography controls',()=>{
   expect(text(row).style.color).toBe('rgb(51, 153, 170)');
   feed.updateIdentity('live',{badges:[],namePaint:gradient});
   expect(text(row).style.backgroundImage).toContain('linear-gradient(65deg');
+  feed.updateIdentity('live',{namePaint:null});
+  expect(text(row).style.backgroundImage).toBe('');
+  expect(username(row).style.backgroundImage).toBe('');
+  expect(feed.snapshot()[0]!.enteredAt).toBe(started);
+  feed.updateIdentity('live',{namePaint:gradient});
+  expect(text(row).style.backgroundImage).toContain('linear-gradient(65deg');
   feed.configure({fontSize:25,usernameSize:11,textColorSource:'theme'});
   feed.refreshAppearance();
   expect(root.querySelector('[data-message-id=live]')).toBe(row);

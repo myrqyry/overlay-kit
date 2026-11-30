@@ -55,3 +55,8 @@ body[data-colorway] [data-wall-finish="halo"] {
  --wall-edge-filter:drop-shadow(0 0 3px color-mix(in srgb,var(--cw-primary) 80%,transparent))
  drop-shadow(0 0 9px color-mix(in srgb,var(--cw-primary-light) 45%,transparent));
 }
+
+/* The entire composed emote receives one scoped displacement. */
+[data-wall-style="boiling-ink"] {
+  --wall-material-filter: var(--wall-boil-filter, none) sepia(.08) contrast(1.03);
+}

@@ -45,7 +45,7 @@ try{
  assert.ok(link.startsWith(origin+prefix));
  await editor.locator('#live-platform').selectOption(platform,{force:true});
  await editor.locator('#live-channel').fill(channel);
- await editor.locator('#live-toggle').click();
+ await editor.locator('#live-preview-enabled').check();await editor.locator('#live-toggle').click();
  await editor.waitForFunction(({platform,channel})=>document.querySelector('#live-status')?.textContent?.includes(platform+' '+channel+': connected'),{platform,channel},{timeout:20000});
  if(process.env.OVERLAY_SMOKE_FAIL_KICK_LOOKUP==='1'){assert.ok(failedLookups>=2);console.log('Recovered after injected lookup failures:',failedLookups);}
  const href=await editor.locator("a[href*='chat.html']").first().getAttribute("href");

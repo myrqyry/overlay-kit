@@ -20,6 +20,9 @@ export function createPinnedMessageWidget(root:HTMLElement,initial:Settings={}){
     card=document.createElement('section');card.className='overlay-engagement-card overlay-event-material overlay-pin-card';card.dataset.messageBackground='theme';
     createEventBacking(card);widgetArrival(card,settings);surface.append(card);cards.set(key,card);
    }
+   const contentKey=JSON.stringify([p.messageId,p.username,p.text,p.pinnedBy]);
+   if(card.dataset.pinContent===contentKey)continue;
+   card.dataset.pinContent=contentKey;
    const heading=document.createElement('div');heading.className='engagement-heading';heading.textContent='Pinned message · '+e.signal.source.channelName;
    const name=document.createElement('div');name.className='engagement-title';name.textContent=p.username??'';
    const body=document.createElement('div');body.className='overlay-pin-text';body.textContent=p.text??'';

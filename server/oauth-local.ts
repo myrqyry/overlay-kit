@@ -4,7 +4,7 @@ import {randomBytes,timingSafeEqual} from 'node:crypto';
 import {resolve} from 'node:path';
 
 type Client={clientId:string;clientSecret?:string};
-const TWITCH_EVENT_SCOPES=['moderator:read:followers','channel:read:redemptions','channel:read:hype_train','channel:read:polls','channel:read:predictions','channel:read:goals','channel:read:charity','bits:read','moderator:read:shoutouts','channel:read:ads','channel:read:subscriptions'] as const;
+const TWITCH_EVENT_SCOPES=['moderator:read:followers','channel:read:redemptions','channel:read:hype_train','channel:read:polls','channel:read:predictions','channel:read:goals','channel:read:charity','bits:read','moderator:read:shoutouts','channel:read:ads','channel:read:subscriptions','moderator:read:chat_messages'] as const;
 type Stored={tokens:OAuthTokens;expiresAt:number;broadcasterEvents?:boolean};
 export function createLocalOAuth(options:{file:string;clients:Partial<Record<OAuthProvider,Client>>;fetcher?:OAuthFetcher}){
  const file=resolve(options.file);

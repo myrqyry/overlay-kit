@@ -41,7 +41,7 @@ export interface SocialSignalV1 {
   pin?: {phase:'set'|'remove';messageId?:string;text?:string;username?:string;pinnedBy?:string;expiresAtMs?:number};
   subscription?:{phase:'start'|'resub'|'gift'|'end';gift?:boolean;anonymous?:boolean;months?:number;streakMonths?:number;durationMonths?:number;expiresAtMs?:number;quote?:string};
   cheer?:{anonymous?:boolean;quote?:string};
-  reward?: {id?:string;title?:string;cost?:number;input?:string;kind?:'automatic'|'power-up'|'custom-power-up';type?:string;status?:string;redemptionId?:string;enabled?:boolean;redeemedAtMs?:number;description?:string};
+  reward?: {id?:string;title?:string;cost?:number;bitsCost?:number;paused?:boolean;outOfStock?:boolean;input?:string;kind?:'automatic'|'power-up'|'custom-power-up';type?:string;status?:string;redemptionId?:string;enabled?:boolean;redeemedAtMs?:number;description?:string};
   shoutout?:{direction:'sent'|'received';channelId:string;channelName:string;displayName?:string};
   adBreak?:{durationSeconds?:number;startedAtMs?:number;automatic?:boolean};
   charityDonation?:{campaignId?:string;name?:string};
@@ -138,9 +138,10 @@ function rewardEvidence(data:Record<string,unknown>):SocialSignalV1['reward'] {
   const reward=record(data.reward),id=boundedText(reward.id,128),title=boundedText(reward.title,100),
     cost=nonnegativeCount(reward.cost),input=boundedText(data.userInput,240);
   const type=boundedText(reward.type,64),kind=reward.kind;
+  const bitsCost=kind==='custom-power-up'?nonnegativeCount(reward.bitsCost):undefined;
   const status=boundedText(data.status,32),redemptionId=boundedText(data.redemptionId,128);
   const redeemedAtMs=dateMs(data.redeemedAt),description=boundedText(reward.description,512);
-  const evidence:NonNullable<SocialSignalV1['reward']>={...(redeemedAtMs!==undefined?{redeemedAtMs}:{}),...(description?{description}:{}),...(status?{status}:{}),...(redemptionId?{redemptionId}:{}),...(typeof reward.is_enabled==='boolean'?{enabled:reward.is_enabled}:{}),...(type?{type}:{}),...(kind==='automatic'||kind==='power-up'||kind==='custom-power-up'?{kind}:{}),...(id?{id}:{}),...(title?{title}:{}),...(cost!==undefined?{cost}:{}),...(input?{input}:{})};
+  const evidence:NonNullable<SocialSignalV1['reward']>={...(bitsCost!==undefined?{bitsCost}:{}),...(kind==='custom-power-up'&&reward.paused===true?{paused:true}:{}),...(kind==='custom-power-up'&&reward.outOfStock===true?{outOfStock:true}:{}),...(redeemedAtMs!==undefined?{redeemedAtMs}:{}),...(description?{description}:{}),...(status?{status}:{}),...(redemptionId?{redemptionId}:{}),...(typeof reward.is_enabled==='boolean'?{enabled:reward.is_enabled}:{}),...(type?{type}:{}),...(kind==='automatic'||kind==='power-up'||kind==='custom-power-up'?{kind}:{}),...(id?{id}:{}),...(title?{title}:{}),...(cost!==undefined?{cost}:{}),...(input?{input}:{})};
   return Object.keys(evidence).length?evidence:undefined;
 }
 
@@ -237,7 +238,7 @@ export function toSocialSignal(
     ...(dateMs(data.endedAt)!==undefined?{endedAtMs:dateMs(data.endedAt)}:{})
   }:undefined;
   const pinId=boundedText(data.messageId,128),pinText=boundedText(data.text,500),pinUser=boundedText(data.username,64);
-  const pin:SocialSignalV1['pin']=event.platform==='kick'?
+  const pin:SocialSignalV1['pin']=event.platform==='kick'||event.platform==='twitch'?
     event.type==='message-pin'&&pinId&&pinText&&pinUser?{phase:'set',messageId:pinId,text:pinText,username:pinUser,...(boundedText(data.pinnedBy,64)?{pinnedBy:boundedText(data.pinnedBy,64)}:{}),...(nonnegativeCount(data.expiresAtMs)!==undefined?{expiresAtMs:nonnegativeCount(data.expiresAtMs)}:{})}:
     event.type==='message-unpin'||event.type==='message-delete'&&pinId?{phase:'remove',...(pinId?{messageId:pinId}:{})}:undefined:undefined;
   const cheer:SocialSignalV1['cheer']=event.type==='cheer'&&(typeof data.anonymous==='boolean'||quote)?{...(typeof data.anonymous==='boolean'?{anonymous:data.anonymous}:{}),...(quote?{quote}:{})}:undefined;

@@ -5,6 +5,92 @@ const require = __createRequire(import.meta.url);
 // node_modules/.pnpm/@myrqyry+chatbus@file+vendor+chatbus_debug@4.4.3/node_modules/@myrqyry/chatbus/src/identity/badges.ts
 var IDENTITY_BADGE_CACHE_MS = 15 * 60 * 1e3;
 
+// node_modules/.pnpm/@myrqyry+chatbus@file+vendor+chatbus_debug@4.4.3/node_modules/@myrqyry/chatbus/src/identity/chatterino.ts
+var CATALOG = "https://api.chatterino.com/badges";
+var MAX_BYTES = 512 * 1024;
+var MAX_ROWS = 64;
+var MAX_MEMBERS = 5e4;
+var validId = (id2) => typeof id2 === "string" && /^[1-9][0-9]{0,19}$/.test(id2);
+function imageUrl(value) {
+  if (typeof value !== "string" || value.length > 2048) return;
+  try {
+    const u = new URL(value);
+    if (u.protocol === "https:" && !u.username && !u.password) return u.href;
+  } catch {
+  }
+}
+function indexCatalog(input) {
+  if (!input || typeof input !== "object" || !("badges" in input) || !Array.isArray(input.badges) || input.badges.length > MAX_ROWS) throw Error("Invalid Chatterino catalog");
+  const index = /* @__PURE__ */ new Map();
+  let members = 0;
+  for (const row of input.badges) {
+    if (!row || typeof row !== "object" || !Array.isArray(row.users) || typeof row.tooltip !== "string" || !row.tooltip.trim() || row.tooltip.length > 160) continue;
+    members += row.users.length;
+    if (members > MAX_MEMBERS) throw Error("Chatterino membership limit exceeded");
+    const images = [];
+    for (const scale of [1, 2, 3]) {
+      const url = imageUrl(row["image" + scale]);
+      if (url) images.push({ url, scale });
+    }
+    if (!images.length) continue;
+    const id2 = images[0].url;
+    const badge = { id: id2, provider: "chatterino", scope: "user", title: row.tooltip, images };
+    for (const user of row.users) {
+      if (!validId(user)) continue;
+      const list = index.get(user) ?? [];
+      if (!list.some((b) => b.id === id2)) list.push(badge);
+      index.set(user, list);
+    }
+  }
+  return index;
+}
+async function fetchCatalog(fetcher) {
+  const r = await fetcher(CATALOG, { credentials: "omit", redirect: "error", signal: AbortSignal.timeout(8e3) });
+  if (!r.ok || !r.body || Number(r.headers.get("content-length")) > MAX_BYTES) {
+    await r.body?.cancel().catch(() => {
+    });
+    throw Error("Chatterino catalog unavailable");
+  }
+  const reader = r.body.getReader(), decoder = new TextDecoder();
+  let bytes = 0, body = "";
+  try {
+    for (; ; ) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > MAX_BYTES) throw Error("Chatterino catalog too large");
+      body += decoder.decode(value, { stream: true });
+    }
+    body += decoder.decode();
+  } finally {
+    await reader.cancel().catch(() => {
+    });
+  }
+  return indexCatalog(JSON.parse(body));
+}
+function createChatterinoBadgeLoader(fetcher = (...args) => fetch(...args), now = Date.now) {
+  let cached, expires = 0, pending;
+  function catalog() {
+    if (pending) return pending;
+    if (cached && now() < expires) return Promise.resolve(cached);
+    pending = fetchCatalog(fetcher).then((value) => ({ value, ok: true }), () => ({ value: null, ok: false, error: "Chatterino badge catalog unavailable" })).then((result) => {
+      cached = result;
+      expires = now() + (result.ok ? 15 * 6e4 : 6e4);
+      return result;
+    }).finally(() => {
+      pending = void 0;
+    });
+    return pending;
+  }
+  return async (twitchUserId) => {
+    if (!validId(twitchUserId)) return { ok: true, value: [] };
+    const result = await catalog();
+    if (!result.ok) return { ok: false, value: null, error: result.error };
+    return { ok: true, value: (result.value?.get(twitchUserId) ?? []).map((b) => ({ ...b, images: b.images.map((i) => ({ ...i })) })) };
+  };
+}
+var fetchChatterinoBadgesForUserDetailed = createChatterinoBadgeLoader();
+
 // node_modules/.pnpm/@myrqyry+chatbus@file+vendor+chatbus_debug@4.4.3/node_modules/@myrqyry/chatbus/src/identity/sevenTv.ts
 var SEVEN_TV_COSMETICS_CACHE_MS = 5 * 60 * 1e3;
 var API = "https://7tv.io/v3";
@@ -540,7 +626,7 @@ function validateKickRoles(value) {
   return out;
 }
 var ENDPOINT = "https://overlaykit.vercel.app/api/kick-roles";
-var MAX_BYTES = 32768;
+var MAX_BYTES2 = 32768;
 function createBrowserKickRoleLoader(fetcher = fetch, now = Date.now) {
   let cached = {}, expires = 0, pending;
   async function read() {
@@ -550,7 +636,7 @@ function createBrowserKickRoleLoader(fetcher = fetch, now = Date.now) {
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(22e3)
     });
-    if (!response.ok || !response.body || Number(response.headers.get("content-length")) > MAX_BYTES) {
+    if (!response.ok || !response.body || Number(response.headers.get("content-length")) > MAX_BYTES2) {
       await response.body?.cancel().catch(() => {
       });
       throw Error("Kick role artwork unavailable");
@@ -562,7 +648,7 @@ function createBrowserKickRoleLoader(fetcher = fetch, now = Date.now) {
         const { done, value } = await reader.read();
         if (done) break;
         size += value.byteLength;
-        if (size > MAX_BYTES) throw Error("Kick artwork response too large");
+        if (size > MAX_BYTES2) throw Error("Kick artwork response too large");
         text += decoder.decode(value, { stream: true });
       }
       text += decoder.decode();

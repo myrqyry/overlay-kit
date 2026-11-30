@@ -92,3 +92,19 @@ it('accepts only sanitized observed Kick catalog replay, never a replayed redemp
  expect(await c.load('browser')).toEqual([{channel:'garden',platform:'kick',observed:true,id:'abc',title:'Current'}]);
  c.remove(source);expect(await c.load('browser')).toEqual([]);
 });
+
+it('keeps custom Power-up definition prices in Bits across authenticated catalog replay',async()=>{
+ const {createBroadcastStateCache}=await import('../server/broadcast-state');
+ const source={platform:'twitch' as const,channel:'garden'};
+ const c=createBroadcastStateCache(()=>1000);c.retainSources(new Set(['twitch:garden']));
+ const signal={schemaVersion:1 as const,producer:'chatbus' as const,source:{platform:'twitch' as const,channelName:'garden',origin:'replay' as const},event:{type:'reward-catalog' as const,occurredAtMs:1000,receivedAtMs:1000},reward:{id:'p1',title:'Spark',kind:'custom-power-up' as const,bitsCost:250,enabled:true,paused:true,status:'snapshot',input:'private'}};
+ c.receive(signal);
+ const expected={channel:'garden',id:'p1',title:'Spark',kind:'custom-power-up',bitsCost:250,enabled:true,paused:true};
+ expect(c.rewards()).toEqual([expected]);
+ const replay=c.twitchRewardSnapshot();
+ expect(replay[0]?.reward).toEqual({id:'p1',title:'Spark',kind:'custom-power-up',bitsCost:250,enabled:true,paused:true,status:'snapshot'});
+ expect(replay[0]?.measurements).toBeUndefined();
+ const editor=createEditorRewardCatalog();editor.open(source);editor.receive(source,replay[0]!);
+ expect(await editor.load('browser')).toEqual([expected]);
+ editor.remove(source);expect(await editor.load('browser')).toEqual([]);
+});

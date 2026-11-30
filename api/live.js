@@ -72,9 +72,10 @@ var dateMs = (v) => {
 function rewardEvidence(data) {
   const reward = record(data.reward), id4 = boundedText(reward.id, 128), title = boundedText(reward.title, 100), cost = nonnegativeCount(reward.cost), input = boundedText(data.userInput, 240);
   const type = boundedText(reward.type, 64), kind = reward.kind;
+  const bitsCost = kind === "custom-power-up" ? nonnegativeCount(reward.bitsCost) : void 0;
   const status = boundedText(data.status, 32), redemptionId = boundedText(data.redemptionId, 128);
   const redeemedAtMs = dateMs(data.redeemedAt), description = boundedText(reward.description, 512);
-  const evidence = { ...redeemedAtMs !== void 0 ? { redeemedAtMs } : {}, ...description ? { description } : {}, ...status ? { status } : {}, ...redemptionId ? { redemptionId } : {}, ...typeof reward.is_enabled === "boolean" ? { enabled: reward.is_enabled } : {}, ...type ? { type } : {}, ...kind === "automatic" || kind === "power-up" || kind === "custom-power-up" ? { kind } : {}, ...id4 ? { id: id4 } : {}, ...title ? { title } : {}, ...cost !== void 0 ? { cost } : {}, ...input ? { input } : {} };
+  const evidence = { ...bitsCost !== void 0 ? { bitsCost } : {}, ...kind === "custom-power-up" && reward.paused === true ? { paused: true } : {}, ...kind === "custom-power-up" && reward.outOfStock === true ? { outOfStock: true } : {}, ...redeemedAtMs !== void 0 ? { redeemedAtMs } : {}, ...description ? { description } : {}, ...status ? { status } : {}, ...redemptionId ? { redemptionId } : {}, ...typeof reward.is_enabled === "boolean" ? { enabled: reward.is_enabled } : {}, ...type ? { type } : {}, ...kind === "automatic" || kind === "power-up" || kind === "custom-power-up" ? { kind } : {}, ...id4 ? { id: id4 } : {}, ...title ? { title } : {}, ...cost !== void 0 ? { cost } : {}, ...input ? { input } : {} };
   return Object.keys(evidence).length ? evidence : void 0;
 }
 function subscriptionTier(event) {
@@ -163,7 +164,7 @@ function toSocialSignal(event, options = {}) {
     ...dateMs(data.endedAt) !== void 0 ? { endedAtMs: dateMs(data.endedAt) } : {}
   } : void 0;
   const pinId = boundedText(data.messageId, 128), pinText = boundedText(data.text, 500), pinUser = boundedText(data.username, 64);
-  const pin = event.platform === "kick" ? event.type === "message-pin" && pinId && pinText && pinUser ? { phase: "set", messageId: pinId, text: pinText, username: pinUser, ...boundedText(data.pinnedBy, 64) ? { pinnedBy: boundedText(data.pinnedBy, 64) } : {}, ...nonnegativeCount(data.expiresAtMs) !== void 0 ? { expiresAtMs: nonnegativeCount(data.expiresAtMs) } : {} } : event.type === "message-unpin" || event.type === "message-delete" && pinId ? { phase: "remove", ...pinId ? { messageId: pinId } : {} } : void 0 : void 0;
+  const pin = event.platform === "kick" || event.platform === "twitch" ? event.type === "message-pin" && pinId && pinText && pinUser ? { phase: "set", messageId: pinId, text: pinText, username: pinUser, ...boundedText(data.pinnedBy, 64) ? { pinnedBy: boundedText(data.pinnedBy, 64) } : {}, ...nonnegativeCount(data.expiresAtMs) !== void 0 ? { expiresAtMs: nonnegativeCount(data.expiresAtMs) } : {} } : event.type === "message-unpin" || event.type === "message-delete" && pinId ? { phase: "remove", ...pinId ? { messageId: pinId } : {} } : void 0 : void 0;
   const cheer = event.type === "cheer" && (typeof data.anonymous === "boolean" || quote) ? { ...typeof data.anonymous === "boolean" ? { anonymous: data.anonymous } : {}, ...quote ? { quote } : {} } : void 0;
   return {
     schemaVersion: 1,
@@ -536,6 +537,92 @@ async function fetchFfzBadgesForUserDetailed(username, options = {}) {
     return { value: null, ok: false, error: errorMessage(error) };
   }
 }
+
+// node_modules/.pnpm/@myrqyry+chatbus@file+vendor+chatbus_debug@4.4.3/node_modules/@myrqyry/chatbus/src/identity/chatterino.ts
+var CATALOG = "https://api.chatterino.com/badges";
+var MAX_BYTES = 512 * 1024;
+var MAX_ROWS = 64;
+var MAX_MEMBERS = 5e4;
+var validId = (id4) => typeof id4 === "string" && /^[1-9][0-9]{0,19}$/.test(id4);
+function imageUrl(value) {
+  if (typeof value !== "string" || value.length > 2048) return;
+  try {
+    const u = new URL(value);
+    if (u.protocol === "https:" && !u.username && !u.password) return u.href;
+  } catch {
+  }
+}
+function indexCatalog(input) {
+  if (!input || typeof input !== "object" || !("badges" in input) || !Array.isArray(input.badges) || input.badges.length > MAX_ROWS) throw Error("Invalid Chatterino catalog");
+  const index = /* @__PURE__ */ new Map();
+  let members = 0;
+  for (const row of input.badges) {
+    if (!row || typeof row !== "object" || !Array.isArray(row.users) || typeof row.tooltip !== "string" || !row.tooltip.trim() || row.tooltip.length > 160) continue;
+    members += row.users.length;
+    if (members > MAX_MEMBERS) throw Error("Chatterino membership limit exceeded");
+    const images = [];
+    for (const scale of [1, 2, 3]) {
+      const url = imageUrl(row["image" + scale]);
+      if (url) images.push({ url, scale });
+    }
+    if (!images.length) continue;
+    const id4 = images[0].url;
+    const badge = { id: id4, provider: "chatterino", scope: "user", title: row.tooltip, images };
+    for (const user of row.users) {
+      if (!validId(user)) continue;
+      const list = index.get(user) ?? [];
+      if (!list.some((b) => b.id === id4)) list.push(badge);
+      index.set(user, list);
+    }
+  }
+  return index;
+}
+async function fetchCatalog(fetcher) {
+  const r = await fetcher(CATALOG, { credentials: "omit", redirect: "error", signal: AbortSignal.timeout(8e3) });
+  if (!r.ok || !r.body || Number(r.headers.get("content-length")) > MAX_BYTES) {
+    await r.body?.cancel().catch(() => {
+    });
+    throw Error("Chatterino catalog unavailable");
+  }
+  const reader = r.body.getReader(), decoder = new TextDecoder();
+  let bytes = 0, body = "";
+  try {
+    for (; ; ) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > MAX_BYTES) throw Error("Chatterino catalog too large");
+      body += decoder.decode(value, { stream: true });
+    }
+    body += decoder.decode();
+  } finally {
+    await reader.cancel().catch(() => {
+    });
+  }
+  return indexCatalog(JSON.parse(body));
+}
+function createChatterinoBadgeLoader(fetcher = (...args) => fetch(...args), now = Date.now) {
+  let cached, expires = 0, pending4;
+  function catalog() {
+    if (pending4) return pending4;
+    if (cached && now() < expires) return Promise.resolve(cached);
+    pending4 = fetchCatalog(fetcher).then((value) => ({ value, ok: true }), () => ({ value: null, ok: false, error: "Chatterino badge catalog unavailable" })).then((result) => {
+      cached = result;
+      expires = now() + (result.ok ? 15 * 6e4 : 6e4);
+      return result;
+    }).finally(() => {
+      pending4 = void 0;
+    });
+    return pending4;
+  }
+  return async (twitchUserId) => {
+    if (!validId(twitchUserId)) return { ok: true, value: [] };
+    const result = await catalog();
+    if (!result.ok) return { ok: false, value: null, error: result.error };
+    return { ok: true, value: (result.value?.get(twitchUserId) ?? []).map((b) => ({ ...b, images: b.images.map((i) => ({ ...i })) })) };
+  };
+}
+var fetchChatterinoBadgesForUserDetailed = createChatterinoBadgeLoader();
 
 // node_modules/.pnpm/@myrqyry+chatbus@file+vendor+chatbus_debug@4.4.3/node_modules/@myrqyry/chatbus/src/identity/sevenTv.ts
 var SEVEN_TV_COSMETICS_CACHE_MS = 5 * 60 * 1e3;
@@ -918,7 +1005,7 @@ function fetchTwitchUserAvatar(login) {
 
 // node_modules/.pnpm/@myrqyry+chatbus@file+vendor+chatbus_debug@4.4.3/node_modules/@myrqyry/chatbus/src/platforms/kick/channel-metadata.ts
 var BASE = "https://kick.com/api/v2/channels/";
-var MAX_BYTES = 1e6;
+var MAX_BYTES2 = 1e6;
 var MAX_PENDING = 128;
 var abortError = () => new DOMException("The operation was aborted.", "AbortError");
 async function fetchBoundedKickChannelJson(url, signal) {
@@ -934,7 +1021,7 @@ async function fetchBoundedKickChannelJson(url, signal) {
       });
       throw new HttpError(response.status, url);
     }
-    if (Number(response.headers.get("content-length")) > MAX_BYTES) {
+    if (Number(response.headers.get("content-length")) > MAX_BYTES2) {
       void response.body?.cancel().catch(() => {
       });
       throw Error("Kick channel metadata exceeded maximum size");
@@ -955,7 +1042,7 @@ async function fetchBoundedKickChannelJson(url, signal) {
         if (controller.signal.aborted) throw abortError();
         if (done) break;
         total += value.byteLength;
-        if (total > MAX_BYTES) throw Error("Kick channel metadata exceeded maximum size");
+        if (total > MAX_BYTES2) throw Error("Kick channel metadata exceeded maximum size");
         chunks.push(value);
       }
     } finally {
@@ -4432,7 +4519,7 @@ import { createServer } from "node:http";
 import { WebSocketServer, WebSocket as WebSocket2 } from "ws";
 
 // node_modules/.pnpm/@myrqyry+chatbus@file+vendor+chatbus_debug@4.4.3/node_modules/@myrqyry/chatbus/src/platforms/youtube/innertube-normalize.ts
-var imageUrl = (value) => {
+var imageUrl2 = (value) => {
   const url = value.startsWith("//") ? `https:${value}` : value;
   try {
     const parsed = new URL(url);
@@ -4460,7 +4547,7 @@ function runsToFragments(runs) {
       continue;
     }
     const code = run.emojiText || run.alt;
-    const url = imageUrl(run.url);
+    const url = imageUrl2(run.url);
     if (!url) {
       appendText(code);
       continue;
@@ -4508,7 +4595,7 @@ function normalizeYouTubeInnertubeChatItem(item, context = {}) {
     raw: item
   } : void 0;
   const superchat = item.superchat;
-  const stickerUrl = superchat?.sticker && imageUrl(superchat.sticker.url);
+  const stickerUrl = superchat?.sticker && imageUrl2(superchat.sticker.url);
   return {
     id: item.id,
     platform: "youtube",
@@ -4704,12 +4791,12 @@ function projectNamePaint(paint2) {
   const projectGradient = (g) => {
     const fn = g.function ?? "LINEAR_GRADIENT";
     if (fn !== "LINEAR_GRADIENT" && fn !== "RADIAL_GRADIENT" && fn !== "URL") return [];
-    const imageUrl2 = fn === "URL" ? paintImageUrl(g.imageUrl) : void 0;
+    const imageUrl3 = fn === "URL" ? paintImageUrl(g.imageUrl) : void 0;
     const stops = fn === "URL" ? [] : (g.stops ?? []).slice(0, 20).flatMap((stop) => {
       const color3 = paintArgb(stop.color);
       return color3 === void 0 || !Number.isFinite(stop.at) ? [] : [{ at: Math.max(-5, Math.min(5, stop.at)), color: color3 }];
     });
-    if (fn === "URL" ? !imageUrl2 : stops.length < 2) return [];
+    if (fn === "URL" ? !imageUrl3 : stops.length < 2) return [];
     const shape = g.shape?.toLowerCase();
     const canvasRepeat = g.canvasRepeat;
     const repeatOptions = ["no-repeat", "repeat", "repeat-x", "repeat-y", "round", "space"];
@@ -4722,7 +4809,7 @@ function projectNamePaint(paint2) {
       ...paintPair(g.at) ? { at: paintPair(g.at) } : {},
       ...paintPair(g.canvasSize) ? { canvasSize: paintPair(g.canvasSize) } : {},
       ...repeatOptions.includes(canvasRepeat ?? "") ? { canvasRepeat } : {},
-      ...imageUrl2 ? { imageUrl: imageUrl2 } : {}
+      ...imageUrl3 ? { imageUrl: imageUrl3 } : {}
     }];
   };
   const gradients = (paint2.gradients ?? []).slice(0, 5).flatMap(projectGradient);
@@ -5205,12 +5292,12 @@ function createLiveHub(source, emit, makeBadges = createTwitchBadgeCatalog, make
         ...sourceAvatarColor ? { color: sourceAvatarColor } : {},
         tooltip: channel + " on " + (platform === "twitch" ? "Twitch" : "Kick")
       }] : [];
-      const resolveBadges = (refs, preexisting, cosmetics) => mergeBadges(
+      const resolveBadges = (refs, preexisting, cosmetics) => mergeBadges(...[
         preexisting,
         badgeCatalog?.resolve(refs) ?? [],
         kickBadgeCatalog?.resolve(refs) ?? [],
         cosmetics?.badges ?? []
-      );
+      ].map((group) => group.map((badge) => badge.replaces ? { ...badge, replaces: void 0 } : badge)));
       const displayBadges = (items, refs = [], username, viewerUrl) => [
         ...sourceAvatarBadge(),
         ...viewerUrl && username && username.toLowerCase() !== channel ? [{
@@ -5630,6 +5717,7 @@ function normalizeHostedChannel(value, platform = "twitch") {
 var chatbusCosmeticSources = {
   bttv: fetchBttvBadgesForUserDetailed,
   ffz: fetchFfzBadgesForUserDetailed,
+  chatterino: fetchChatterinoBadgesForUserDetailed,
   sevenTv: fetchSevenTvUserCosmeticsDetailed,
   sevenTvV4Paint: fetchSevenTvPaintV4Detailed
 };
@@ -5649,24 +5737,26 @@ function createUserCosmeticsResolver(sources = chatbusCosmeticSources, options =
   };
   const lookup = async (identity) => {
     const request2 = (task) => Promise.resolve().then(task).catch(() => ({ value: null, ok: false }));
-    const [bttv, ffz, seven, sevenV4Paint] = await Promise.all([
+    const [bttv, ffz, seven, sevenV4Paint, chatterino] = await Promise.all([
       request2(() => sources.bttv(identity.username)),
       request2(() => sources.ffz(identity.username)),
       identity.id ? request2(() => sources.sevenTv(identity.id)) : Promise.resolve({ ok: true, value: null }),
-      identity.id && sources.sevenTvV4Paint ? request2(() => sources.sevenTvV4Paint(identity.id)) : Promise.resolve({ ok: true, value: null })
+      identity.id && sources.sevenTvV4Paint ? request2(() => sources.sevenTvV4Paint(identity.id)) : Promise.resolve({ ok: true, value: null }),
+      identity.id && sources.chatterino ? request2(() => sources.chatterino(identity.id)) : Promise.resolve({ ok: true, value: null })
     ]);
     const valid = (item) => Array.isArray(item.value);
     const sevenValue = seven.value && typeof seven.value === "object" && "badges" in seven.value ? seven.value : null;
     const badges = mergeBadges(
       valid(bttv) ? bttv.value ?? [] : [],
       valid(ffz) ? ffz.value ?? [] : [],
-      sevenValue?.badges ?? []
+      sevenValue?.badges ?? [],
+      valid(chatterino) ? chatterino.value ?? [] : []
     );
     const v4Paint = sevenV4Paint.value && typeof sevenV4Paint.value === "object" && "id" in sevenV4Paint.value ? sevenV4Paint.value : null;
     const namePaint = v4Paint ?? sevenValue?.namePaint;
     return {
       value: { badges, ...namePaint ? { namePaint } : {} },
-      failed: !bttv.ok || !ffz.ok || !seven.ok || !sevenV4Paint.ok
+      failed: !bttv.ok || !ffz.ok || !seven.ok || !sevenV4Paint.ok || !chatterino.ok
     };
   };
   return {

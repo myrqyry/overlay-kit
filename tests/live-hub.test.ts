@@ -237,6 +237,27 @@ describe('badge resolution through the live hub',()=>{
 });
 
 describe('provider-agnostic identity enrichment through live message projection',()=>{
+ it('keeps native role identity when FFZ requests a replacement, including late native catalog arrival',async()=>{
+  const {createTwitchBadgeCatalog}=await import('../server/twitch-badges');
+  let deliver!:(event:ChatEvent)=>void,finishCatalog!:(v:unknown)=>void;
+  const source:LiveSource={connect:opts=>{deliver=opts.onEvent;return {close(){}};},emotes:async()=>({emotes:{},complete:true})};
+  const catalog=createTwitchBadgeCatalog(()=>new Promise(resolve=>{finishCatalog=resolve;}));
+  const packets:any[]=[];
+  const hub=createLiveHub(source,p=>packets.push(p),()=>catalog,()=>({resolve:async()=>({badges:[{
+    provider:'ffz',id:'2',name:'bot',scope:'user',replaces:'moderator',slot:1,images:[{url:'https://cdn.example/bot.png'}],
+  }]})}));
+  try{
+   hub.connect('demo');
+   deliver({...fixture,message:{...fixture.message!,user:{...fixture.message!.user,badgeRefs:[{provider:'twitch',id:'moderator',version:'1'}]}}});
+   await new Promise(resolve=>setTimeout(resolve,0));
+   expect(packets.filter(p=>p.event?.type==='identity').at(-1)?.event.badges).toMatchObject([{provider:'ffz',id:'2'}]);
+   finishCatalog([{set_id:'moderator',versions:[{id:'1',image_url_1x:'https://static-cdn.jtvnw.net/badges/v1/mod-fixture/1'}]}]);
+   await new Promise(resolve=>setTimeout(resolve,0));
+   const last=packets.filter(p=>p.event?.type==='badges').at(-1)?.event;
+   expect(last?.badges).toEqual(expect.arrayContaining([expect.objectContaining({provider:'twitch',id:'moderator'}),expect.objectContaining({provider:'ffz',id:'2'})]));
+   expect(last?.badges).toHaveLength(2);
+  }finally{hub.close();}
+ });
  it('sends BTTV FFZ 7TV badges and user name paint as a single late identity update',async()=>{
   const callbacks:((e:ChatEvent)=>void)[]=[];
   const source:LiveSource={

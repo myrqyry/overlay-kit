@@ -2,7 +2,7 @@ import {fingerprintBrowserYouTubeKey} from './youtube-browser-key';
 export const TWITCH_ACCOUNT_STORAGE='overlay-kit-twitch-account-v1';
 const PENDING='overlay-kit-twitch-pending-v1',ATTEMPT='overlay-kit-twitch-attempt-v1',CHANGE='overlay-kit-twitch-account-change';
 export const TWITCH_REVOCATION_CHANNEL='overlay-kit-twitch-revoke-v1';
-const scopes=['user:read:chat','moderator:read:followers','channel:read:redemptions','channel:read:hype_train','channel:read:polls','channel:read:predictions','channel:read:goals','channel:read:charity','bits:read','moderator:read:shoutouts','channel:read:ads','channel:read:subscriptions'];
+const scopes=['user:read:chat','moderator:read:followers','channel:read:redemptions','channel:read:hype_train','channel:read:polls','channel:read:predictions','channel:read:goals','channel:read:charity','bits:read','moderator:read:shoutouts','channel:read:ads','channel:read:subscriptions','moderator:read:chat_messages'];
 const validToken=(v:unknown):v is string=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,512}$/.test(v);
 export type BrowserTwitchGrant={clientId:string;accessToken:string;channel:string;userId:string;expiresAt:number};
 type Config={clientId:string;redirectUri:string};

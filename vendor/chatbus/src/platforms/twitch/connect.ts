@@ -1,6 +1,8 @@
 import type { ChatEvent } from '../../types/chat';
 import { resolveTwitchChannel, resolveTwitchEventSubAuth } from './auth';
 import { fetchTwitchBroadcasterState } from './broadcaster-state';
+import { createTwitchPinWatch } from './pin-watch';
+import { fetchTwitchPinnedMessage, fetchTwitchSharedChatState } from './current-chat-state';
 import { fetchTwitchCheermotes } from './cheermotes';
 import { normalizeTwitchHypeTrainEvent } from './hypeTrain';
 import { normalizeTwitchEventSubNotification } from './normalize';
@@ -80,7 +82,8 @@ export async function connectTwitchChat(options: TwitchConnectOptions): Promise<
   const refreshActiveTypes=()=>{activeSubscriptionTypes.clear();for(const s of subscriptionState.values())if(s.status==='enabled')activeSubscriptionTypes.add(s.type);};
   let hydrationSeen:Set<string>|undefined;
   const hydrationKey=(event:ChatEvent)=>{
-    const data=event.data as {id?:string;reward?:{id?:string}}|undefined;
+    const data=event.data as {id?:string;kind?:string;reward?:{id?:string}}|undefined;
+    if(event.type==='room-state')return event.type+':'+(data?.kind??'');
     return event.type==='goal'?event.type+':'+(data?.id??''):event.type==='reward-catalog'?event.type+':'+(data?.reward?.id??''):event.type;
   };
   let loadedCheermotes = options.cheermotes ?? options.getCheermotes?.() ?? {};
@@ -114,6 +117,8 @@ export async function connectTwitchChat(options: TwitchConnectOptions): Promise<
   const requestController = new AbortController();
   const onAbortRequest = () => requestController.abort();
   options.signal?.addEventListener('abort', onAbortRequest, { once: true });
+  const pinWatch=options.broadcasterEvents&&options.hydrateBroadcasterState&&auth.userId===channel.id&&auth.scopes?.some(s=>s==='moderator:read:chat_messages'||s==='moderator:manage:chat_messages')
+    ?createTwitchPinWatch(channel,signal=>fetchTwitchPinnedMessage(auth,channel,{signal}),options.onEvent):undefined;
   let stopped = false;
   let sessionId: string | undefined;
   let socketConnected = false;
@@ -196,6 +201,7 @@ export async function connectTwitchChat(options: TwitchConnectOptions): Promise<
   };
 
   const stopAudit = () => {
+    pinWatch?.stop();
     stopped = true;
     socketConnected = false;
     requestController.abort();
@@ -237,6 +243,7 @@ export async function connectTwitchChat(options: TwitchConnectOptions): Promise<
     )) return;
     // This connector receives from authenticated live EventSub. Pure
     // normalizers remain replay-safe and do not invent live provenance.
+    if(event?.type==='message-delete'&&event.channelId===channel.id){const id=(event.data as {messageId?:string})?.messageId;if(id)pinWatch?.deleted(id);}
     if (event){hydrationSeen?.add(hydrationKey(event));options.onEvent({ ...event, origin: 'live' });}
   };
 
@@ -279,6 +286,7 @@ export async function connectTwitchChat(options: TwitchConnectOptions): Promise<
     onStateChange: (state) => {
       socketConnected = state === 'connected';
       options.onStateChange?.(state);
+      if(!stopped){if(socketConnected)pinWatch?.start();else pinWatch?.stop(true);}
     },
     onError: options.onError,
     onNotification: handleNotification,
@@ -326,12 +334,23 @@ export async function connectTwitchChat(options: TwitchConnectOptions): Promise<
       reportSubscriptionState(degraded?'degraded':'subscribed');
       startAudit();
       if(options.broadcasterEvents&&options.hydrateBroadcasterState&&auth.userId===channel.id){
-        void fetchTwitchBroadcasterState(auth,channel,{signal:requestController.signal,
-          onUnavailable:kind=>{if(!stopped&&sessionId===session.id)options.onError?.(new Error('Twitch '+kind+' startup state unavailable'));},
+        const current=()=>!stopped&&!requestController.signal.aborted&&sessionId===session.id;
+        const hydrate=fetchTwitchBroadcasterState(auth,channel,{signal:requestController.signal,
+          onUnavailable:kind=>{if(current())options.onError?.(new Error('Twitch '+kind+' startup state unavailable'));},
         }).then(events=>{
-          if(stopped||requestController.signal.aborted||sessionId!==session.id)return;
+          if(!current())return;
           // A live snapshot/terminal received during startup is newer evidence.
           for(const event of events)if(!seen.has(hydrationKey(event)))options.onEvent(event);
+        });
+        // Request only after the Shared Chat lifecycle subscription is active.
+        // A live begin/update/end supersedes any outstanding HTTP observation.
+        const shared=TWITCH_SHARED_CHAT_SUBSCRIPTIONS.every(type=>activeSubscriptionTypes.has(type))
+          ?fetchTwitchSharedChatState(auth,channel,{signal:requestController.signal}).then(result=>{
+            if(!current())return;
+            if(!result.ok){options.onError?.(new Error('Twitch Shared Chat startup state unavailable'));return;}
+            if(result.value&&!seen.has(hydrationKey(result.value)))options.onEvent(result.value);
+          }):Promise.resolve();
+        void Promise.allSettled([hydrate,shared]).then(()=>{
           if(hydrationSeen===seen)hydrationSeen=undefined;
         });
       }else if(hydrationSeen===seen)hydrationSeen=undefined;
