@@ -1,9 +1,13 @@
+import {prefersReducedMotion} from './reduced-motion';
+import {normalizeWallSafeZone,projectWallSafeZone,outsideWallZone,wallZoneClip,type WallRect} from './wall-exclusion';
+import {createChatPacer} from './chat-pacing';
+import {createChatGeometryBatch} from './chat-geometry-batch';
 import {createRelativeChatClock} from './chat-time';
 import {createResizePool} from './resize-pool';
 import {createRepeatDetector,type RepeatMatch,type RepeatSenderScope,type RepeatObservation} from '@myrqyry/chatbus';
 import {createChatEdgeTreatment,type ChatEdgeFadeSettings} from './chat-edge-fade';
 import type { DisplayMessage, EmoteArtwork,DisplayBadge,DisplayNamePaint } from './chatbus';
-import { createChatMessageElement, createEmoteArtwork, extractEmotes, setChatBadgeImages, setChatMessageBackground, setChatMessageTextColor, setChatNamePaint, safeColor, updateChatMentionColors, observeFloatingNameplateNotch, stopFloatingNameplateNotch, syncFloatingNameplateNotch, updateChatVisualAppearance, syncChatIdentityContrast, syncMessagePaintGeometry, syncRepeatNameStack, type ChatAppearance } from './renderers';
+import { createChatMessageElement, createEmoteArtwork, extractEmotes, setChatBadgeImages, setChatMessageBackground, setChatMessageTextColor, setChatNamePaint, safeColor, updateChatMentionColors, observeFloatingNameplateNotch, stopFloatingNameplateNotch, updateChatVisualAppearance, syncChatIdentityContrast, syncRepeatNameStack, type ChatAppearance } from './renderers';
 import { emojiImageUrl, splitEmojiText, type WallEmojiService } from './emoji-service';
 import { createScene, type OverflowPolicy } from './scene';
 import { startChatExit } from './chat-motion';
@@ -53,6 +57,9 @@ export interface ChatFeedSettings extends ViewSettings, ChatAppearance, ChatEdge
   /** Fill a positive width cap instead of shrink-wrapping short messages. */
   uniformMessageWidth?: boolean;
   renderMessage?: (message: DisplayMessage, appearance: ChatAppearance) => MountedView;
+  /** Ordinary messages per second; zero disables presentation sampling. */
+  pacingRate?:number;
+  pacingNow?:()=>number;
   smoothReflow?: boolean;
   reflowMs?: number;
   deleteEffect?: ChatDeletionEffect;
@@ -88,6 +95,7 @@ export interface EmoteWallSettings extends ViewSettings, RecursiveTrailSettings 
   wallSpeed?: number;
   wallDistance?: number;
   spawn?: 'full' | 'top' | 'bottom' | 'edges';
+  safeZone?:WallRect|null;
   renderArtwork?: (art: EmoteArtwork, size: number) => MountedView;
 }
 function hash(input: string): number {
@@ -100,6 +108,7 @@ const clamp = (v: number, min: number, max: number, fallback: number) =>
 
 /** A bounded, transport-neutral chat feed. */
 export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {}) {
+  const pacer=createChatPacer(settings.pacingRate,settings.pacingNow);
   let appearance: ChatAppearance = {
     ...settings,
     newLineAfterUsername:settings.newLineAfterUsername ?? settings.stripRows!=='single',
@@ -114,9 +123,10 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
     untrackTimestamp(row);
     if(appearance.showTimestamp&&appearance.timestampFormat==='relative'){
       const time=row.querySelector<HTMLTimeElement>('.overlay-message-body > time');
-      if(time){relativeClock.add(time,message.timestamp);relativeLabels.set(row,time);}
+      if(time){relativeClock.add(time,message.timestamp,appearance.timestampLocale);relativeLabels.set(row,time);}
     }
   };
+  const geometry=createChatGeometryBatch(root);
   const rowPresentation = new WeakMap<HTMLElement,{applied:ChatAppearance;stopMotion:()=>void}>();
   const structuralAppearanceKeys = [
     'kickRoleArtwork','emojiService','showBadges','showPlatformBadges','showSourceBadges','showViewerBadges',
@@ -125,8 +135,8 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
     'resolveMentionColor',
   ] as const satisfies readonly (keyof ChatAppearance)[];
   const visualAppearanceKeys = [
-    'badgeOrder','ffzBotPair','platformStripe','showTimestamp','timestampFormat','showChannel','jumboEmotes','identityContrast','stylePack','showReplies','showMessageTraits','showCheerBits','fontSize','usernameSize','textColorSource','googleFont','emoteSize','textAlign','background','textColor',
-    'fontFamily','stroke','shadow','lineHeight','backgroundAlpha','themeBackground','messageBackground','messagePaintBlur','messageOutline','radius',
+    'badgeOrder','ffzBotPair','platformStripe','showTimestamp','timestampFormat','timestampLocale','showChannel','jumboEmotes','identityContrast','stylePack','showReplies','showMessageTraits','showCheerBits','fontSize','usernameSize','textColorSource','googleFont','emoteSize','textAlign','background','textColor',
+    'fontFamily','fontWeight','letterSpacing','stroke','shadow','lineHeight','backgroundAlpha','themeBackground','messageBackground','messagePaintBlur','messageOutline','radius',
   ] as const satisfies readonly (keyof ChatAppearance)[];
   let renderMessage = settings.renderMessage;
   let deleteEffect: ChatDeletionEffect = settings.deleteEffect ?? 'mixed';
@@ -271,7 +281,7 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
     // A long-message fallback or reduced-motion row must not cancel someone
     // else's still-active scramble just because it was delivered next.
     if (!element.querySelector('.overlay-letter[data-scramble-ready]') ||
-      (element.ownerDocument.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false)) {
+      prefersReducedMotion(element.ownerDocument.defaultView)) {
       return () => undefined;
     }
     while (activeScrambles.size >= MAX_SCRAMBLE_ROWS) {
@@ -336,7 +346,7 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
       const header = newLine ? Math.ceil(clamp(state.fontSize ?? 20, 8, 90, 20)
         * clamp(state.lineHeight ?? 1.45, 1, 2.5, 1.45)) + 4 : 0;
       root.style.setProperty('--chat-emote-height-limit',
-        `max(12px, calc(100dvh - ${2 * padding + 12 + header}px))`);
+        `max(12px, calc(var(--broadcast-safe-height, 100dvh) - ${2 * padding + 12 + header}px))`);
     } else root.style.removeProperty('--chat-emote-height-limit');
     root.style.boxSizing = 'border-box';
     const supportsPattern=typeof CSS==='undefined'||typeof CSS.supports!=='function'||CSS.supports('mask-composite','intersect');
@@ -377,7 +387,7 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
         visible?Math.max(0,group.observation.uniqueSenderCount-1-names.length):0);
     }
     let badge=element.querySelector<HTMLElement>('.overlay-repeat-count');
-    if(!group||layoutSettings.repeatShowCount===false){badge?.remove();delete element.dataset.repeatBadge;if(updateNames&&!resizePool.available)syncFloatingNameplateNotch(element);return;}
+    if(!group||layoutSettings.repeatShowCount===false){badge?.remove();delete element.dataset.repeatBadge;if(updateNames)geometry.invalidate(element);return;}
     if(!badge){
       badge=document.createElement('span');
       badge.className='overlay-repeat-count';
@@ -387,7 +397,7 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
     const {count,uniqueSenderCount}=group.observation;
     badge.textContent='×'+count;
     badge.setAttribute('aria-label',count+' repeated messages from '+uniqueSenderCount+' chatters');
-    if(updateNames&&!resizePool.available)syncFloatingNameplateNotch(element);
+    if(updateNames)geometry.invalidate(element);
   };
   const repeatInput=(message:DisplayMessage)=>{
     // Do not collapse replies, reward/paid messages, or special message traits.
@@ -395,7 +405,7 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
        message.parts.some(part=>part.type==='emote'&&part.bits!==undefined))return;
     const text=message.parts.map(part=>part.type==='emote'?part.emote.code:part.text).join('');
     const variant=message.parts.some(part=>part.type!=='text')?JSON.stringify(message.parts.map(part=>{
-      if(part.type==='emote')return ['emote',part.emote.provider,part.emote.id,part.emote.code,part.emote.overlays,part.emote.modifiers];
+      if(part.type==='emote')return ['emote',part.emote.provider,part.emote.id,part.emote.code,part.emote.overlays,part.emote.modifiers,part.gigantified===true];
       if(part.type==='media')return ['media',part.mediaType,part.url,part.text];
       if(part.type==='mention')return ['mention',part.userId,part.username,part.text];
       return ['text',part.text];
@@ -456,7 +466,7 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
       const element = createChatMessageElement(msg, current);
       trackTimestamp(element,msg);
       watchMentions(msg,element);
-      observeFloatingNameplateNotch(element,resizePool);
+      observeFloatingNameplateNotch(element,resizePool,()=>geometry.invalidate(element));
       const stopScramble = (current.letterEnter === 'scramble' || current.letterEnter === 'split-flap')
         ? beginScramble(element, current.letterEnterMs ?? current.enterMs ?? 320)
         : () => undefined;
@@ -467,7 +477,7 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
       rowPresentation.set(element,{applied:appearance,stopMotion});
       return {
         element,
-        dispose: () => {untrackTimestamp(element);rowPresentation.delete(element);releaseGroup(msg.id);stopMotion();stopFloatingNameplateNotch(element);unregisterMentions(msg.id);},
+        dispose: () => {untrackTimestamp(element);rowPresentation.delete(element);geometry.remove(element);releaseGroup(msg.id);stopMotion();stopFloatingNameplateNotch(element);unregisterMentions(msg.id);},
         exit: (done: () => void) => {
           untrackTimestamp(element);
           stopScramble(); // Restore the real text before natural letter exit.
@@ -482,8 +492,7 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
     let element: HTMLElement | null = null;
     const active = scene.snapshot().find(item => item.id === id);
     const animate = deleteEffect !== 'none' && root.isConnected &&
-      !(typeof window.matchMedia === 'function' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      !prefersReducedMotion(root.ownerDocument.defaultView);
     if (active && animate) scene.patch(id, (_value, mounted) => {
       element = mounted;
       frame = captureDeletionFrame(mounted);
@@ -508,14 +517,12 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
   const syncMountedPaint=(message:DisplayMessage)=>{
     scene.patch(message.id,(_value,element)=>{
       if(!rowPresentation.has(element))return;
-      syncMessagePaintGeometry(element);
-      // Geometry must also be initialized on embedded runtimes without RO.
-      if(!resizePool.available)syncFloatingNameplateNotch(element);
+      geometry.invalidate(element);
     });
   };
   return {
-    receive(message:DisplayMessage){
-      if(disposed||scene.has(message.id)||aliases.has(message.id))return false;
+    receive(message:DisplayMessage,priority=false){
+      if(disposed||scene.has(message.id)||aliases.has(message.id)||!pacer.accept(message,priority))return false;
       if((layoutSettings.repeatMode??'off')!=='off'){
         const input=repeatInput(message);
         if(input){
@@ -560,6 +567,7 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
     },
     configure(patch: ChatFeedSettings) {
       if(patch.maxActive!==undefined)validateCapacity(patch.maxActive);
+      if(patch.pacingRate!==undefined)pacer.configure(patch.pacingRate);
       if(patch.stylePack!==undefined && patch.stylePack!==root.dataset.chatStyle){
         appliedStyle.dispose();
         appliedStyle = applyChatStylePack(root,patch.stylePack);
@@ -567,8 +575,7 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
       appearance = { ...appearance, ...patch };
       if(patch.stylePack!==undefined)for(const item of scene.snapshot())scene.patch(item.id,(message,element)=>{
         if(!rowPresentation.has(element))return;
-        syncMessagePaintGeometry(element);
-        syncFloatingNameplateNotch(element);
+        geometry.invalidate(element);
         if(appearance.identityContrast)syncChatIdentityContrast(element,message,appearance);
       });
       const resetRepeats=(['repeatMode','repeatMatch','repeatScope','repeatWindowMs'] as const).some(key=>
@@ -608,8 +615,8 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
         const changed=new Set<keyof ChatAppearance>(visualAppearanceKeys.filter(key=>appearance[key]!==state.applied[key]));
         state.applied=appearance;
         if(!structural){
-          if(changed.size)updateChatVisualAppearance(element,message,appearance,changed);
-          if(changed.has('showTimestamp')||changed.has('timestampFormat'))trackTimestamp(element,message);
+          if(changed.size){updateChatVisualAppearance(element,message,appearance,changed,true);geometry.invalidate(element);}
+          if(changed.has('showTimestamp')||changed.has('timestampFormat')||changed.has('timestampLocale'))trackTimestamp(element,message);
           return;
         }
         // Structural changes retain scene ownership but replace presentation.
@@ -627,11 +634,11 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
         }
         element.dataset.messageId=message.id;
         element.replaceChildren(...Array.from(next.childNodes));
-        syncMessagePaintGeometry(element);
         trackTimestamp(element,message);
         unregisterMentions(message.id);watchMentions(message,element);
         paintRepeat(message.id,element);
-        observeFloatingNameplateNotch(element,resizePool);
+        observeFloatingNameplateNotch(element,resizePool,()=>geometry.invalidate(element));
+        geometry.invalidate(element);
       });
     },
     snapshot: scene.snapshot,
@@ -641,7 +648,7 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
       return scene.patch(id,(message,element)=>{
         message.user.badges=[...badges];
         setChatBadgeImages(element,badges,appearance,message.user.color);
-        syncFloatingNameplateNotch(element);
+        geometry.invalidate(element);
       });
     },
     updateIdentity(id:string,identity:{badges?:readonly DisplayBadge[];namePaint?:DisplayNamePaint|null}) {
@@ -649,16 +656,16 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
         if(identity.badges!==undefined){
           message.user.badges=[...identity.badges];
           setChatBadgeImages(element,identity.badges,appearance,message.user.color);
-          syncFloatingNameplateNotch(element);
+          geometry.invalidate(element);
         }
         if(identity.namePaint!==undefined) {
           if(identity.namePaint===null)delete message.user.namePaint;
           else message.user.namePaint=identity.namePaint;
           setChatNamePaint(element,identity.namePaint??undefined);
-          setChatMessageBackground(element,message,appearance);
+          setChatMessageBackground(element,message,appearance,true);
           setChatMessageTextColor(element,message,appearance);
           syncChatIdentityContrast(element,message,appearance);
-          syncFloatingNameplateNotch(element);
+          geometry.invalidate(element);
         }
       });
     },
@@ -678,6 +685,7 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
       aliasesById.delete(scope);
     },
     clear() {
+      pacer.clear();
       cancelAfterimages();
       reflow.configure({ enabled:false });
       scene.clear();repeats.clear();grouped.clear();aliases.clear();
@@ -686,7 +694,9 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
     },
     dispose() {
       disposed=true;
+      pacer.clear();
       relativeClock.dispose();
+      geometry.dispose();
       if(pruneFrame !== undefined && typeof cancelAnimationFrame === 'function')cancelAnimationFrame(pruneFrame);
       pruneFrame=undefined;
       stopPruneResize();
@@ -719,6 +729,17 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
   let speed = clamp(settings.wallSpeed ?? 1, 0.25, 4, 1);
   let distance = clamp(settings.wallDistance ?? 24, 0, 160, 24);
   let spawn = settings.spawn ?? 'full';
+  let zone=normalizeWallSafeZone(settings.safeZone);
+  const previousClip=root.style.clipPath,previousVisibility=root.style.visibility;
+  const applyZoneClip=()=>{
+    if(zone){
+      root.style.clipPath=wallZoneClip(zone);
+      root.style.visibility=previousVisibility;
+      // Fail closed on a host that cannot represent the exclusion hole.
+      if(!root.style.clipPath.includes('evenodd'))root.style.visibility='hidden';
+    }else{root.style.clipPath=previousClip;root.style.visibility=previousVisibility;}
+  };
+  if(zone)applyZoneClip();
   let fieldMode = settings.wallField ?? 'none';
   let activeEchoes = 0;
   let activeCinematicEntrances = 0;
@@ -731,8 +752,10 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
   const MAX_COMPLEX_ANIMATIONS = 8;
   const resizePool=createResizePool();
   const field = createConstellationField(root,resizePool);
+  field.setSafeZone(zone);
   field.setEnabled(fieldMode === 'constellation');
   const collisions = createWallCollisions(root,resizePool);
+  collisions.setSafeZone(zone);
   collisions.setSpeed(speed);
   const recursion=createRecursiveField(root,resizePool,settings);
   recursion.setEnabled(fieldMode==='recursion');
@@ -773,6 +796,14 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
       : { left: 4 + x * 88, top: y < 0.5 ? 3 : 91 };
     return { left: 4 + x * 88, top: 4 + y * 80 };
   };
+  const onArtworkLoad=(event:Event)=>{
+    if(!zone)return;
+    const item=(event.target instanceof Element?event.target.closest<HTMLElement>('[data-wall-item]'):null);
+    if(item?.dataset.wallItem)queuePlacement(item.dataset.wallItem);
+  };
+  root.addEventListener('load',onArtworkLoad,true);
+  const onWallResize=()=>{if(zone)for(const id of relocate.keys())queuePlacement(id);};
+  if(!resizePool.available)root.ownerDocument.defaultView?.addEventListener('resize',onWallResize);
   const scene = createScene<{ art: EmoteArtwork; index: number; user: DisplayMessage['user']; sourceId?:string; chorus?: boolean }>({
     root,
     exitOnOverflow: true,
@@ -788,6 +819,7 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
       element.className = 'overlay-wall-item';
       element.style.position = 'absolute';
       element.style.pointerEvents = 'none';
+      if(zone)element.style.visibility='hidden';
       const initialPlacement = position(id);
       element.style.left = initialPlacement.left + '%';
       element.style.top = initialPlacement.top + '%';
@@ -861,6 +893,15 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
             element.style.top = y + 'px';
           }
           if (width > 0 && height > 0 && itemWidth > 0 && itemHeight > 0) {
+            const obstacle=projectWallSafeZone(zone,width,height);
+            if(obstacle){
+              const body={x:parseFloat(element.style.left),y:parseFloat(element.style.top),width:itemWidth,height:itemHeight};
+              const travel=!specialField()&&['float','orbit','sway','flutter','bounce'].includes(motion)?distance:0;
+              const position=outsideWallZone(body,width,height,obstacle,travel)||outsideWallZone(body,width,height,obstacle);
+              if(!position){element.style.visibility='hidden';collisions.relocate(id);return;}
+              element.style.left=position.x+'px';element.style.top=position.y+'px';
+            }
+            element.style.visibility='';
             field.anchor(id, parseFloat(element.style.left), parseFloat(element.style.top), itemWidth, itemHeight);
             collisions.relocate(id);
             recursion.anchor(id,parseFloat(element.style.left),parseFloat(element.style.top),itemWidth,itemHeight,hash(id+':recursion')/4294967296*Math.PI*2,hash(id+':side')%2?1:-1);
@@ -869,6 +910,7 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
       };
       relocate.set(id, contain);
       const stopContainResize=resizePool.subscribe([root,element],()=>queuePlacement(id));
+      if(zone)queuePlacement(id);
       return {
         element,
         exit: (done: () => void) => {
@@ -968,6 +1010,12 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
       return accepted;
     },
     configure(patch: EmoteWallSettings) {
+      if(patch.safeZone!==undefined){
+        zone=normalizeWallSafeZone(patch.safeZone);applyZoneClip();
+        field.setSafeZone(zone);collisions.setSafeZone(zone);
+        for(const id of relocate.keys())queuePlacement(id);
+        if(!zone)for(const item of scene.snapshot())scene.patch(item.id,(_value,element)=>{element.style.visibility='';});
+      }
       if(patch.wallStyle!==undefined && patch.wallStyle!==root.dataset.wallStyle) {
         appliedWallStyle.dispose();
         appliedWallStyle=applyWallStylePack(root,patch.wallStyle);
@@ -1040,6 +1088,6 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
     },
     removeSource(sourceId:string){recursion.clear();scene.removeMatching(item=>item.value.sourceId===sourceId);},
     clear(){recursion.clear();scene.clear();},
-    dispose() { scene.dispose(); recursion.dispose(); collisions.dispose(); field.dispose(); appliedWallStyle.dispose(); appliedAesthetics.dispose(); },
+    dispose() { scene.dispose(); recursion.dispose(); collisions.dispose(); field.dispose(); appliedWallStyle.dispose(); appliedAesthetics.dispose(); root.removeEventListener('load',onArtworkLoad,true);root.ownerDocument.defaultView?.removeEventListener('resize',onWallResize);if(zone){zone=null;applyZoneClip();} },
   };
 }

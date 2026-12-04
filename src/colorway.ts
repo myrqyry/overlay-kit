@@ -3,7 +3,6 @@ export const COLORWAY_THEMES=snapshot.themes;
 export const COLORWAY_SOURCE={url:snapshot.source,commit:snapshot.commit};
 const byId=new Map(COLORWAY_THEMES.map(t=>[t.id,t]));
 export const findColorway=(id:unknown)=>typeof id==='string'?byId.get(id):undefined;
-export const COLORWAY_CHOICES=[{value:'original',label:'Overlay Kit original'},...COLORWAY_THEMES.map(t=>({value:t.id,label:t.name}))];
 const rgb=(hex:string)=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
 function composite(color:string,base:string){
  const a=color.length===9?parseInt(color.slice(7),16)/255:1;
@@ -15,6 +14,17 @@ export function themeContrast(fg:string,bg:string){
  const b=luminance(rgb(bg)),f=luminance(composite(fg,bg));
  return (Math.max(b,f)+.05)/(Math.min(b,f)+.05);
 }
+/** Luminance-only screening of raw status roles on the opaque dock surface.
+ * The pair threshold is a UI heuristic, not a CVD simulation or WCAG rating. */
+export function statusToneHint(palette:{window:string;dock:string;success:string;warning:string;danger:string},dark:boolean){
+ const windowBg=hex(composite(palette.window,dark?'#000000':'#ffffff'));
+ const bg=hex(composite(palette.dock,windowBg));
+ const tones=[palette.success,palette.warning,palette.danger].map(c=>hex(composite(c,bg)));
+ const minPairContrast=Math.min(themeContrast(tones[0]!,tones[1]!),themeContrast(tones[0]!,tones[2]!),themeContrast(tones[1]!,tones[2]!));
+ const minBackgroundContrast=Math.min(...tones.map(c=>themeContrast(c,bg)));
+ return {minPairContrast,minBackgroundContrast,separated:minPairContrast>=1.5&&minBackgroundContrast>=3};
+}
+export const COLORWAY_CHOICES=[{value:'original',label:'Overlay Kit original'},...COLORWAY_THEMES.map(t=>({value:t.id,label:t.name+' · '+(statusToneHint(t.palette,t.dark).separated?'distinct status tones':'similar status tones')}))];
 /** Preserve raw upstream roles. Derive readable web foregrounds separately. */
 export function readableColor(fg:string,bg:string,target=4.5){
  const solid=hex(composite(fg,bg));if(themeContrast(solid,bg)>=target)return solid;

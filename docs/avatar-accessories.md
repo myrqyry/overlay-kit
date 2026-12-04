@@ -1,0 +1,11 @@
+# Avatar identity accessories and colors
+
+The Avatars Behavior section includes two independent opt-in controls: Role accessories and Viewer chat colors. Both default off, preserve the existing sprite appearance, and round-trip through avatar source URLs, profiles and presets.
+
+A creature displays at most one pixel-grid accessory, in priority order: crown (broadcaster/owner/streamer), shield (moderator/mod/lead moderator), gem (VIP), scarf (subscriber/sub/founder/member/membership). Evidence comes from normalized viewer roles or stable badge IDs whose native provider matches the message platform. Cosmetic badges, source portraits, translated display names and unmatched providers cannot create accessories. The evidence is presentation-only and never grants authorization. Latest admitted message evidence replaces previous metadata, including clearing missing roles/colors. Duplicate messages do not update it.
+
+Viewer tint accepts opaque three- or six-digit hexadecimal chat colors, normalizes shorthand and preserves the exact RGB color. Invalid or absent colors retain the existing deterministic palette. Eyes, face, shoes, props, labels and thought artwork retain their own colors. Accessories mirror with expressive movement, fit the existing creature envelope and avoid the thought bubble. No new image assets, timers, RAF owners, network requests or persistence are required. Disabling either option affects existing actors without resetting their world identity or motion.
+
+## Qualification
+
+Four deterministic regressions failed before implementation, then passed. Twenty-four focused tests and all 975 tests in 187 files passed, along with TypeScript and local/hosted/Pages/portable builds. Real Chromium Studio source preview received four role fixtures and a cosmetic-badge control, all five with different chat colors. Canvas pixel inspection confirmed the four accessory colors and all five body tints, then confirmed crown removal after a role update, removal of all customization colors after live disable, source URL round-trip and no pixels in the independent ordinary source. These fixtures use normalized synthetic messages; live-provider coverage and native OBS CEF are not qualified. Exact color inheritance does not guarantee contrast against every scene.

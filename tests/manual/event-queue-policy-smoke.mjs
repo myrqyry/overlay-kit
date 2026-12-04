@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url';
 import {createServer} from 'vite';
 const root=resolve(import.meta.dirname,'../..');
 const {chromium}=await import(pathToFileURL(resolve(process.env.PLAYWRIGHT_ENTRY??resolve(root,'../neural-field-notes/node_modules/playwright/index.mjs'))).href);
-const server=await createServer({root,cacheDir:'node_modules/.vite-event-queue-policy',server:{host:'127.0.0.1',port:0},logLevel:'error'});
+const server=await createServer({root,cacheDir:'node_modules/.vite-event-queue-policy',optimizeDeps:{force:true},server:{host:'127.0.0.1',port:0},logLevel:'error'});
 let browser;
 try{
  await server.listen();
@@ -16,8 +16,8 @@ try{
  const base=server.resolvedUrls.local[0];
  await source.goto(base+'events.html?live=0');
  await page.addInitScript(()=>localStorage.setItem('myrqyry-overlay-kit-preview-enabled-v1',JSON.stringify({wall:false,chat:false,avatars:false,events:true})));
- const overrides=JSON.stringify([{kind:'subscription',tier:'3',settings:{accent:'rose'}}]);
- const params=new URLSearchParams({eventDuration:'1',eventMotion:'none',eventExit:'none',overrides});
+ const overrides=JSON.stringify([{kind:'subscription',tier:'3',settings:{accent:'rose'}},{kind:'cheer',minCount:500,settings:{accent:'violet',durationMs:3000}}]);
+ const params=new URLSearchParams({eventDuration:'1',eventMotion:'none',eventExit:'none',eventProgress:'1',overrides});
  await page.goto(base+'?'+params);
  await page.locator('#edit-events').click();
  await page.locator('#events-preview[data-preview-ready=true]').waitFor();
@@ -39,11 +39,15 @@ try{
  await card.getByText('Milestone raided with 42 viewers!',{exact:true}).waitFor();
  await card.getByText('MoreOrdinary followed the channel!',{exact:true}).waitFor();
  await page.locator('#search-options').fill('Type and tier overrides');
- await page.locator('.event-override-test').click();
+ await page.locator('.event-override-test').first().click();
  await frame.locator('.overlay-events[data-accent=rose] .overlay-event-alert[data-event-type=subscription]').waitFor();
+ await page.locator('.event-override-test').nth(1).click();
+ await frame.locator('.overlay-events[data-accent=violet] .overlay-event-alert[data-event-type=cheer]').waitFor();
+ assert.match(await card.locator('.overlay-event-message').textContent(),/500 bits/);
+ assert.equal(await card.locator('.overlay-event-progress').evaluate(el=>el.style.animationDuration),'3000ms');
  const url=new URL(await page.locator('#events-url').evaluate(el=>el.href));
  assert.equal(url.searchParams.get('eventPriority'),'1');assert.equal(url.searchParams.get('eventMinCheerBits'),'100');assert.equal(url.searchParams.get('eventMaxQueued'),'2');
  assert.equal(await source.locator('.overlay-event-alert').count(),0);
  assert.deepEqual(errors,[]);
- console.log({priorityOrder:['Active','Milestone','MoreOrdinary'],thresholdFiltered:true,capacityBounded:true,exactTierOverride:true,sourceIsolation:true,urlRoundTrip:true});
+ console.log({priorityOrder:['Active','Milestone','MoreOrdinary'],thresholdFiltered:true,capacityBounded:true,exactTierOverride:true,thresholdOverride:true,perAlertDuration:true,sourceIsolation:true,urlRoundTrip:true});
 }finally{await browser?.close();await server.close();}

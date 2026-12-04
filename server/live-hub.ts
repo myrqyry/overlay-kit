@@ -1,3 +1,4 @@
+import {createPinInlineEvidence} from '../src/event-inline-evidence';
 import type {EventSubHealth} from '../src/live-client';
 /** Transport-neutral live presentation/mixer core shared by Node relay and
  * static browser clients. No Node APIs or provider credentials. */
@@ -77,6 +78,7 @@ export function createLiveHub(
     status = { ...status, ...patch };
     emit({type:'status',status:{...status}});
   };
+  const pinEvidence=createPinInlineEvidence();
   const disconnect = () => {
     generation++;
     viewerLookup?.close();viewerLookup=null;
@@ -87,7 +89,7 @@ export function createLiveHub(
     kickBadgeCatalog = null;
     cosmeticsResolver?.close?.();
     cosmeticsResolver=null;
-    awaiting.clear();
+    awaiting.clear();pinEvidence.clear();
     emit({type:'event',event:{type:'clear'}});
     update({platform:null,channel:null,state:'disconnected',emotes:'idle',badges:'idle',error:null,eventSub:undefined});
   };
@@ -176,7 +178,7 @@ export function createLiveHub(
             if(!valid())return;
             // Hand off Chatbus's own event taxonomy to future specialized
             // alert/widget consumers. Do not convert raids into synthetic chat rows.
-            try { emit(fromChatbusSignal(event)); } catch { /* invalid upstream timestamp */ }
+            try { pinEvidence.observe(event);const packet=fromChatbusSignal(event);emit({...packet,signal:pinEvidence.enrich(packet.signal)}); } catch { /* invalid upstream timestamp */ }
             const roomId=event.channelId ?? event.message?.channelId;
             if(roomId && badgeCatalog) void badgeCatalog.loadChannel(roomId,refreshBadges);
             if(event.type==='message-delete') {
@@ -265,7 +267,9 @@ export function createLiveHub(
             }
           },
           onStateChange: state => {
-            if(valid())update(state==='connected'?{state,error:null}:{state,eventSub:undefined});
+            if(!valid())return;
+            if(state==='reconnecting'||state==='disconnected'||state==='error')pinEvidence.clear();
+            update(state==='connected'?{state,error:null}:{state,eventSub:undefined});
           },
           onEventSubHealth: health => {if(valid())update({eventSub:health});},
           onError: error => { if (valid()) update({error:error.message}); },

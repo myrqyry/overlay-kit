@@ -9,6 +9,7 @@
 - Distinct connections require explicit ownership and lifecycle; stale callbacks/catalogs must not modify newly selected channels.
 - Origin-check control POST routes and read-only WebSocket upgrades, enforce input size and channel validation, and preserve loopback isolation.
 - Moderation deletions/clears must reach every source, and user content must only be rendered with safe text/URL DOM operations.
+- Local and hosted WebSocket output shares one UTF-8 admission guard for live packets, initial snapshots/replay, and heartbeat packets. Bound buffered bytes plus the next packet to 1 MiB; terminate an overloaded socket rather than silently dropping ordered packets. Shared upstream ownership remains tied to the room/host, not the slow consumer.
 - Integration tests should use genuine Chatbus parser/normalizer data and a real localhost HTTP/WebSocket stack, not fake successful behavior in production.
 - Configuration persistence is channel-only, gitignored, no bearer tokens or OAuth secrets; no Docker.
 

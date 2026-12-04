@@ -1,3 +1,5 @@
+import {prefersReducedMotion,subscribeReducedMotion} from './reduced-motion';
+import {outsideWallZone,projectWallSafeZone,type WallRect} from './wall-exclusion';
 import {createResizePool, type ResizePool} from './resize-pool';
 import { gsap } from 'gsap';
 
@@ -8,7 +10,7 @@ export interface FieldPoint {
   vx: number; vy: number;
   anchorX: number; anchorY: number;
 }
-interface Tracked { point: FieldPoint; element: HTMLElement; initialized: boolean; }
+interface Tracked { point: FieldPoint; element: HTMLElement; initialized: boolean; w:number;h:number; }
 
 const NEIGHBOR_RADIUS = 240;
 const SEPARATION_RADIUS = 78;
@@ -55,14 +57,14 @@ export function integrateField(points: FieldPoint[], dt: number): void {
   });
 }
 
-const reducedMotion = () => typeof window.matchMedia === 'function'
-  && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** The only active loop is GSAP's ticker, enabled only for the field mode.
  * Canvas draws filaments behind artwork; layers and Chatbus identities stay untouched.
  */
 export function createConstellationField(root: HTMLElement, pool: ResizePool = createResizePool()) {
   const tracked = new Map<string, Tracked>();
+  const win=root.ownerDocument.defaultView;
+  const reducedMotion=()=>prefersReducedMotion(win);
   const canvas = document.createElement('canvas');
   canvas.className = 'overlay-wall-constellation';
   canvas.setAttribute('aria-hidden', 'true');
@@ -72,6 +74,7 @@ export function createConstellationField(root: HTMLElement, pool: ResizePool = c
   let ticking = false;
   let elapsed = 0;
   let width = 0;
+  let zone:WallRect|null=null;
   let height = 0;
   let pixelRatio = 1;
 
@@ -117,20 +120,30 @@ export function createConstellationField(root: HTMLElement, pool: ResizePool = c
       }
     }
   };
-  const points = () => [...tracked.values()].filter(entry => entry.initialized)
+  const points = () => [...tracked.values()].filter(entry => entry.initialized&&entry.element.style.visibility!=='hidden')
     .slice(0, MAX_PARTICLES).map(entry => entry.point);
 
   const step = (dt: number) => {
     const current = points();
     integrateField(current, dt);
-    for (const { element, point } of tracked.values()) {
+    const obstacle=projectWallSafeZone(zone,width,height);
+    for (const { element, point,w,h } of tracked.values()) {
       if (!current.includes(point) || !enabled) continue;
+      if(obstacle){
+        const position=outsideWallZone({x:point.x-w/2,y:point.y-h/2,width:w,height:h},width,height,obstacle);
+        if(position){
+          const x=position.x+w/2,y=position.y+h/2;
+          if(x!==point.x)point.vx=0;
+          if(y!==point.y)point.vy=0;
+          point.x=x;point.y=y;
+        }
+      }
       gsap.set(element, { x: point.x - point.anchorX, y: point.y - point.anchorY });
     }
     draw(current);
   };
   const ticker = (_time: number, deltaTime: number) => {
-    if (!enabled || reducedMotion() || tracked.size === 0) return;
+    if (!enabled || reducedMotion() || tracked.size === 0) {stop();return;}
     elapsed += Math.min(70, deltaTime);
     if (elapsed < FRAME_MS) return;
     const interval = elapsed;
@@ -139,7 +152,7 @@ export function createConstellationField(root: HTMLElement, pool: ResizePool = c
   };
   const stop = () => {
     if (!ticking) return;
-    ticking = false;
+    ticking = false;elapsed=0;
     gsap.ticker.remove(ticker);
   };
   const start = () => {
@@ -148,6 +161,17 @@ export function createConstellationField(root: HTMLElement, pool: ResizePool = c
     gsap.ticker.add(ticker);
   };
   let stopResize: (() => void) | undefined;
+  let stopPreference:(()=>void)|undefined;
+  const resetPositions=()=>{
+    for(const {element,point} of tracked.values()){
+      gsap.set(element,{clearProps:'x,y'});
+      point.x=point.anchorX;point.y=point.anchorY;point.vx=point.vy=0;
+    }
+  };
+  const preferenceChanged=()=>{
+    if(reducedMotion()){stop();resetPositions();draw(points());}
+    else start();
+  };
 
   const setEnabled = (value: boolean) => {
     if (enabled === value) return;
@@ -157,19 +181,16 @@ export function createConstellationField(root: HTMLElement, pool: ResizePool = c
       root.prepend(canvas);
       resize();
       stopResize = pool.subscribe([root], () => { if (enabled) { resize(); draw(points()); } });
+      stopPreference=subscribeReducedMotion(win,preferenceChanged);
       start();
       draw(points());
     } else {
       stop();
+      stopPreference?.();stopPreference=undefined;
       stopResize?.();
       stopResize = undefined;
       canvas.remove();
-      for (const { element, point } of tracked.values()) {
-        gsap.set(element, { clearProps: 'x,y' });
-        point.x = point.anchorX;
-        point.y = point.anchorY;
-        point.vx = point.vy = 0;
-      }
+      resetPositions();
     }
   };
   return {
@@ -177,13 +198,14 @@ export function createConstellationField(root: HTMLElement, pool: ResizePool = c
       if (tracked.has(id)) return;
       tracked.set(id, {
         point: { id, x: 0, y: 0, vx: 0, vy: 0, anchorX: 0, anchorY: 0 },
-        element, initialized: false,
+        element, initialized: false,w:0,h:0,
       });
       start();
     },
     anchor(id: string, left: number, top: number, w: number, h: number) {
       const entry = tracked.get(id);
       if (!entry) return;
+      entry.w=w;entry.h=h;
       const cx = left + w / 2, cy = top + h / 2;
       if (!entry.initialized) {
         entry.initialized = true;
@@ -218,6 +240,7 @@ export function createConstellationField(root: HTMLElement, pool: ResizePool = c
       tracked.delete(id);
       if (!tracked.size) { stop(); draw([]); }
     },
+    setSafeZone(next:WallRect|null){zone=next;},
     setEnabled,
     step,
     dispose() {

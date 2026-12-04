@@ -44,15 +44,15 @@ describe('Unicode emoji services', () => {
     const native = createChatMessageElement(message);
     expect(native.querySelectorAll('img[data-unicode-emoji]')).toHaveLength(0);
     expect(native.querySelector('.overlay-message-content')?.textContent).toContain('👩🏽‍💻');
-    const custom = createChatMessageElement(message, { emojiService: 'twemoji' });
+    const custom = createChatMessageElement({...message,parts:[{type:'text',text:'Hello 🦄 🇺🇸 1️⃣ ❤️, '},...message.parts.slice(1)]}, { emojiService: 'twemoji' });
     const emoji = custom.querySelector<HTMLImageElement>('img[data-unicode-emoji]')!;
     expect(custom.querySelectorAll('img[data-unicode-emoji]')).toHaveLength(5);
-    expect(emoji.alt).toBe('👩🏽‍💻');
+    expect(emoji.alt).toBe('🦄');
     expect(emoji.style.width).toBe('1em'); // Stable chat layout before SVG load.
     expect(custom.querySelectorAll('.overlay-emote')).toHaveLength(1);
     emoji.dispatchEvent(new Event('error'));
     expect(custom.querySelectorAll('img[data-unicode-emoji]')).toHaveLength(4);
-    expect(custom.querySelector('.overlay-message-content')?.textContent).toContain('👩🏽‍💻');
+    expect(custom.querySelector('.overlay-message-content')?.textContent).toContain('🦄');
   });
 
   it('adds only Unicode emoji as optional wall artwork without changing Chatbus emotes', () => {

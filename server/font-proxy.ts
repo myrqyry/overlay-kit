@@ -63,8 +63,8 @@ export function createGoogleFontProxy(distRoot:string,fetcher:typeof fetch=fetch
   const fontCache=new Map<string,CacheRecord<Buffer>>();
   const fontPending=new Map<string,Promise<Buffer>>();
   let fontCacheBytes=0;
-  async function fetchCss(name:string):Promise<string> {
-    const url=googleFontCssUrl(name);
+  async function fetchCss(name:string,weight:number):Promise<string> {
+    const url=googleFontCssUrl(name,weight);
     if(!url)throw Error('Invalid family');
     const buffer=await boundedDownload(fetcher,url,MAX_CSS);
     const raw=buffer.toString('utf8');
@@ -83,17 +83,18 @@ export function createGoogleFontProxy(distRoot:string,fetcher:typeof fetch=fetch
       throw Error('Unexpected Google Fonts CSS; refusing remote asset URLs');
     return transformed;
   }
-  function getCss(name:string) {
-    const cached=cssCache.get(name);
+  function getCss(name:string,weight:number) {
+    const key=name+'|'+weight;
+    const cached=cssCache.get(key);
     if(cached&&cached.expiresAt>Date.now())return Promise.resolve(cached.value);
-    const ongoing=cssPending.get(name);
+    const ongoing=cssPending.get(key);
     if(ongoing)return ongoing;
-    const task=fetchCss(name).then(body=>{
-      cssCache.set(name,{value:body,expiresAt:Date.now()+CSS_TTL});
+    const task=fetchCss(name,weight).then(body=>{
+      cssCache.set(key,{value:body,expiresAt:Date.now()+CSS_TTL});
       while(cssCache.size>80)cssCache.delete(cssCache.keys().next().value!);
       return body;
-    }).finally(()=>cssPending.delete(name));
-    cssPending.set(name,task);
+    }).finally(()=>cssPending.delete(key));
+    cssPending.set(key,task);
     return task;
   }
   function getFont(id:string) {
@@ -129,8 +130,10 @@ export function createGoogleFontProxy(distRoot:string,fetcher:typeof fetch=fetch
         if(!name||!families.has(name)){
           response(res,400,'text/plain; charset=utf-8','Unknown Google Font family');return true;
         }
+        const requested=search.get('weight')??'400';
+        if(!/^(400|500|600|700)$/.test(requested)){response(res,400,'text/plain; charset=utf-8','Invalid font weight');return true;}
         try{
-          response(res,200,'text/css; charset=utf-8',await getCss(name));
+          response(res,200,'text/css; charset=utf-8',await getCss(name,Number(requested)));
         }catch{
           response(res,502,'text/plain; charset=utf-8','Could not load Google font');}
         return true;

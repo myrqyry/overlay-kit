@@ -1,3 +1,4 @@
+import {prefersReducedMotion} from './reduced-motion';
 import { gsap } from 'gsap';
 
 export type CinematicEntrance = 'impact' | 'assemble' | 'comet';
@@ -8,8 +9,7 @@ export const isCinematicEntrance = (value: string): value is CinematicEntrance =
 export const isCinematicExit = (value: string): value is CinematicExit =>
   value === 'shatter' || value === 'vortex' || value === 'fold-away';
 
-export const reducedMotion = () => typeof window.matchMedia === 'function'
-  && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const reducedMotion = prefersReducedMotion;
 
 export const canFragmentArtwork = (visual: HTMLElement): boolean =>
   Boolean(visual.firstElementChild?.querySelector('img'));
@@ -66,7 +66,7 @@ export function mountCinematicEntrance(
   visual: HTMLElement, kind: CinematicEntrance, durationMs: number,
   onComplete: () => void = () => {},
 ): () => void {
-  if (reducedMotion()) { onComplete(); return () => {}; }
+  if (reducedMotion(visual.ownerDocument.defaultView)) { onComplete(); return () => {}; }
   const artwork = visual.firstElementChild;
   if (!(artwork instanceof HTMLElement)) { onComplete(); return () => {}; }
   const duration = Math.min(1.5, Math.max(.1, durationMs / 1000));
@@ -133,7 +133,7 @@ export function mountCinematicEntrance(
 export function startCinematicExit(
   visual: HTMLElement, kind: CinematicExit, durationMs: number, done: () => void,
 ): () => void {
-  if (reducedMotion()) { done(); return () => {}; }
+  if (reducedMotion(visual.ownerDocument.defaultView)) { done(); return () => {}; }
   const artwork = visual.firstElementChild;
   if (!(artwork instanceof HTMLElement)) { done(); return () => {}; }
   const duration = Math.min(1.5, Math.max(.1,durationMs/1000));

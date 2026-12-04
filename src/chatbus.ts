@@ -9,7 +9,7 @@ export interface ProviderEmote {
   modifierFlags?: number;
   provider?:string;
   animated?:boolean;
-  content?: {sexual?:boolean;epilepsy?:boolean;edgy?:boolean};
+  content?: {sexual?:boolean;epilepsy?:boolean;edgy?:boolean;twitchDisallowed?:boolean;listed?:boolean};
 }
 export interface ChatbusFragment {
   type: string;
@@ -23,6 +23,7 @@ export interface ChatbusFragment {
   alt?:string;
   mediaType?:'gif'|'image';
   bits?:number;
+  gigantified?:boolean;
 }
 export interface ChatbusMessage {
   id: string;
@@ -47,12 +48,25 @@ export interface ChatbusMessage {
   reply?: { parentUsername?: string; parentDisplayName?: string; parentMessageId?: string; parentMessageBody?: string };
   fragments: readonly ChatbusFragment[];
 }
+/** Project only explicit provider evidence, never raw provider fields. */
+export function projectEmoteMetadata(value:unknown):Pick<ProviderEmote,'animated'|'content'>{
+  if(!value||typeof value!=='object')return {};
+  const record=value as {animated?:unknown;content?:unknown};
+  const content:NonNullable<ProviderEmote['content']>={};
+  if(record.content&&typeof record.content==='object'){
+    const flags=record.content as Record<string,unknown>;
+    for(const key of ['sexual','epilepsy','edgy','twitchDisallowed','listed'] as const)
+      if(typeof flags[key]==='boolean')content[key]=flags[key];
+  }
+  return {...(typeof record.animated==='boolean'?{animated:record.animated}:{}),
+    ...(Object.keys(content).length?{content}:{})};
+}
 export interface EmoteArtwork {
   id: string;
   code: string;
   url: string;
-  overlays: { code: string; url: string; flags?: number }[];
-  modifiers: { code: string; flags: number }[];
+  overlays: ({ code: string; url: string; flags?: number } & Pick<ProviderEmote,'animated'|'content'>)[];
+  modifiers: ({ code: string; flags: number } & Pick<ProviderEmote,'animated'|'content'>)[];
   provider?:string;animated?:boolean;
   /** Presentation-only Unicode emoji; never assigned by Chatbus emote normalization. */
   emojiService?: 'system' | 'twemoji' | 'openmoji' | 'noto';
@@ -60,7 +74,7 @@ export interface EmoteArtwork {
 }
 export type MessagePart =
   | {type:'text';text:string}
-  | {type:'emote';emote:EmoteArtwork;bits?:number}
+  | {type:'emote';emote:EmoteArtwork;bits?:number;gigantified?:true}
   | {type:'mention';text:string;username?:string;userId?:string}
   | {type:'media';text:string;mediaType:'gif'|'image';url:string;alt?:string};
 export interface DisplayPaintGradient {
@@ -298,15 +312,15 @@ export function fromChatbus(message: ChatbusMessage): DisplayMessage {
         const emote = fragment.emote;
         return {
           type: 'emote' as const,
+          ...(fragment.type==='emote' && fragment.gigantified===true && emote.provider==='twitch' && message.platform==='twitch' ? {gigantified:true as const}:{}),
           ...(fragment.type==='cheermote' && Number.isSafeInteger(fragment.bits) ? {bits:fragment.bits}:{}),
           emote: {
             id: emote.id, code: emote.code, url: emote.url,
             ...(emote.provider?{provider:emote.provider}:{}),
-            ...(emote.animated!==undefined?{animated:emote.animated}:{}),
-            ...(emote.content?{content:{...emote.content}}:{}),
-            overlays: (fragment.overlays ?? []).map(x => ({ code: x.code, url: x.url,
+            ...projectEmoteMetadata(emote),
+            overlays: (fragment.overlays ?? []).map(x => ({ code: x.code, url: x.url, ...projectEmoteMetadata(x),
               ...(x.modifierFlags!==undefined?{flags:x.modifierFlags}:{}) })),
-            modifiers: (fragment.modifiers ?? []).map(x => ({ code: x.code, flags: x.modifierFlags ?? 0 })),
+            modifiers: (fragment.modifiers ?? []).map(x => ({ code: x.code, flags: x.modifierFlags ?? 0, ...projectEmoteMetadata(x) })),
           },
         };
       }

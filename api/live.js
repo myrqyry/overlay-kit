@@ -2,6 +2,65 @@
 import { createRequire as __createRequire } from "node:module";
 const require = __createRequire(import.meta.url);
 
+// server/relay-heartbeat.ts
+import { WebSocket as WebSocket3 } from "ws";
+
+// server/relay-send.ts
+import { WebSocket as WebSocket2 } from "ws";
+var RELAY_MAX_BUFFERED_BYTES = 1024 * 1024;
+function sendRelayPacket(ws, packet2, budget = RELAY_MAX_BUFFERED_BYTES) {
+  if (ws.readyState !== WebSocket2.OPEN) return false;
+  if (ws.bufferedAmount + Buffer.byteLength(packet2) > budget) {
+    ws.terminate();
+    return false;
+  }
+  ws.send(packet2);
+  return true;
+}
+
+// src/relay-heartbeat.ts
+var RELAY_HEARTBEAT_VERSION = 1;
+var RELAY_HEARTBEAT_INTERVAL_MS = 15e3;
+
+// server/relay-heartbeat.ts
+var packet = JSON.stringify({ type: "heartbeat", version: RELAY_HEARTBEAT_VERSION });
+function startRelayHeartbeat(ws, intervalMs = RELAY_HEARTBEAT_INTERVAL_MS) {
+  let awaitingPong = false;
+  const onPong = () => {
+    awaitingPong = false;
+  };
+  const cleanup = () => {
+    clearInterval(timer);
+    ws.off("pong", onPong);
+  };
+  const tick = () => {
+    if (ws.readyState !== WebSocket3.OPEN) {
+      cleanup();
+      return;
+    }
+    if (awaitingPong) {
+      cleanup();
+      ws.terminate();
+      return;
+    }
+    if (!sendRelayPacket(ws, packet)) {
+      cleanup();
+      return;
+    }
+    awaitingPong = true;
+    ws.ping();
+  };
+  const timer = setInterval(tick, intervalMs);
+  timer.unref();
+  ws.on("pong", onPong);
+  ws.once("close", cleanup);
+  ws.on("error", () => {
+    cleanup();
+    ws.terminate();
+  });
+  tick();
+}
+
 // node_modules/.pnpm/@myrqyry+chatbus@file+vendor+chatbus_debug@4.4.3/node_modules/@myrqyry/chatbus/src/social/signal.ts
 var safeId = (candidate) => typeof candidate === "string" && candidate.trim() ? candidate : void 0;
 var nonnegativeCount = (candidate) => typeof candidate === "number" && Number.isSafeInteger(candidate) && candidate >= 0 ? candidate : void 0;
@@ -216,11 +275,11 @@ function toSocialSignal(event, options = {}) {
 }
 
 // node_modules/.pnpm/@myrqyry+chatbus@file+vendor+chatbus_debug@4.4.3/node_modules/@myrqyry/chatbus/src/emotes/assets.ts
-var isValidEmoteAssetUrl = (url) => {
-  if (typeof url !== "string" || !url) return false;
-  if (/^data:image\/(?:png|jpe?g|gif|webp|avif|svg\+xml);base64,[a-z0-9+/=\s]+$/i.test(url)) return true;
+var isValidEmoteAssetUrl = (url2) => {
+  if (typeof url2 !== "string" || !url2) return false;
+  if (/^data:image\/(?:png|jpe?g|gif|webp|avif|svg\+xml);base64,[a-z0-9+/=\s]+$/i.test(url2)) return true;
   try {
-    const parsed = new URL(url);
+    const parsed = new URL(url2);
     return parsed.protocol === "http:" || parsed.protocol === "https:";
   } catch {
     return false;
@@ -295,14 +354,14 @@ var twitchEmote = (id4, code) => {
     theme,
     scale
   })));
-  const url = twitchTagAssetUrl(id4, "dark", 3);
+  const url2 = twitchTagAssetUrl(id4, "dark", 3);
   return {
     id: id4,
     code,
     provider: "twitch",
     zeroWidth: false,
-    url,
-    altUrls: images.map((image) => image.url).filter((candidate) => candidate !== url),
+    url: url2,
+    altUrls: images.map((image) => image.url).filter((candidate) => candidate !== url2),
     images
   };
 };
@@ -393,11 +452,11 @@ var DEFAULT_RETRIES = 1;
 var HttpError = class extends Error {
   status;
   url;
-  constructor(status, url) {
+  constructor(status, url2) {
     super(`Request failed with status ${status}`);
     this.name = "HttpError";
     this.status = status;
-    this.url = url;
+    this.url = url2;
   }
 };
 var isAbortError = (error) => error instanceof DOMException && error.name === "AbortError";
@@ -413,7 +472,7 @@ var wait = (ms, signal) => new Promise((resolve, reject) => {
   }
   signal.addEventListener("abort", abort, { once: true });
 });
-async function fetchWithTimeout(url, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS, retries = DEFAULT_RETRIES) {
+async function fetchWithTimeout(url2, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS, retries = DEFAULT_RETRIES) {
   let lastError;
   for (let attempt = 0; attempt <= retries; attempt++) {
     const controller = new AbortController();
@@ -422,9 +481,9 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = DEFAULT_TIMEOUT_M
     callerSignal?.addEventListener("abort", onAbort, { once: true });
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const response = await fetch(url, { ...options, signal: controller.signal });
+      const response = await fetch(url2, { ...options, signal: controller.signal });
       if (response.ok || response.status < 500 || attempt === retries) return response;
-      lastError = new HttpError(response.status, url);
+      lastError = new HttpError(response.status, url2);
     } catch (error) {
       lastError = error;
       if (callerSignal?.aborted || isAbortError(error) && controller.signal.aborted && timeoutMs <= 0) {
@@ -441,9 +500,9 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = DEFAULT_TIMEOUT_M
   }
   throw lastError instanceof Error ? lastError : new Error("Request failed");
 }
-async function fetchJson(url, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS, retries = DEFAULT_RETRIES) {
-  const response = await fetchWithTimeout(url, options, timeoutMs, retries);
-  if (!response.ok) throw new HttpError(response.status, url);
+async function fetchJson(url2, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS, retries = DEFAULT_RETRIES) {
+  const response = await fetchWithTimeout(url2, options, timeoutMs, retries);
+  if (!response.ok) throw new HttpError(response.status, url2);
   return response.json();
 }
 
@@ -452,10 +511,10 @@ var IDENTITY_BADGE_CACHE_MS = 15 * 60 * 1e3;
 var bttvCache = null;
 var ffzCache = null;
 var errorMessage = (error) => error instanceof Error ? error.message : "Badge lookup failed";
-var normalizeUrl = (url) => url.startsWith("//") ? `https:${url}` : url;
+var normalizeUrl = (url2) => url2.startsWith("//") ? `https:${url2}` : url2;
 var ttlFor = (options) => options.cacheTtlMs ?? IDENTITY_BADGE_CACHE_MS;
 var fresh = (entry) => !!entry && entry.expiresAt > Date.now();
-var imagesFromUrls = (urls) => Object.entries(urls ?? {}).sort(([a], [b]) => Number(a) - Number(b)).map(([scale, url]) => ({ url: normalizeUrl(url), scale: Number(scale) || void 0 }));
+var imagesFromUrls = (urls) => Object.entries(urls ?? {}).sort(([a], [b]) => Number(a) - Number(b)).map(([scale, url2]) => ({ url: normalizeUrl(url2), scale: Number(scale) || void 0 }));
 function resolveBadgeRefs(refs, catalog) {
   return refs.flatMap((ref) => {
     const badge = catalog.find((candidate) => candidate.provider === ref.provider && candidate.id === ref.id && (ref.version === void 0 || candidate.version === void 0 || candidate.version === ref.version));
@@ -562,8 +621,8 @@ function indexCatalog(input) {
     if (members > MAX_MEMBERS) throw Error("Chatterino membership limit exceeded");
     const images = [];
     for (const scale of [1, 2, 3]) {
-      const url = imageUrl(row["image" + scale]);
-      if (url) images.push({ url, scale });
+      const url2 = imageUrl(row["image" + scale]);
+      if (url2) images.push({ url: url2, scale });
     }
     if (!images.length) continue;
     const id4 = images[0].url;
@@ -648,7 +707,7 @@ var COSMETICS_QUERY = `query ChatbusCosmetics($list: [ObjectID!]) {
 }`;
 var cache = /* @__PURE__ */ new Map();
 var errorMessage2 = (error) => error instanceof Error ? error.message : "7TV cosmetics lookup failed";
-var normalizeUrl2 = (url) => url.startsWith("//") ? `https:${url}` : url;
+var normalizeUrl2 = (url2) => url2.startsWith("//") ? `https:${url2}` : url2;
 var ttlFor2 = (options) => options.cacheTtlMs ?? SEVEN_TV_COSMETICS_CACHE_MS;
 var cacheValue = (twitchUserId, value, options) => {
   const ttl = ttlFor2(options);
@@ -809,10 +868,10 @@ var colorArgb = (color2) => {
   if (!hex || !/^#[0-9a-f]{8}$/iu.test(hex)) return null;
   return (parseInt(hex.slice(7, 9), 16) << 24 | parseInt(hex.slice(1, 3), 16) << 16 | parseInt(hex.slice(3, 5), 16) << 8 | parseInt(hex.slice(5, 7), 16)) >>> 0;
 };
-var safeUrl = (url) => {
-  if (typeof url !== "string" || url.length > 2048) return void 0;
+var safeUrl = (url2) => {
+  if (typeof url2 !== "string" || url2.length > 2048) return void 0;
   try {
-    const parsed = new URL(url);
+    const parsed = new URL(url2);
     return parsed.protocol === "https:" ? parsed.href : void 0;
   } catch {
     return void 0;
@@ -856,8 +915,8 @@ var mapLayer = (layer) => {
     case "PaintLayerTypeImage": {
       const images = ty.images ?? [];
       const image = images.find((candidate) => candidate.scale === 1 && safeUrl(candidate.url)) ?? images.find((candidate) => safeUrl(candidate.url));
-      const url = safeUrl(image?.url);
-      return url ? { kind: "image", url, opacity } : null;
+      const url2 = safeUrl(image?.url);
+      return url2 ? { kind: "image", url: url2, opacity } : null;
     }
     default:
       return null;
@@ -962,8 +1021,8 @@ var pending = /* @__PURE__ */ new Map();
 function safeAvatarUrl(value) {
   if (typeof value !== "string" || value.length > 2048) return null;
   try {
-    const url = new URL(value);
-    return url.protocol === "https:" && url.hostname === "static-cdn.jtvnw.net" && url.pathname.startsWith("/jtv_user_pictures/") && !url.username && !url.password ? url.href : null;
+    const url2 = new URL(value);
+    return url2.protocol === "https:" && url2.hostname === "static-cdn.jtvnw.net" && url2.pathname.startsWith("/jtv_user_pictures/") && !url2.username && !url2.password ? url2.href : null;
   } catch {
     return null;
   }
@@ -1008,18 +1067,18 @@ var BASE = "https://kick.com/api/v2/channels/";
 var MAX_BYTES2 = 1e6;
 var MAX_PENDING = 128;
 var abortError = () => new DOMException("The operation was aborted.", "AbortError");
-async function fetchBoundedKickChannelJson(url, signal) {
+async function fetchBoundedKickChannelJson(url2, signal) {
   if (signal?.aborted) throw abortError();
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal?.addEventListener("abort", abort, { once: true });
   const timer = setTimeout(abort, 8e3);
   try {
-    const response = await fetch(url, { signal: controller.signal, headers: { Accept: "application/json" } });
+    const response = await fetch(url2, { signal: controller.signal, headers: { Accept: "application/json" } });
     if (!response.ok) {
       void response.body?.cancel().catch(() => {
       });
-      throw new HttpError(response.status, url);
+      throw new HttpError(response.status, url2);
     }
     if (Number(response.headers.get("content-length")) > MAX_BYTES2) {
       void response.body?.cancel().catch(() => {
@@ -1066,13 +1125,13 @@ var pending2 = /* @__PURE__ */ new Map();
 function loadKickChannelMetadata(channel, signal, fresh2 = false) {
   const slug = channel.trim().toLowerCase();
   if (signal?.aborted) return Promise.reject(abortError());
-  const url = BASE + encodeURIComponent(slug);
-  if (fresh2 || !/^[a-z0-9_-]{1,48}$/.test(slug)) return fetchBoundedKickChannelJson(url, signal);
+  const url2 = BASE + encodeURIComponent(slug);
+  if (fresh2 || !/^[a-z0-9_-]{1,48}$/.test(slug)) return fetchBoundedKickChannelJson(url2, signal);
   let flight = pending2.get(slug);
   if (!flight) {
-    if (pending2.size >= MAX_PENDING) return fetchBoundedKickChannelJson(url, signal);
+    if (pending2.size >= MAX_PENDING) return fetchBoundedKickChannelJson(url2, signal);
     const controller = new AbortController();
-    const entry2 = { controller, promise: fetchBoundedKickChannelJson(url, controller.signal), users: 0, settled: false };
+    const entry2 = { controller, promise: fetchBoundedKickChannelJson(url2, controller.signal), users: 0, settled: false };
     entry2.promise = entry2.promise.finally(() => {
       entry2.settled = true;
       if (pending2.get(slug) === entry2) pending2.delete(slug);
@@ -1124,9 +1183,9 @@ function safeProfilePicture(value, id4) {
   const userId = String(id4 ?? "");
   if (!/^[1-9]\d{0,19}$/.test(userId)) return null;
   try {
-    const url = new URL(value);
+    const url2 = new URL(value);
     const prefix = `/images/user/${userId}/profile_image/`;
-    return url.protocol === "https:" && url.hostname === "files.kick.com" && !url.username && !url.password && !url.search && !url.hash && url.pathname.startsWith(prefix) && /\.(?:png|jpe?g|webp|gif)$/i.test(url.pathname) ? url.href : null;
+    return url2.protocol === "https:" && url2.hostname === "files.kick.com" && !url2.username && !url2.password && !url2.search && !url2.hash && url2.pathname.startsWith(prefix) && /\.(?:png|jpe?g|webp|gif)$/i.test(url2.pathname) ? url2.href : null;
   } catch {
     return null;
   }
@@ -1142,8 +1201,8 @@ function fetchKickUserAvatar(channel) {
     if (!result || typeof result !== "object" || Array.isArray(result)) return null;
     const user = result.user;
     if (!user || typeof user !== "object" || Array.isArray(user)) return null;
-    const record5 = user;
-    return safeProfilePicture(record5.profile_pic, record5.id);
+    const record6 = user;
+    return safeProfilePicture(record6.profile_pic, record6.id);
   }).catch(() => null).then((value) => {
     cache4.delete(slug);
     cache4.set(slug, { value, expiresAt: Date.now() + (value ? SUCCESS_TTL_MS2 : FAILURE_TTL_MS2) });
@@ -1179,7 +1238,7 @@ var EMOTE_FLAG_SEXUAL = 1 << 16;
 var EMOTE_FLAG_EPILEPSY = 1 << 17;
 var EMOTE_FLAG_EDGY = 1 << 18;
 var EMOTE_FLAG_TWITCH_DISALLOWED = 1 << 24;
-var normalizeUrl3 = (url) => url.startsWith("//") ? `https:${url}` : url;
+var normalizeUrl3 = (url2) => url2.startsWith("//") ? `https:${url2}` : url2;
 var imagesFrom = (host, files) => {
   const base = normalizeUrl3(host).replace(/\/$/u, "");
   return files.flatMap((file) => file.name ? [{
@@ -1246,9 +1305,9 @@ var sevenTvCandidatesFromActiveEmotes = (emotes, scope2) => emotes.flatMap((emot
   const candidate = sevenTvCandidateFromActiveEmote(emote, scope2);
   return candidate ? [candidate] : [];
 });
-async function load(url, scope2, options) {
+async function load(url2, scope2, options) {
   try {
-    const data = await fetchJson(url, { signal: options.signal });
+    const data = await fetchJson(url2, { signal: options.signal });
     const candidates = sevenTvCandidatesFromActiveEmotes(data.emotes ?? [], scope2);
     return { candidates, status: providerStatus("7tv", scope2, candidates) };
   } catch (error) {
@@ -1382,9 +1441,9 @@ async function fetchChannelBttv(twitchUserId, options = {}) {
 }
 
 // node_modules/.pnpm/@myrqyry+chatbus@file+vendor+chatbus_debug@4.4.3/node_modules/@myrqyry/chatbus/src/emotes/ffz.ts
-var normalizeUrl4 = (url) => url.startsWith("//") ? `https:${url}` : url;
-var imagesFrom3 = (emote) => Object.entries(emote.urls ?? {}).sort(([a], [b]) => Number(a) - Number(b)).map(([scale, url]) => ({
-  url: normalizeUrl4(url),
+var normalizeUrl4 = (url2) => url2.startsWith("//") ? `https:${url2}` : url2;
+var imagesFrom3 = (emote) => Object.entries(emote.urls ?? {}).sort(([a], [b]) => Number(a) - Number(b)).map(([scale, url2]) => ({
+  url: normalizeUrl4(url2),
   scale: Number(scale) || void 0,
   width: emote.width && Number(scale) ? emote.width * Number(scale) : emote.width,
   height: emote.height && Number(scale) ? emote.height * Number(scale) : emote.height
@@ -1413,9 +1472,9 @@ var candidatesFrom2 = (data, scope2) => Object.values(data.sets ?? {}).flatMap((
     raw: emote
   }];
 }));
-async function load2(url, scope2, options, notFoundIsEmpty = false) {
+async function load2(url2, scope2, options, notFoundIsEmpty = false) {
   try {
-    const candidates = candidatesFrom2(await fetchJson(url, { signal: options.signal }), scope2);
+    const candidates = candidatesFrom2(await fetchJson(url2, { signal: options.signal }), scope2);
     return { candidates, status: providerStatus("ffz", scope2, candidates) };
   } catch (error) {
     if (notFoundIsEmpty && error instanceof HttpError && error.status === 404) {
@@ -1597,14 +1656,14 @@ function parseKickMessageContent(content) {
     const start = text2.length;
     text2 += code;
     const end = text2.length - 1;
-    const url = kickEmoteUrl(id4);
+    const url2 = kickEmoteUrl(id4);
     const emote = {
       id: id4,
       code,
       provider: "kick",
       zeroWidth: false,
-      url,
-      images: [{ url }],
+      url: url2,
+      images: [{ url: url2 }],
       raw: { marker: match[0] }
     };
     nativeEmotes.push({ id: id4, start, end, provider: "kick", emote });
@@ -1722,14 +1781,14 @@ var validChunk = (raw) => {
 function chunkUrls(html) {
   const urls = /* @__PURE__ */ new Map();
   for (const match of html.matchAll(/<script\b[^>]{0,2048}\bsrc="([^"]{1,512})"/gi)) {
-    const url = validChunk(match[1]);
-    if (url) urls.set(url.href, url);
+    const url2 = validChunk(match[1]);
+    if (url2) urls.set(url2.href, url2);
     if (urls.size >= 100) break;
   }
   return [...urls.values()];
 }
-async function boundedText2(fetcher, url, max, signal, budget) {
-  const r = await fetcher(url, { signal, redirect: "error" });
+async function boundedText2(fetcher, url2, max, signal, budget) {
+  const r = await fetcher(url2, { signal, redirect: "error" });
   if (!r.ok || !r.body) {
     await r.body?.cancel().catch(() => {
     });
@@ -1773,13 +1832,13 @@ function createKickRoleArtworkLoader(fetcher = fetch, now = Date.now) {
     let cursor = 0;
     const worker = async () => {
       while (!complete(found) && !signal.aborted && budget.remaining > 0 && cursor < ordered.length) {
-        const url = ordered[cursor++];
+        const url2 = ordered[cursor++];
         try {
-          const text2 = await boundedText2(fetcher, url.href, MAX_CHUNK, signal, budget);
+          const text2 = await boundedText2(fetcher, url2.href, MAX_CHUNK, signal, budget);
           const extracted = extractKickRoleBodies(text2);
           if (Object.keys(extracted).length) {
             Object.assign(found, extracted);
-            newHints.add(basename(url));
+            newHints.add(basename(url2));
           }
         } catch {
         }
@@ -1827,7 +1886,7 @@ function parseKickSubscriberBadges(payload) {
     if (typeof asset !== "string" || !IMAGE.test(asset)) continue;
     if (!tiers.has(months)) tiers.set(months, asset);
   }
-  return [...tiers].sort((a, b) => a[0] - b[0]).map(([months, url]) => ({ months, url }));
+  return [...tiers].sort((a, b) => a[0] - b[0]).map(([months, url2]) => ({ months, url: url2 }));
 }
 function parseKickUserBadgesV2(payload) {
   if (!Array.isArray(payload)) return [];
@@ -1842,15 +1901,15 @@ function parseKickUserBadgesV2(payload) {
     if (typeof name !== "string" || name.length < 1 || name.length > 100 || !/^[a-zA-Z0-9_-]+$/.test(name)) continue;
     if (type !== "global" && type !== "channel" && type !== "user") continue;
     if (typeof image !== "string" || image.length > 1024) continue;
-    let url;
+    let url2;
     try {
-      url = new URL(image);
+      url2 = new URL(image);
     } catch {
       continue;
     }
-    if (url.protocol !== "https:" || url.hostname !== "ext.cdn.kick.com" || url.port || url.username || url.password || url.hash) continue;
-    if (!/^\/chat\/badges\/[a-zA-Z0-9_-]{1,200}\.(?:png|webp)$/i.test(url.pathname)) continue;
-    if (url.search && !/^\?width=(?:[1-9]\d{0,2}),format=webp,quality=(?:[1-9]\d?|100)$/.test(url.search)) continue;
+    if (url2.protocol !== "https:" || url2.hostname !== "ext.cdn.kick.com" || url2.port || url2.username || url2.password || url2.hash) continue;
+    if (!/^\/chat\/badges\/[a-zA-Z0-9_-]{1,200}\.(?:png|webp)$/i.test(url2.pathname)) continue;
+    if (url2.search && !/^\?width=(?:[1-9]\d{0,2}),format=webp,quality=(?:[1-9]\d?|100)$/.test(url2.search)) continue;
     const key = type + ":" + name;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -1859,14 +1918,14 @@ function parseKickUserBadgesV2(payload) {
     const label = name === "level" && typeof level === "number" && Number.isInteger(level) && level >= 1 && level <= 1e4 ? `Level ${level}` : name;
     output.push({
       order: typeof value.sort_order === "number" && Number.isFinite(value.sort_order) ? value.sort_order : 1e4,
-      badge: { provider: "kick", id: name, scope: type, name: label, images: [{ url: url.href }] }
+      badge: { provider: "kick", id: name, scope: type, name: label, images: [{ url: url2.href }] }
     });
   }
   return output.sort((a, b) => a.order - b.order).map((entry) => entry.badge);
 }
-async function fetchKickChannelBadgeJson(url) {
-  const slug = /^https:\/\/kick\.com\/api\/v2\/channels\/([a-z0-9_-]{1,48})$/i.exec(url)?.[1];
-  return slug ? loadKickChannelMetadata(slug) : fetchBoundedKickChannelJson(url);
+async function fetchKickChannelBadgeJson(url2) {
+  const slug = /^https:\/\/kick\.com\/api\/v2\/channels\/([a-z0-9_-]{1,48})$/i.exec(url2)?.[1];
+  return slug ? loadKickChannelMetadata(slug) : fetchBoundedKickChannelJson(url2);
 }
 function createKickBadgeCatalog(load4 = fetchKickChannelBadgeJson, loadRoles = load4 === fetchKickChannelBadgeJson ? loadKickRoleArtwork : null) {
   let current = null;
@@ -1924,10 +1983,10 @@ function createKickBadgeCatalog(load4 = fetchKickChannelBadgeJson, loadRoles = l
       if (pending4) return settle(pending4);
       if (Date.now() < expiresAt) return settle(null);
       state = "loading";
-      const url = `https://kick.com/api/v2/channels/${encodeURIComponent(slug)}`;
+      const url2 = `https://kick.com/api/v2/channels/${encodeURIComponent(slug)}`;
       let loaded;
       try {
-        loaded = load4(url);
+        loaded = load4(url2);
       } catch (error) {
         loaded = Promise.reject(error);
       }
@@ -2397,7 +2456,7 @@ var negotiationBody = (clientId) => ({
   client: { id: clientId, type: "web" },
   capabilities: { accepted_providers: [{ provider: "centrifugo" }, { provider: "pusher" }] }
 });
-var postJson = (url, body, signal) => fetchJson(url, {
+var postJson = (url2, body, signal) => fetchJson(url2, {
   method: "POST",
   headers: { Accept: "application/json", "Content-Type": "application/json" },
   body: JSON.stringify(body),
@@ -3646,9 +3705,9 @@ var count2 = (value) => typeof value === "number" && Number.isSafeInteger(value)
 function normalizeTikTokChannel(input) {
   let channel = input.trim();
   if (channel.includes("://")) {
-    const url = new URL(channel);
-    const match = /^\/@([a-z0-9._]+)(?:\/live)?\/?$/i.exec(url.pathname);
-    if (url.protocol !== "https:" || !["www.tiktok.com", "tiktok.com"].includes(url.hostname) || url.username || url.password || url.port || !match) throw new Error("Invalid TikTok LIVE URL");
+    const url2 = new URL(channel);
+    const match = /^\/@([a-z0-9._]+)(?:\/live)?\/?$/i.exec(url2.pathname);
+    if (url2.protocol !== "https:" || !["www.tiktok.com", "tiktok.com"].includes(url2.hostname) || url2.username || url2.password || url2.port || !match) throw new Error("Invalid TikTok LIVE URL");
     channel = match[1];
   }
   channel = channel.replace(/^@/, "").toLowerCase();
@@ -4100,8 +4159,8 @@ var parseBadges = (value) => (value ?? "").split(",").flatMap((pair) => {
 var validTwitchGifUrl = (raw) => {
   if (raw.length > 4096 || !raw.startsWith("https://")) return false;
   try {
-    const url = new URL(raw);
-    return url.protocol === "https:" && !url.username && !url.password && (url.hostname === "giphy.com" || url.hostname.endsWith(".giphy.com"));
+    const url2 = new URL(raw);
+    return url2.protocol === "https:" && !url2.username && !url2.password && (url2.hostname === "giphy.com" || url2.hostname.endsWith(".giphy.com"));
   } catch {
     return false;
   }
@@ -4115,9 +4174,9 @@ var twitchGifSpansFromTag = (value, text2, actionOffset) => {
     if (!match) continue;
     const start = Number(match[1]) - actionOffset;
     const end = Number(match[2]) - actionOffset;
-    const id4 = match[3], url = match[4];
-    if (start < 0 || end < start || end >= text2.length || !validTwitchGifUrl(url)) continue;
-    found.push({ start, end, id: id4, url });
+    const id4 = match[3], url2 = match[4];
+    if (start < 0 || end < start || end >= text2.length || !validTwitchGifUrl(url2)) continue;
+    found.push({ start, end, id: id4, url: url2 });
   }
   found.sort((a, b) => a.start - b.start || a.end - b.end);
   const safe = [];
@@ -4516,13 +4575,13 @@ async function loadTwitchSourcePortrait(login, lookup = fetchTwitchUserIdentity)
 
 // server/hosted.ts
 import { createServer } from "node:http";
-import { WebSocketServer, WebSocket as WebSocket2 } from "ws";
+import { WebSocketServer, WebSocket as WebSocket4 } from "ws";
 
 // node_modules/.pnpm/@myrqyry+chatbus@file+vendor+chatbus_debug@4.4.3/node_modules/@myrqyry/chatbus/src/platforms/youtube/innertube-normalize.ts
 var imageUrl2 = (value) => {
-  const url = value.startsWith("//") ? `https:${value}` : value;
+  const url2 = value.startsWith("//") ? `https:${value}` : value;
   try {
-    const parsed = new URL(url);
+    const parsed = new URL(url2);
     return parsed.protocol === "https:" ? parsed.href : void 0;
   } catch {
     return void 0;
@@ -4547,16 +4606,16 @@ function runsToFragments(runs) {
       continue;
     }
     const code = run.emojiText || run.alt;
-    const url = imageUrl2(run.url);
-    if (!url) {
+    const url2 = imageUrl2(run.url);
+    if (!url2) {
       appendText(code);
       continue;
     }
     text2 += code;
     const emote = {
-      id: run.alt || run.emojiText || url,
+      id: run.alt || run.emojiText || url2,
       code,
-      url,
+      url: url2,
       zeroWidth: false,
       provider: run.isCustomEmoji ? "youtube" : "emoji",
       raw: run
@@ -4730,6 +4789,20 @@ function bestBadgeImageUrl(images) {
 }
 
 // src/chatbus.ts
+function projectEmoteMetadata(value) {
+  if (!value || typeof value !== "object") return {};
+  const record6 = value;
+  const content = {};
+  if (record6.content && typeof record6.content === "object") {
+    const flags = record6.content;
+    for (const key of ["sexual", "epilepsy", "edgy", "twitchDisallowed", "listed"])
+      if (typeof flags[key] === "boolean") content[key] = flags[key];
+  }
+  return {
+    ...typeof record6.animated === "boolean" ? { animated: record6.animated } : {},
+    ...Object.keys(content).length ? { content } : {}
+  };
+}
 var paintArgb = (value) => typeof value === "number" && Number.isInteger(value) && value >= -2147483648 && value <= 4294967295 ? value >>> 0 : void 0;
 var paintPair = (value) => Array.isArray(value) && value.length === 2 && value.every((v) => typeof v === "number" && Number.isFinite(v)) ? [
   Math.max(0, Math.min(1, value[0])),
@@ -4748,8 +4821,8 @@ var paintShadows = (shadows) => (shadows ?? []).slice(0, 6).flatMap((s) => {
 var paintImageUrl = (value) => {
   if (typeof value !== "string" || value.length > 2048) return void 0;
   try {
-    const url = new URL(value);
-    return url.protocol === "https:" ? url.href : void 0;
+    const url2 = new URL(value);
+    return url2.protocol === "https:" ? url2.href : void 0;
   } catch {
     return void 0;
   }
@@ -4767,8 +4840,8 @@ function projectNamePaint(paint2) {
       return color3 === void 0 ? [] : [{ kind: "solid", color: color3, opacity }];
     }
     if (layer.kind === "image") {
-      const url = paintImageUrl(layer.url);
-      return url ? [{ kind: "image", url, opacity }] : [];
+      const url2 = paintImageUrl(layer.url);
+      return url2 ? [{ kind: "image", url: url2, opacity }] : [];
     }
     const stops = projectStops(layer.stops);
     if (stops.length < 2) return [];
@@ -4857,10 +4930,10 @@ var kickFallbackBadge = (ref) => {
 };
 function projectDisplayBadges(badges = [], refs = []) {
   const projected = badges.flatMap((badge) => {
-    const url = badge.url ?? bestBadgeImageUrl(badge.images);
-    return url ? [{
+    const url2 = badge.url ?? bestBadgeImageUrl(badge.images);
+    return url2 ? [{
       name: badge.name ?? badge.title ?? badge.id,
-      url,
+      url: url2,
       ...badge.provider ? { provider: badge.provider } : {},
       ...badge.id ? { id: badge.id } : {},
       ...badge.tooltip ? { tooltip: badge.tooltip } : {}
@@ -4925,20 +4998,21 @@ function fromChatbus(message) {
         const emote = fragment.emote;
         return {
           type: "emote",
+          ...fragment.type === "emote" && fragment.gigantified === true && emote.provider === "twitch" && message.platform === "twitch" ? { gigantified: true } : {},
           ...fragment.type === "cheermote" && Number.isSafeInteger(fragment.bits) ? { bits: fragment.bits } : {},
           emote: {
             id: emote.id,
             code: emote.code,
             url: emote.url,
             ...emote.provider ? { provider: emote.provider } : {},
-            ...emote.animated !== void 0 ? { animated: emote.animated } : {},
-            ...emote.content ? { content: { ...emote.content } } : {},
+            ...projectEmoteMetadata(emote),
             overlays: (fragment.overlays ?? []).map((x) => ({
               code: x.code,
               url: x.url,
+              ...projectEmoteMetadata(x),
               ...x.modifierFlags !== void 0 ? { flags: x.modifierFlags } : {}
             })),
-            modifiers: (fragment.modifiers ?? []).map((x) => ({ code: x.code, flags: x.modifierFlags ?? 0 }))
+            modifiers: (fragment.modifiers ?? []).map((x) => ({ code: x.code, flags: x.modifierFlags ?? 0, ...projectEmoteMetadata(x) }))
           }
         };
       }
@@ -4947,11 +5021,114 @@ function fromChatbus(message) {
   };
 }
 
+// src/event-inline-evidence.ts
+var record4 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
+function url(v) {
+  if (typeof v !== "string" || v.length > 2048) return;
+  try {
+    const u = new URL(v);
+    if ((u.protocol === "https:" || u.protocol === "http:") && !u.username && !u.password) return u.href;
+  } catch {
+  }
+}
+var bounded = (v, max) => typeof v === "string" && v.length > 0 && v.length <= max;
+function artwork(value) {
+  const a = record4(value), src = url(a.url);
+  if (!src || !bounded(a.id, 128) || !bounded(a.code, 128)) return;
+  const layers = Array.isArray(a.overlays) ? a.overlays : [], mods = Array.isArray(a.modifiers) ? a.modifiers : [];
+  if (layers.length > 2 || mods.length > 4) return;
+  const overlays = [], modifiers = [];
+  for (const item of layers) {
+    const l = record4(item), src2 = url(l.url);
+    const flags = l.flags ?? l.modifierFlags;
+    if (typeof flags === "number" && Number.isSafeInteger(flags) && (flags & 1) !== 0) continue;
+    if (!src2 || !bounded(l.code, 128)) return;
+    overlays.push({ code: l.code, url: src2, ...projectEmoteMetadata(l) });
+  }
+  for (const item of mods) {
+    const m = record4(item);
+    if (!bounded(m.code, 128)) return;
+    modifiers.push({ code: m.code, flags: 0, ...projectEmoteMetadata(m) });
+  }
+  return { id: a.id, code: a.code, url: src, overlays, modifiers, ...bounded(a.provider, 32) ? { provider: a.provider } : {}, ...projectEmoteMetadata(a) };
+}
+function validateInlineParts(value, text2, max = 500) {
+  if (!bounded(text2, max) || !Array.isArray(value) || !value.length || value.length > 32) return;
+  let joined = "", images = 0;
+  const parts = [];
+  for (const item of value) {
+    const p = record4(item);
+    if (p.type !== "text" && p.type !== "emote" || typeof p.text !== "string" || joined.length + p.text.length > max) return;
+    joined += p.text;
+    const art = p.type === "emote" && images < 12 ? artwork(p.art) : void 0;
+    if (art) {
+      images++;
+      parts.push({ type: "emote", text: p.text, art });
+    } else parts.push({ type: "text", text: p.text });
+  }
+  return joined === text2 && images ? parts : void 0;
+}
+function projectInlineParts(message, text2, max = 500) {
+  if (!bounded(text2, max) || message.text !== text2 || !Array.isArray(message.fragments) || message.fragments.length > 32) return;
+  const parts = message.fragments.map((fragment) => {
+    if ((fragment.type === "emote" || fragment.type === "cheermote") && fragment.emote) {
+      const overlays = fragment.type === "emote" ? fragment.overlays : [], modifiers = fragment.type === "emote" ? fragment.modifiers : [];
+      return { type: "emote", text: fragment.text, art: { ...fragment.emote, overlays, modifiers } };
+    }
+    return { type: "text", text: fragment.text };
+  });
+  return validateInlineParts(parts, text2, max);
+}
+function createPinInlineEvidence(now = () => performance.now()) {
+  const entries = /* @__PURE__ */ new Map();
+  const room = (platform, channel) => bounded(platform, 24) && bounded(channel, 64) ? JSON.stringify([platform, channel.toLowerCase()]) : "";
+  const key = (room2, id4) => JSON.stringify([room2, id4]);
+  return {
+    observe(event) {
+      const m = event.message, data = record4(event.data), scope2 = room(event.platform, event.channelName ?? m?.channelName);
+      if (event.type === "message-delete" && scope2 && bounded(data.messageId, 128)) entries.delete(key(scope2, data.messageId));
+      if (event.type === "system" && data.kind === "chat-clear") {
+        entries.clear();
+        return;
+      }
+      if (event.type === "user-ban" || event.type === "user-timeout" || event.type === "system" && data.kind === "chat-clear-user") {
+        const id4 = event.user?.id ?? data.targetUserId, name = event.user?.username ?? data.targetUsername;
+        for (const [k2, e] of entries) if (e.room === scope2 && (bounded(id4, 128) && e.userId === id4 || bounded(name, 64) && e.username === name.toLowerCase())) entries.delete(k2);
+        return;
+      }
+      if (event.type !== "message" || event.origin === "replay" || event.origin === "test" || !m || !scope2 || m.platform !== event.platform || m.channelName !== void 0 && room(m.platform, m.channelName) !== scope2 || !bounded(m.id, 128) || !bounded(m.user.username, 64)) return;
+      const parts = projectInlineParts(m, m.text, 500);
+      if (!parts) return;
+      const time = now();
+      for (const [k2, e] of entries) if (e.expires <= time) entries.delete(k2);
+      const k = key(scope2, m.id);
+      entries.delete(k);
+      if (entries.size >= 64) entries.delete(entries.keys().next().value);
+      entries.set(k, { parts, text: m.text, username: m.user.username.toLowerCase(), userId: m.user.id, room: scope2, id: m.id, expires: time + 12e4 });
+    },
+    enrich(signal) {
+      const p = signal.pin, scope2 = room(signal.source.platform, signal.source.channelName);
+      if (signal.pinParts || p?.phase !== "set" || !scope2 || !bounded(p.messageId, 128) || !bounded(p.username, 64)) return signal;
+      const k = key(scope2, p.messageId), e = entries.get(k);
+      if (!e) return signal;
+      if (e.expires <= now()) {
+        entries.delete(k);
+        return signal;
+      }
+      if (e.username !== p.username.toLowerCase() || e.text !== p.text) return signal;
+      return { ...signal, pinParts: e.parts };
+    },
+    clear() {
+      entries.clear();
+    }
+  };
+}
+
 // src/live.ts
-var record4 = (value) => value !== null && typeof value === "object" && !Array.isArray(value) ? value : null;
+var record5 = (value) => value !== null && typeof value === "object" && !Array.isArray(value) ? value : null;
 function fromChatbusEvent(event) {
   if (event.type === "message-delete") {
-    const messageId = record4(event.data)?.messageId;
+    const messageId = record5(event.data)?.messageId;
     return typeof messageId === "string" && messageId ? { type: "delete", messageId } : null;
   }
   if (event.type === "user-timeout" || event.type === "user-ban") {
@@ -4964,7 +5141,7 @@ function fromChatbusEvent(event) {
     };
   }
   if (event.type === "system") {
-    const data = record4(event.data);
+    const data = record5(event.data);
     if (data?.kind === "chat-clear") return { type: "clear" };
     if (data?.kind === "chat-clear-user") {
       const userId = event.user?.id ?? (typeof data.targetUserId === "string" ? data.targetUserId : void 0);
@@ -4978,7 +5155,18 @@ function fromChatbusEvent(event) {
   return { type: "message", message: fromChatbus(message) };
 }
 function fromChatbusSignal(event, receivedAtMs = Date.now()) {
-  return { type: "signal", signal: toSocialSignal(event, { receivedAtMs }) };
+  const signal = toSocialSignal(event, { receivedAtMs });
+  if (event.message && event.message.platform === event.platform && (!event.channelName || !event.message.channelName || event.channelName.toLowerCase() === event.message.channelName.toLowerCase())) {
+    if (["subscription", "gift-subscription", "raid", "cheer", "donation", "reward-redemption", "follow", "shoutout", "ad-break"].includes(event.type)) {
+      const parts = projectInlineParts(event.message, signal.message?.text ?? "", 240);
+      if (parts) signal.quoteParts = parts;
+    }
+    if (signal.pin?.phase === "set" && signal.pin.messageId === event.message.id && signal.pin.username?.toLowerCase() === event.message.user.username.toLowerCase() && signal.pin.text) {
+      const parts = projectInlineParts(event.message, signal.pin.text, 500);
+      if (parts) signal.pinParts = parts;
+    }
+  }
+  return { type: "signal", signal };
 }
 
 // server/twitch-badges.ts
@@ -4989,9 +5177,9 @@ var MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 var VALID_ROOM = /^\d{1,20}$/;
 var isRecord6 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 var str = (value) => typeof value === "string" && value.length > 0 && value.length < 256 ? value : void 0;
-var badgeImage = (url) => typeof url === "string" && /^https:\/\/static-cdn\.jtvnw\.net\/badges\/v1\/[a-z0-9-]+\/[123]$/i.test(url) ? url : void 0;
-async function fetchIvrBadgeCatalog(url) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(8e3), headers: { Accept: "application/json" } });
+var badgeImage = (url2) => typeof url2 === "string" && /^https:\/\/static-cdn\.jtvnw\.net\/badges\/v1\/[a-z0-9-]+\/[123]$/i.test(url2) ? url2 : void 0;
+async function fetchIvrBadgeCatalog(url2) {
+  const response = await fetch(url2, { signal: AbortSignal.timeout(8e3), headers: { Accept: "application/json" } });
   if (!response.ok) throw new Error("Badge catalog HTTP " + response.status);
   const announced = Number(response.headers.get("content-length"));
   if (announced > MAX_RESPONSE_BYTES) throw new Error("Badge catalog exceeded maximum response size");
@@ -5015,8 +5203,8 @@ function parseIvrBadgeCatalog(payload, scope2) {
         { value: version.image_url_2x, scale: 2 },
         { value: version.image_url_4x, scale: 4 }
       ].flatMap((entry) => {
-        const url = badgeImage(entry.value);
-        return url ? [{ url, scale: entry.scale }] : [];
+        const url2 = badgeImage(entry.value);
+        return url2 ? [{ url: url2, scale: entry.scale }] : [];
       });
       if (images.length === 0) continue;
       result.push({
@@ -5189,14 +5377,14 @@ function youtubeVideoId(value) {
   const text2 = value.trim();
   if (/^[A-Za-z0-9_-]{11}$/.test(text2)) return text2;
   try {
-    const url = new URL(text2);
-    if (url.hostname === "youtu.be") {
-      const id4 = url.pathname.split("/").filter(Boolean)[0];
+    const url2 = new URL(text2);
+    if (url2.hostname === "youtu.be") {
+      const id4 = url2.pathname.split("/").filter(Boolean)[0];
       return id4 && /^[A-Za-z0-9_-]{11}$/.test(id4) ? id4 : null;
     }
-    if (url.hostname === "youtube.com" || url.hostname === "www.youtube.com" || url.hostname === "m.youtube.com") {
-      const fromQuery = url.searchParams.get("v");
-      const fromPath = url.pathname.match(/^\/(?:live|shorts)\/([A-Za-z0-9_-]{11})(?:\/|$)/)?.[1];
+    if (url2.hostname === "youtube.com" || url2.hostname === "www.youtube.com" || url2.hostname === "m.youtube.com") {
+      const fromQuery = url2.searchParams.get("v");
+      const fromPath = url2.pathname.match(/^\/(?:live|shorts)\/([A-Za-z0-9_-]{11})(?:\/|$)/)?.[1];
       const id4 = fromQuery ?? fromPath;
       return id4 && /^[A-Za-z0-9_-]{11}$/.test(id4) ? id4 : null;
     }
@@ -5241,6 +5429,7 @@ function createLiveHub(source, emit, makeBadges = createTwitchBadgeCatalog, make
     status = { ...status, ...patch };
     emit({ type: "status", status: { ...status } });
   };
+  const pinEvidence = createPinInlineEvidence();
   const disconnect = () => {
     generation++;
     viewerLookup?.close();
@@ -5253,6 +5442,7 @@ function createLiveHub(source, emit, makeBadges = createTwitchBadgeCatalog, make
     cosmeticsResolver?.close?.();
     cosmeticsResolver = null;
     awaiting.clear();
+    pinEvidence.clear();
     emit({ type: "event", event: { type: "clear" } });
     update({ platform: null, channel: null, state: "disconnected", emotes: "idle", badges: "idle", error: null, eventSub: void 0 });
   };
@@ -5349,7 +5539,9 @@ function createLiveHub(source, emit, makeBadges = createTwitchBadgeCatalog, make
           onEvent: (event) => {
             if (!valid()) return;
             try {
-              emit(fromChatbusSignal(event));
+              pinEvidence.observe(event);
+              const packet2 = fromChatbusSignal(event);
+              emit({ ...packet2, signal: pinEvidence.enrich(packet2.signal) });
             } catch {
             }
             const roomId = event.channelId ?? event.message?.channelId;
@@ -5440,7 +5632,9 @@ function createLiveHub(source, emit, makeBadges = createTwitchBadgeCatalog, make
             }
           },
           onStateChange: (state) => {
-            if (valid()) update(state === "connected" ? { state, error: null } : { state, eventSub: void 0 });
+            if (!valid()) return;
+            if (state === "reconnecting" || state === "disconnected" || state === "error") pinEvidence.clear();
+            update(state === "connected" ? { state, error: null } : { state, eventSub: void 0 });
           },
           onEventSubHealth: (health) => {
             if (valid()) update({ eventSub: health });
@@ -5490,16 +5684,16 @@ function createLiveMixer(source, emit, makeBadges = createTwitchBadgeCatalog, ma
     const key = keyFor(channel, platform);
     if (hubs.has(key)) return false;
     let child;
-    child = createLiveHub(source, (packet) => {
-      if (packet.type === "status") {
+    child = createLiveHub(source, (packet2) => {
+      if (packet2.type === "status") {
         emitStatus();
         return;
       }
-      if (packet.type === "signal") {
-        emit(platform === "youtube" ? { ...packet, signal: { ...packet.signal, source: { ...packet.signal.source, channelName: channel } } } : packet);
+      if (packet2.type === "signal") {
+        emit(platform === "youtube" ? { ...packet2, signal: { ...packet2.signal, source: { ...packet2.signal.source, channelName: channel } } } : packet2);
         return;
       }
-      const event = packet.event;
+      const event = packet2.event;
       if (event.type === "message") {
         emit({ type: "event", event: { type: "message", message: {
           ...event.message,
@@ -5516,7 +5710,7 @@ function createLiveMixer(source, emit, makeBadges = createTwitchBadgeCatalog, ma
         emit({ type: "event", event: { ...event, sourceId: key } });
         return;
       }
-      emit(packet);
+      emit(packet2);
     }, makeBadges, makeCosmetics, makeKickBadges, loadTwitchAvatar, loadKickAvatar, loadTwitchViewerAvatar);
     hubs.set(key, child);
     try {
@@ -5839,15 +6033,10 @@ function createHostedLiveServer(options = {}) {
     const existing = rooms.get(key);
     if (existing) return existing;
     const sockets = /* @__PURE__ */ new Set();
-    const emit = (packet) => {
-      const bytes = JSON.stringify(packet);
+    const emit = (packet2) => {
+      const bytes = JSON.stringify(packet2);
       for (const socket of sockets) {
-        if (socket.readyState !== WebSocket2.OPEN) continue;
-        if (socket.bufferedAmount > 1024 * 1024) {
-          socket.terminate();
-          continue;
-        }
-        socket.send(bytes);
+        sendRelayPacket(socket, bytes);
       }
     };
     const hub = createLiveMixer(
@@ -5868,17 +6057,8 @@ function createHostedLiveServer(options = {}) {
     const key = roomKey(platform, channel);
     const room = getRoom(platform, channel);
     room.sockets.add(ws);
-    ws.send(JSON.stringify({ type: "status", status: room.hub.status() }));
-    if (room.sockets.size === 1) {
-      setImmediate(() => {
-        if (ws.readyState !== WebSocket2.OPEN || rooms.get(key) !== room) return;
-        try {
-          room.hub.connect(channel, platform);
-        } catch {
-          ws.close(1011, "Chatbus could not start");
-        }
-      });
-    }
+    const first = room.sockets.size === 1;
+    ws.on("error", () => ws.terminate());
     ws.on("message", () => ws.close(1008, "Read-only stream"));
     ws.on("close", () => {
       room.sockets.delete(ws);
@@ -5887,14 +6067,26 @@ function createHostedLiveServer(options = {}) {
         room.hub.close();
       }
     });
+    if (first) {
+      setImmediate(() => {
+        if (rooms.get(key) !== room || ![...room.sockets].some((socket) => socket.readyState === WebSocket4.OPEN)) return;
+        try {
+          room.hub.connect(channel, platform);
+        } catch {
+          for (const socket of room.sockets) socket.close(1011, "Chatbus could not start");
+        }
+      });
+    }
+    if (!sendRelayPacket(ws, JSON.stringify({ type: "status", status: room.hub.status() }))) return;
+    startRelayHeartbeat(ws);
   };
   http.on("upgrade", (req, socket, head) => {
     let pathname = "", channel = null, platform = null;
     try {
-      const url = new URL(req.url ?? "/", "http://localhost");
-      pathname = url.pathname;
-      platform = url.searchParams.has("platform") ? normalizeHostedPlatform(url.searchParams.get("platform")) : defaultPlatform;
-      channel = platform && url.searchParams.has("channel") ? normalizeHostedChannel(url.searchParams.get("channel"), platform) : defaultChannel;
+      const url2 = new URL(req.url ?? "/", "http://localhost");
+      pathname = url2.pathname;
+      platform = url2.searchParams.has("platform") ? normalizeHostedPlatform(url2.searchParams.get("platform")) : defaultPlatform;
+      channel = platform && url2.searchParams.has("channel") ? normalizeHostedChannel(url2.searchParams.get("channel"), platform) : defaultChannel;
     } catch {
     }
     const key = platform && channel ? roomKey(platform, channel) : null;

@@ -25,7 +25,7 @@ const WALL_ONLY=new Set<TriggerEffect>(['holo-foil','ink-wash','bounce']);
 const MAX_RULES=12;
 const roleAllowed=(message:DisplayMessage,access:TriggerAccess)=>{
   if(access==='any')return true;
-  const roles=(message.user.roles??[]).map(role=>role.toLowerCase());
+  const roles=Array.isArray(message.user.roles)?message.user.roles.filter(role=>typeof role==='string').map(role=>role.toLowerCase()):[];
   const isBroadcaster=roles.some(role=>['broadcaster','owner','streamer'].includes(role));
   return isBroadcaster||(access==='mods'&&roles.some(role=>['moderator','mod'].includes(role)));
 };

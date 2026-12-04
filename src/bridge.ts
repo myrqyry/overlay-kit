@@ -44,6 +44,7 @@ function validMessage(value: unknown): value is DisplayMessage {
     }
     if (part.type !== 'emote' || !isRecord(part.emote)) return false;
     const art = part.emote;
+    if(part.gigantified!==undefined && (part.gigantified!==true || art.provider!=='twitch' || m.platform!=='twitch'))return false;
     return hasString(art, 'id') && hasString(art, 'code') && hasString(art, 'url')
       && Array.isArray(art.overlays) && art.overlays.length <= 32
       && art.overlays.every((x: unknown) => isRecord(x) && hasString(x, 'code') && hasString(x, 'url'))

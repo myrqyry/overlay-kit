@@ -1,3 +1,4 @@
+import {prefersReducedMotion,subscribeReducedMotion} from './reduced-motion';
 let sequence=0;
 const NS='http://www.w3.org/2000/svg';
 const SEEDS=[17,41,73,109] as const;
@@ -25,13 +26,12 @@ export function mountBoilingInk(root:HTMLElement):()=>void{
  });
  root.prepend(svg);
  let phase=0,timer:number|undefined,visible=false,disposed=false;
- const media=win?.matchMedia?.('(prefers-reduced-motion: reduce)');
  const paint=(index:number)=>{phase=index;root.style.setProperty('--wall-boil-filter','url("#'+ids[index]+'")');};
  paint(0);
  const stop=()=>{if(timer!==undefined)win?.clearTimeout(timer);timer=undefined;};
- const eligible=()=>!disposed&&visible&&!doc.hidden&&!media?.matches&&root.isConnected;
+ const eligible=()=>!disposed&&visible&&!doc.hidden&&!prefersReducedMotion(win)&&root.isConnected;
  const reconcile=()=>{
-  if(!eligible()){stop();if(media?.matches&&!disposed)paint(0);return;}
+  if(!eligible()){stop();if(prefersReducedMotion(win)&&!disposed)paint(0);return;}
   if(timer===undefined)timer=win?.setTimeout(()=>{
    timer=undefined;
    if(eligible())paint((phase+1)%ids.length);
@@ -44,12 +44,12 @@ export function mountBoilingInk(root:HTMLElement):()=>void{
  }):undefined;
  observer?.observe(root);
  doc.addEventListener('visibilitychange',reconcile);
- media?.addEventListener?.('change',reconcile);
+ const stopPreference=subscribeReducedMotion(win,reconcile);
  return ()=>{
   if(disposed)return;
   disposed=true;stop();observer?.disconnect();
   doc.removeEventListener('visibilitychange',reconcile);
-  media?.removeEventListener?.('change',reconcile);
+  stopPreference();
   svg.remove();root.style.removeProperty('--wall-boil-filter');
  };
 }

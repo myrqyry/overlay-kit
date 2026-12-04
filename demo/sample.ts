@@ -38,8 +38,8 @@ export function sampleMessage(index: number, profiles:readonly PreviewAssetProfi
     fragments: [
       { type: 'text', text: line.text },
       { type: 'emote', text: line.emoji, emote: {
-        id: line.emoji, code: line.emoji, url: path(line.emoji),
-      }, overlays: line.overlay ? [{ id: 'hat', code: 'hat', url: path('hat') }] : [], modifiers: [] },
+        id: line.emoji, code: line.emoji, url: path(line.emoji), animated:false,
+      }, overlays: line.overlay ? [{ id: 'hat', code: 'hat', url: path('hat'), animated:false }] : [], modifiers: [] },
     ],
   });
   const emote=selected?.emotes[index % (selected.emotes.length||1)];

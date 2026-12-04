@@ -1,0 +1,57 @@
+// Real Studio option and Events preview queue, synthetic signals only.
+import assert from 'node:assert/strict';
+import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {createServer} from 'vite';
+const root=resolve(import.meta.dirname,'../..');
+const {chromium}=await import(pathToFileURL(resolve(process.env.PLAYWRIGHT_ENTRY??resolve(root,'../neural-field-notes/node_modules/playwright/index.mjs'))).href);
+const server=await createServer({root,cacheDir:'node_modules/.vite-event-coalescing',optimizeDeps:{force:true},server:{host:'127.0.0.1',port:0},logLevel:'error'});
+let browser;
+try{
+ await server.listen();
+ browser=await chromium.launch({executablePath:process.env.BROWSER_BIN??'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
+ const context=await browser.newContext({viewport:{width:1440,height:1000}});
+ const page=await context.newPage(),ordinary=await context.newPage(),errors=[];
+ for(const p of [page,ordinary])p.on('pageerror',e=>errors.push(e.message));
+ const base=server.resolvedUrls.local[0];
+ await ordinary.goto(base+'events.html?live=0');
+ await page.addInitScript(()=>localStorage.setItem('myrqyry-overlay-kit-preview-enabled-v1',JSON.stringify({wall:false,chat:false,avatars:false,events:true})));
+ const overrides=JSON.stringify([{kind:'cheer',minCount:300,settings:{durationMs:3000,accent:'rose'}}]);
+ await page.goto(base+'?'+new URLSearchParams({eventDuration:'10',eventMotion:'none',eventExit:'none',eventProgress:'1',eventMaxQueued:'4',overrides}));
+ await page.locator('#edit-events').click();
+ await page.locator('#events-preview[data-preview-ready=true]').waitFor();
+ const frame=page.frameLocator('#events-preview');
+ await page.evaluate(()=>{const f=document.querySelector('#events-preview');const u=new URL(f.src);u.searchParams.set('live','0');f.dataset.previewReady='false';f.src=u.href;});
+ await page.locator('#events-preview[data-preview-ready=true]').waitFor();
+ await page.locator('#search-options').fill('Waiting alert merge window');
+ await page.locator('#opt-eventCoalesceMs').evaluate(el=>{el.value='2500';el.dispatchEvent(new Event('change',{bubbles:true}));});
+ const url=new URL(await page.locator('#events-url').evaluate(el=>el.href));
+ assert.equal(url.searchParams.get('eventCoalesceMs'),'2500');
+ await page.evaluate(()=>{
+  const f=document.querySelector('#events-preview');
+  const send=(type,id,actor,measurements,replace=false)=>f.contentWindow.postMessage({type:'overlay-kit-event-preview',replace,signal:{schemaVersion:1,producer:'chatbus',source:{platform:'twitch',channelName:'garden',connectionId:'fixture',origin:'test'},event:{type,id,occurredAtMs:Date.now(),receivedAtMs:Date.now()},actor:{platform:'twitch',id:actor,username:actor,displayName:actor},measurements}},location.origin);
+  send('raid','active','raid',{count:42},true);
+  send('gift-subscription','batch','fox',{count:10});
+  for(let i=0;i<10;i++)send('gift-subscription','child'+i,'fox',{count:1});
+  send('cheer','c1','fox',{bits:100});send('cheer','c2','fox',{bits:200});send('cheer','c2','fox',{bits:200});
+  for(let i=0;i<5;i++)send('follow','f'+i,'viewer'+i,{});
+  send('subscription','s1','last',{});
+ });
+ const card=frame.locator('.overlay-event-alert');
+ await card.getByText('raid raided with 42 viewers!',{exact:true}).waitFor();
+ await page.locator('#event-playback-status').getByText('Playing · 4 waiting',{exact:true}).waitFor();
+ await page.locator('#event-skip').click();
+ await card.getByText('fox sent 11 gift notifications · largest reported batch: 10 subscriptions',{exact:true}).waitFor();
+ await page.locator('#event-skip').click();
+ await card.getByText('fox cheered 300 bits across 2 alerts!',{exact:true}).waitFor();
+ assert.equal(await card.locator('.overlay-event-progress').evaluate(el=>el.style.animationDuration),'3000ms');
+ assert.equal(await frame.locator('.overlay-events').getAttribute('data-accent'),'rose');
+ await page.locator('#event-skip').click();
+ await card.getByText('5 follow notifications!',{exact:true}).waitFor();
+ await page.locator('#event-skip').click();
+ await card.getByText('last subscribed!',{exact:true}).waitFor();
+ await page.locator('#event-playback-status').getByText('Playing · 0 waiting',{exact:true}).waitFor();
+ assert.equal(await ordinary.locator('.overlay-event-alert').count(),0);
+ assert.deepEqual(errors,[]);
+ console.log({inputPackets:21,acceptedAlerts:20,waitingCards:4,ambiguousGiftTotalNotSummed:true,duplicateCheerIgnored:true,followSummary:true,lastMilestoneRetained:true,thresholdDwellMs:3000,sourceIsolation:true});
+}finally{await browser?.close();await server.close();}

@@ -10,7 +10,7 @@ export interface LocalStylePack {
 const validId=/^[a-z][a-z0-9-]{0,39}$/;
 
 export function createLocalStyleRegistry<T extends LocalStylePack>(
-  dataKey:'chatStyle'|'wallStyle',builtins:readonly T[],
+  dataKey:'chatStyle'|'wallStyle'|'avatarMascot',builtins:readonly T[],
 ) {
   const custom=new Map<string,T>();
   const read=(id:string):T|undefined=>validId.test(id)

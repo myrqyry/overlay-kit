@@ -1,3 +1,6 @@
+import {prefersReducedMotion,subscribeReducedMotion} from './reduced-motion';
+import {getGraphemeSegmenter} from './grapheme-segmenter';
+
 /** Text-only grapheme animation; emote artwork, badges and media stay untouched.
  * Bounded to avoid hundreds of compositor layers during spam/bursts.
  */
@@ -7,15 +10,23 @@ export const MAX_ANIMATED_LETTERS=120;
 export const LETTER_STAGGER_MS=14;
 
 const graphemes=(text:string):string[] => {
-  if (typeof Intl.Segmenter === 'function') {
-    return [...new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(text)]
+  const segmenter=getGraphemeSegmenter();
+  if (segmenter) {
+    return [...segmenter.segment(text)]
       .map(part=>part.segment);
   }
   return Array.from(text);
 };
 
+// Atomic inline glyphs need explicit wrapping units. Preserve space-delimited
+// words, but allow ordinary CJK grapheme boundaries, with conservative
+// punctuation attachment (not a full locale-specific Unicode line breaker).
+const cjk=/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Bopomofo}]/u;
+const keepNext=/^[\p{Ps}\p{Pi}]/u;
+const keepPrevious=/^[\p{Pe}\p{Pf}、。，．！？：；・…‥,.!?:;％%々〻ゝゞヽヾーぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶㇰ-ㇿｧ-ｯｰ]/u;
+
 /** Decorate only text nodes in chat message parts. Does not use innerHTML.
- * Group short words so normal word wrapping is retained.
+ * Preserve short words and allow CJK wrapping without splitting a grapheme.
  */
 export function decorateChatLetters(content:HTMLElement, scramble=false, typewriter=false):number {
   const targets:Text[]=[];
@@ -34,10 +45,11 @@ export function decorateChatLetters(content:HTMLElement, scramble=false, typewri
     const text=targets[i]!;
     const group=document.createDocumentFragment();
     const chars=all[i]!;
-    let word=document.createElement('span');
+    let word=document.createElement('span'),previous='',hasCjk=false;
     word.className='overlay-letter-word';
-    const flush=()=>{if(word.childNodes.length)group.append(word); word=document.createElement('span');word.className='overlay-letter-word';};
-    for(const char of chars) {
+    const flush=()=>{if(word.childNodes.length)group.append(word); word=document.createElement('span');word.className='overlay-letter-word';previous='';hasCjk=false;};
+    for(let j=0;j<chars.length;j++) {
+      const char=chars[j]!;
       if (/^\s+$/u.test(char)) {
         flush();
         if (typewriter) {
@@ -49,6 +61,10 @@ export function decorateChatLetters(content:HTMLElement, scramble=false, typewri
         } else group.append(document.createTextNode(char));
         continue;
       }
+      const isCjk=cjk.test(char);
+      if(previous&&!keepNext.test(previous)&&!keepPrevious.test(char)&&
+        (isCjk||cjk.test(previous)||(hasCjk&&keepPrevious.test(previous))||
+          (keepNext.test(char)&&cjk.test(chars[j+1]??''))))flush();
       const glyph=document.createElement('span');
       glyph.className=typewriter?'overlay-letter overlay-typewriter-step':'overlay-letter';
       if (scramble && /^[\p{Script=Latin}0-9]$/u.test(char)) {
@@ -61,7 +77,7 @@ export function decorateChatLetters(content:HTMLElement, scramble=false, typewri
         glyph.append(real);
       } else glyph.textContent=char;
       glyph.style.setProperty('--letter-index',String(index++));
-      word.append(glyph);
+      word.append(glyph);previous=char;hasCjk||=isCjk;
       if (word.childNodes.length > 32) word.classList.add('overlay-letter-word-long');
     }
     flush();
@@ -79,7 +95,7 @@ export function startLetterScramble(
   row: HTMLElement, durationMs: number, onFinish?: () => void,
 ): () => void {
   const win = row.ownerDocument.defaultView;
-  const reduced = win?.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  const reduced = prefersReducedMotion(win);
   const letters = Array.from(row.querySelectorAll<HTMLElement>('.overlay-letter[data-scramble-ready]'));
   if (!win || reduced || letters.length === 0) return () => undefined;
 
@@ -88,10 +104,12 @@ export function startLetterScramble(
   const started = win.performance.now();
   let timer: number | undefined;
   let stopped = false;
+  let stopPreference=()=>{};
 
   const cleanup = () => {
     if (stopped) return;
     stopped = true;
+    stopPreference();
     if (timer !== undefined) win.clearTimeout(timer);
     // Removing attributes reveals the preserved, real characters instantly.
     for (const letter of letters) {
@@ -130,6 +148,7 @@ export function startLetterScramble(
     if (waiting) timer = win.setTimeout(tick, 45);
     else cleanup();
   };
+  stopPreference=subscribeReducedMotion(win,()=>{if(prefersReducedMotion(win))cleanup();});
   timer = win.setTimeout(tick, 45);
   return cleanup;
 }
@@ -153,7 +172,7 @@ export function typewriterStepMs(durationMs: number): number {
  */
 export function startLetterTypewriter(row: HTMLElement, durationMs: number, onFinish?: () => void): () => void {
   const win = row.ownerDocument.defaultView;
-  const reduced = win?.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  const reduced = prefersReducedMotion(win);
   const steps = Array.from(row.querySelectorAll<HTMLElement>('.overlay-message-content .overlay-typewriter-step'));
   const revealAll = () => {
     for (const step of steps) step.style.removeProperty('display');
@@ -175,6 +194,7 @@ export function startLetterTypewriter(row: HTMLElement, durationMs: number, onFi
   let shown = 0;
   let timer: number | undefined;
   let stopped = false;
+  let stopPreference=()=>{};
   const revealThrough = (count: number) => {
     while (shown < count) {
       const step = steps[shown++]!;
@@ -185,6 +205,7 @@ export function startLetterTypewriter(row: HTMLElement, durationMs: number, onFi
   const stop = () => {
     if (stopped) return;
     stopped = true;
+    stopPreference();
     if (timer !== undefined) win.clearTimeout(timer);
     revealAll();
     caret.remove();
@@ -200,6 +221,7 @@ export function startLetterTypewriter(row: HTMLElement, durationMs: number, onFi
       timer = win.setTimeout(tick, Math.max(1, cadence - elapsed % cadence));
     }
   };
+  stopPreference=subscribeReducedMotion(win,()=>{if(prefersReducedMotion(win))stop();});
   revealThrough(1);
   timer = win.setTimeout(tick, cadence);
   return stop;

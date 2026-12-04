@@ -1,3 +1,5 @@
+import {getGraphemeSegmenter} from './grapheme-segmenter';
+
 /**
  * Unicode emoji artwork is independent of Chatbus provider emotes.
  * No remote scripts, URL input or HTML parsing: only pinned static SVG assets.
@@ -18,8 +20,8 @@ const KEYCAP = /^[0-9#*]\uFE0F?\u20E3$/u;
 export function splitEmojiText(value: string): EmojiSegment[] {
   const segments: EmojiSegment[] = [];
   // Older embedded browser runtimes can lack Segmenter: retain native text.
-  if (typeof Intl.Segmenter !== 'function') return value ? [{ type: 'text', text: value }] : [];
-  const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+  const segmenter = getGraphemeSegmenter();
+  if (!segmenter) return value ? [{ type: 'text', text: value }] : [];
   let plain = '';
   for (const { segment } of segmenter.segment(value)) {
     const isEmoji = PICTOGRAPH.test(segment) || REGIONAL_FLAG.test(segment) || KEYCAP.test(segment);
@@ -58,12 +60,35 @@ export function emojiImageUrl(emoji: string, service: EmojiService): string | un
   return undefined;
 }
 
+/** Per-runtime negative cache. Fixed expiry and FIFO bound; repeated failures
+ * during the same cooldown do not postpone a future retry. No timers or I/O. */
+export function createEmojiFailureCache(capacity=512,ttlMs=300_000,now=()=>performance.now()){
+  const failures=new Map<string,number>();
+  const limit=Number.isFinite(capacity)?Math.max(1,Math.min(512,Math.floor(capacity))):512;
+  const ttl=Number.isFinite(ttlMs)?Math.max(1,Math.min(300_000,ttlMs)):300_000;
+  const has=(url:string)=>{
+    const expires=failures.get(url);
+    if(expires===undefined)return false;
+    if(now()>=expires){failures.delete(url);return false;}
+    return true;
+  };
+  return {
+    has,
+    fail(url:string){
+      if(has(url))return;
+      if(failures.size>=limit)failures.delete(failures.keys().next().value!);
+      failures.set(url,now()+ttl);
+    },
+    success(url:string){failures.delete(url);},
+  };
+}
+const missingArtwork=createEmojiFailureCache();
+
 /** A DOM-only, text-preserving image. Failure always restores the original glyph. */
 export function createEmojiNode(emoji: string, service: EmojiService): Node {
   const source = emojiImageUrl(emoji, service);
-  if (!source) return document.createTextNode(emoji);
+  if (!source || missingArtwork.has(source)) return document.createTextNode(emoji);
   const image = document.createElement('img');
-  image.src = source;
   image.alt = emoji;
   image.dataset.unicodeEmoji = service;
   image.draggable = false;
@@ -74,7 +99,18 @@ export function createEmojiNode(emoji: string, service: EmojiService): Node {
   image.style.objectFit = 'contain';
   image.style.maxWidth = 'none';
   image.style.verticalAlign = '-0.12em';
-  image.addEventListener('error', () => image.replaceWith(document.createTextNode(emoji)), { once: true });
+  const failed=()=>{
+    image.removeEventListener('load',loaded);
+    missingArtwork.fail(source);
+    image.replaceWith(document.createTextNode(emoji));
+  };
+  const loaded=()=>{
+    image.removeEventListener('error',failed);
+    missingArtwork.success(source);
+  };
+  image.addEventListener('error',failed,{once:true});
+  image.addEventListener('load',loaded,{once:true});
+  image.src=source;
   return image;
 }
 

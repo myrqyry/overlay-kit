@@ -1,3 +1,5 @@
+import {startRelayHeartbeat} from './relay-heartbeat';
+import {sendRelayPacket} from './relay-send';
 import {createKickBadgeCatalog,type KickBadgeCatalog} from '@myrqyry/chatbus';
 import {loadTwitchSourcePortrait} from './twitch-source-identity';
 /** Bounded per-channel Chatbus WebSocket rooms for hosted Overlay Kit.
@@ -68,9 +70,7 @@ export function createHostedLiveServer(options:HostedLiveOptions={}) {
    const emit=(packet:ServerPacket)=>{
      const bytes=JSON.stringify(packet);
      for(const socket of sockets){
-       if(socket.readyState!==WebSocket.OPEN)continue;
-       if(socket.bufferedAmount>1024*1024){socket.terminate();continue;}
-       socket.send(bytes);
+       sendRelayPacket(socket,bytes);
      }
    };
    const hub=createLiveMixer(
@@ -89,14 +89,8 @@ export function createHostedLiveServer(options:HostedLiveOptions={}) {
    const key=roomKey(platform,channel);
    const room=getRoom(platform,channel);
    room.sockets.add(ws);
-   ws.send(JSON.stringify({type:'status',status:room.hub.status()}));
-   if(room.sockets.size===1){
-     setImmediate(()=>{
-       if(ws.readyState!==WebSocket.OPEN||rooms.get(key)!==room)return;
-       try{room.hub.connect(channel,platform);}
-       catch{ws.close(1011,'Chatbus could not start');}
-     });
-   }
+   const first=room.sockets.size===1;
+   ws.on('error',()=>ws.terminate());
    ws.on('message',()=>ws.close(1008,'Read-only stream'));
    ws.on('close',()=>{
      room.sockets.delete(ws);
@@ -105,6 +99,15 @@ export function createHostedLiveServer(options:HostedLiveOptions={}) {
        room.hub.close();
      }
    });
+   if(first){
+     setImmediate(()=>{
+       if(rooms.get(key)!==room||![...room.sockets].some(socket=>socket.readyState===WebSocket.OPEN))return;
+       try{room.hub.connect(channel,platform);}
+       catch{for(const socket of room.sockets)socket.close(1011,'Chatbus could not start');}
+     });
+   }
+   if(!sendRelayPacket(ws,JSON.stringify({type:'status',status:room.hub.status()})))return;
+   startRelayHeartbeat(ws);
  };
  http.on('upgrade',(req,socket,head)=>{
    let pathname='',channel:string|null=null,platform:LivePlatform|null=null;

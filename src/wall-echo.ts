@@ -1,14 +1,13 @@
+import {prefersReducedMotion} from './reduced-motion';
 import { gsap } from 'gsap';
 
-const reducedMotion = () => typeof window.matchMedia === 'function'
-  && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** A temporary analog-print afterimage of actual stacked emote artwork.
  * Owns one GSAP timeline and removes all clones at completion/disposal.
  * No globally registered tickers, fixed geometry or cloned event listeners.
  */
 export function mountEchoPrint(visual: HTMLElement, artwork: HTMLElement, onFinish?: () => void): () => void {
-  if (reducedMotion()) { onFinish?.(); return () => {}; }
+  if (prefersReducedMotion(visual.ownerDocument.defaultView)) { onFinish?.(); return () => {}; }
   let finished = false;
   const release = () => { if (!finished) { finished = true; onFinish?.(); } };
   const ghosts: HTMLElement[] = [];

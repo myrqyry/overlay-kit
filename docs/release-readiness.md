@@ -17,6 +17,10 @@ hash. The current pin resolves in the public upstream repository.
 The review and unpublished-revision notes below describe the earlier
 2026-11-28 candidate, not the current publication state.
 
+## Development checkpoint (2026-12-04)
+
+The current development branch adds the December 3–4 feature and reliability work described in the [development update](development-update-2026-12-04.md). The current pinned Chatbus revision remains the published `4b729a20a14d418d81d03d9d04b87eb6e476ca2e`. No new source archive or production deployment has been qualified by this documentation update. The tracked development repository and public source snapshot are distinct; synchronizing the development branch is not public release authorization. The original review below is preserved as historical evidence.
+
 ## License scope
 
 - Overlay Kit and the pinned Chatbus source snapshot both use the

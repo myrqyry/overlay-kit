@@ -1,3 +1,4 @@
+import {prefersReducedMotion,subscribeReducedMotion} from './reduced-motion';
 /** Optional movement of existing rows after DOM-flow changes.
  * Only the individual CSS translate property is animated: per-message
  * entrance/exit can continue to own CSS transform and opacity.
@@ -21,8 +22,7 @@ export function createChatReflow(root: HTMLElement, initial: ChatReflowSettings 
   const animations = new Map<HTMLElement, ActiveAnimation>();
 
   const permitted = () => enabled
-    && (typeof window.matchMedia !== 'function'
-      || !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+    && !prefersReducedMotion(root.ownerDocument.defaultView)
     && typeof requestAnimationFrame === 'function';
 
   const cancelAll = () => {
@@ -33,6 +33,7 @@ export function createChatReflow(root: HTMLElement, initial: ChatReflowSettings 
     animations.clear();
   };
 
+  const stopPreference=subscribeReducedMotion(root.ownerDocument.defaultView,()=>{if(!permitted())cancelAll();});
   const beforeChange = () => {
     if (!permitted() || previous !== undefined) return;
     previous = new Map();
@@ -102,6 +103,6 @@ export function createChatReflow(root: HTMLElement, initial: ChatReflowSettings 
         durationMs = Math.max(100, Math.min(1000, settings.durationMs));
       if (!permitted()) cancelAll();
     },
-    dispose: cancelAll,
+    dispose(){stopPreference();cancelAll();},
   };
 }

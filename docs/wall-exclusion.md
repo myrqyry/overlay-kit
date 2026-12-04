@@ -1,0 +1,13 @@
+# Camera / HUD exclusion zone
+
+In Wall → Placement, enable **Reserve camera / HUD region**. Set left, top, width, and height as percentages of the browser source. The default rectangle is the lower-right 30% × 30%; the feature is off by default. Coordinates are relative to the source, not the OBS canvas, so the browser source should be sized and positioned to match the desired overlay area. Right and bottom edges are clamped to the source; a zero-area rectangle is inactive.
+
+The wall uses the actual mounted rectangular art footprint (including wide emotes) to find the nearest legal position in at most four candidate strips. Looping motion first tries to leave travel clearance, then falls back to the actual footprint. An item with no legal full-size placement is hidden until it fits, expires, or the zone is disabled. Initial loading, image resize, viewport resize, and settings edits reuse the existing placement batching.
+
+Collision mode treats the reserved area as a solid obstacle, sweeping each axis to prevent tunneling, reflecting velocity, and rechecking after body-body separation. Constellation constrains sprite positions using cached dimensions and draws links normally. A root-level even-odd clip keeps the entire reserved region transparent, including CSS looping paths, entrance and exit effects, glow, constellation links, and recursive trails. CSS paths and recursive trails are clipped rather than converted into additional physical obstacle simulations; travel clearance is best effort. No new animation loop is introduced. On a host that cannot represent the clip, the enabled wall fails closed rather than displaying unprotected artwork.
+
+The zone is independent of chat, avatars, and alerts. The inspector settings round-trip in wall presets, profiles and source URLs; disabling restores the prior root clip and visibility. Existing unreserved wall behavior remains the default.
+
+## Verification
+
+Five new deterministic tests cover collision rebound and post-separation containment, thin-zone tunneling, resizing/impossible placement, wide art, clamp behavior, live disable, and URL isolation. The full Chromium Studio/browser-source smoke uses local synthetic artwork. It verifies the generated source URL and live setting changes, samples the actual rendered PNG alpha channel three times each for collision, orbit, constellation, and recursion, verifies no collision-body intersections across 20 sampled frames with 30 items, and checks a resized viewport. The screenshot checks exclude the two-pixel antialias boundary. Every sampled protected interior pixel was transparent; pixels remained visible elsewhere. Native OBS CEF and long-duration performance have not been measured.

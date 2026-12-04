@@ -1,0 +1,11 @@
+# Procedural avatar species
+
+Avatars → Behavior → Creature species offers Bunny (the original default), Cat, Frog, Ghost, Slime, Robot and Mixed (by viewer). Fixed modes use one selected species for all viewers. Mixed assigns each viewer a species by a separate stable hash of the existing platform/channel/viewer identity. The assignment is independent of message order, current motion RNG, role and body color, and survives actor eviction/re-admission when the same identity returns. It is not a persistent viewer preference store.
+
+Changing species updates mounted actors without recreating them or changing their identity, position, activity, thought, tint or role evidence. Each creature is drawn from procedural pixel rectangles on the existing 54-unit sprite grid, with distinct body silhouettes and expressions. Grounding, hopping, directional facing, alternating motion details, sleepy eyes, names, thought bubbles and role accessories share the original scene lifecycle. Head accessories have a lower anchor on frogs and slimes. The original bunny draw geometry is preserved. No new assets, network requests, animation loops or dependencies are needed.
+
+Fixed species selection is a source/editor setting. With Mixed mode and the separately opt-in [viewer avatar commands](avatar-commands.md), viewers can choose their own species for their current actor lifetime. No privileged or external command protocol is introduced. Mixed mode is not guaranteed to show every species in a small crowd. Native OBS CEF and live-provider traffic remain untested.
+
+## Verification
+
+Four initial regressions failed before implementation (missing sprite module), then 28 focused tests passed. Added a fifth regression for head accessory placement. Full 980 tests in 188 files and local/hosted/Pages/portable builds passed, including TypeScript. Sprite tests compare six distinct rasterized silhouettes, tint and pose variation, and geometry bounds; world tests verify identity-stable assignment, mode changes and source URL isolation. Real Chromium Studio preview hot-swapped the same viewer through all six modes, confirmed six different native drawing signatures and actual opaque body-tint and crown pixels for each, and verified URL round-trip and independent source isolation. This is synthetic fixture evidence, not a real stream or OBS qualification.

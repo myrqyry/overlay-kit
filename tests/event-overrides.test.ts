@@ -51,6 +51,32 @@ describe('event type and tier overrides',()=>{
   expect(resolveEventVisual(base,rules,'subscription','1')).toMatchObject({accent:'rose',motion:'rise'});
   expect(resolveEventVisual(base,rules,'gift-subscription','3')).toEqual(base);
  });
+ it('inherits the kind rule through a partial tier override regardless of rule order',()=>{
+  const rules=parseEventOverrides([
+   {kind:'subscription',tier:'3',settings:{accent:'violet'}},
+   {kind:'subscription',settings:{sound:'bell',motion:'pop',accent:'mint'}},
+   {kind:'raid',settings:{style:'paper'}},
+  ]);
+  expect(resolveEventVisual(base,rules,'subscription','3000')).toEqual({...base,sound:'bell',motion:'pop',accent:'violet'});
+  expect(resolveEventVisual(base,rules,'subscription','1')).toEqual({...base,sound:'bell',motion:'pop',accent:'mint'});
+  const root=document.createElement('div');
+  const overlay=createEventOverlay(root,{overrides:rules,audioEnabled:false});
+  try{
+   overlay.receive(signal('subscription','3'));
+   const surface=root.querySelector<HTMLElement>('.overlay-events')!;
+   expect(surface.dataset.motion).toBe('pop');
+   expect(surface.dataset.accent).toBe('violet');
+  }finally{overlay.dispose();}
+ });
+ it('preserves later-rule precedence within each specificity',()=>{
+  const rules=parseEventOverrides([
+   {kind:'subscription',settings:{motion:'pop',accent:'rose'}},
+   {kind:'subscription',tier:'3',settings:{accent:'violet',fontSize:52}},
+   {kind:'subscription',settings:{motion:'rise',sound:'bell'}},
+   {kind:'subscription',tier:'3',settings:{accent:'mint'}},
+  ]);
+  expect(resolveEventVisual(base,rules,'subscription','3')).toEqual({...base,motion:'rise',sound:'bell',accent:'mint'});
+ });
  it('round-trips rules through options, presets and OBS URLs',()=>{
   const serialized=serializeEventOverrides([
    {kind:'subscription',tier:'3',settings:{accent:'violet',motion:'fold-collapse'}},

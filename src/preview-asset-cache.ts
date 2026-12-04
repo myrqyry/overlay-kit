@@ -1,5 +1,6 @@
+import {allowsEmoteArtwork} from './emote-safety';
 import type {NamePaint} from '@myrqyry/chatbus';
-import {projectNamePaint,type DisplayBadge,type DisplayMessage,type DisplayNamePaint,type EmoteArtwork} from './chatbus';
+import {projectEmoteMetadata,projectNamePaint,type DisplayBadge,type DisplayMessage,type DisplayNamePaint,type EmoteArtwork} from './chatbus';
 import type {OverlayLiveEvent} from './live';
 
 /** Private to the editor/browser origin. Never store raw chat, user IDs or handles. */
@@ -25,18 +26,19 @@ const sanitizedEmote=(item:unknown):EmoteArtwork|null=>{
     const record=asObject(layer),url=assetUrl(record?.url);
     if(!record||!url)return [];
     const flags=record.flags;
-    return [{code:safeString(record.code,80)||'overlay',url,
+    return [{code:safeString(record.code,80)||'overlay',url,...projectEmoteMetadata(record),
       ...(typeof flags==='number'&&Number.isSafeInteger(flags)&&flags>=0?{flags}:{}),
     }];
   }):[];
   const modifiers=Array.isArray(raw.modifiers)?raw.modifiers.slice(0,8).flatMap(modifier=>{
     const m=asObject(modifier);
     return m&&Number.isSafeInteger(m.flags)&&typeof m.flags==='number'&&m.flags>=0
-      ? [{code:safeString(m.code,80),flags:m.flags}] : [];
+      ? [{code:safeString(m.code,80),flags:m.flags,...projectEmoteMetadata(m)}] : [];
   }):[];
-  return {id,code,url,overlays,modifiers,
+  const art:EmoteArtwork={id,code,url,overlays,modifiers,
     ...(safeString(raw.provider,40)?{provider:safeString(raw.provider,40)}:{}),
-    ...(raw.animated===true?{animated:true}:{})};
+    ...projectEmoteMetadata(raw)};
+  return allowsEmoteArtwork(art,'flagged')?art:null;
 };
 const sanitizedBadges=(items:unknown):DisplayBadge[]=>{
   if(!Array.isArray(items))return [];
@@ -172,7 +174,7 @@ export function createPreviewAssetLibrary(options:PreviewAssetLibraryOptions={})
           username:message.user.username?.toLowerCase(),
           badges:sanitizedBadges(message.user.badges),
           emotes:message.parts.filter(p=>p.type==='emote').slice(0,3).flatMap(p=>{
-            if(p.type!=='emote'||p.emote.content?.sexual||p.emote.content?.epilepsy||p.emote.content?.edgy)return [];
+            if(p.type!=='emote'||!allowsEmoteArtwork(p.emote,'flagged'))return [];
             const art=sanitizedEmote(p.emote);return art?[art]:[];
           }),
           paint:sanitizedPaint(message.user.namePaint),

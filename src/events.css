@@ -358,6 +358,54 @@ body[data-view="events"] #overlay-root { display:block; }
 
 .overlay-stream-card{width:min(300px,90%);}
 .overlay-stream-label{display:flex;align-items:center;gap:.5em;font-size:1.1em;font-weight:750;margin-top:4px;}
-.overlay-stream-label::before{content:'';width:.65em;height:.65em;border-radius:50%;background:currentColor;opacity:.45;}
-.overlay-stream-card[data-live=true] .overlay-stream-label::before{background:#4bd28b;opacity:1;}
+.overlay-stream-marker{display:inline-block;flex:0 0 .65em;width:.65em;height:.65em;border:1.5px solid currentColor;box-sizing:border-box;}
+.overlay-stream-marker[data-shape=circle]{border-radius:50%;background:#4bd28b;}
+.overlay-stream-marker[data-shape=square]{border-radius:1px;background:transparent;}
+.engagement-winner-mark{display:inline-block;width:.45em;height:.75em;border:solid currentColor;border-width:0 .15em .15em 0;transform:rotate(45deg);margin:0 .55em .1em .12em;vertical-align:baseline;}
 .overlay-stream-title{font-weight:500;font-size:.9em;margin-top:4px;}
+
+/* Remaining-time lane is independent of vote/point progress. */
+.widget-countdown{margin-top:8px;font-size:.85em;line-height:1.4;}
+.widget-countdown-label{font-variant-numeric:tabular-nums;}
+.widget-countdown-track{height:4px;margin-top:4px;border-radius:2px;background:var(--material-track,#504563);overflow:hidden;}
+.widget-countdown-track[hidden]{display:none;}
+.widget-countdown-fill{height:100%;width:100%;background:var(--material-fill,#bca2ff);transform-origin:left center;transition:transform 1s linear;}
+@media(prefers-reduced-motion:reduce){.widget-countdown-fill{transition:none;}}
+
+/* Small inline artwork stays inside the quote/pin text flow. */
+.overlay-event-quote .event-inline-emote,.overlay-pin-text .event-inline-emote{
+ height:1.25em!important;max-width:4em;overflow:hidden;vertical-align:-.2em;
+}
+.overlay-event-quote .event-inline-emote img,.overlay-pin-text .event-inline-emote img{max-width:4em!important;}
+
+.overlay-session-milestones-card{width:min(440px,90%);}
+.session-milestone-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,76px),1fr));gap:8px;margin-top:8px;}
+.session-milestone-grid>div{display:flex;flex-direction:column;min-width:0;}
+.session-milestone-grid strong{font-size:1.25em;line-height:1.2;font-variant-numeric:tabular-nums;}
+.session-milestone-grid span,.session-milestone-note{font-size:.72em;opacity:.85;}
+.session-milestone-note{margin-top:8px;}
+
+/* Compact persistent banners: same text and progress evidence, only layout changes.
+   Ellipsis is visual; the underlying text remains available to accessibility. */
+.overlay-engagement-card[data-widget-compact=true]{
+ display:flex;align-items:center;flex-wrap:nowrap;gap:clamp(4px,1vmin,12px);
+ width:min(720px,100%);min-width:0;box-sizing:border-box;padding:5px 10px;
+}
+.overlay-engagement-card[data-widget-compact=true]>:not(.overlay-event-backing):not(progress){
+ min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0;
+}
+.overlay-engagement-card[data-widget-compact=true]>.engagement-heading{flex:0 1 auto;max-width:34%;}
+.overlay-engagement-card[data-widget-compact=true]>.engagement-title,
+.overlay-engagement-card[data-widget-compact=true]>.overlay-stream-title,
+.overlay-engagement-card[data-widget-compact=true]>.overlay-pin-text{flex:1 2 auto;}
+.overlay-engagement-card[data-widget-compact=true]>.engagement-amount,
+.overlay-engagement-card[data-widget-compact=true]>.overlay-stream-label{flex:0 1 auto;}
+.overlay-engagement-card[data-widget-compact=true]>.overlay-pin-by{flex:0 2 auto;max-width:18%;}
+.overlay-engagement-card[data-widget-compact=true]>progress{flex:0 1 96px;min-width:16px;width:96px;height:5px;margin:0;}
+.overlay-engagement-card[data-widget-compact=true]>.widget-countdown{flex:0 1 auto;max-width:28%;}
+.overlay-engagement-card[data-widget-compact=true] .widget-countdown-label{overflow:hidden;text-overflow:ellipsis;}
+/* Arrival animations must release opacity ownership after completing. */
+.overlay-engagement-card[data-widget-auto-dim=true][data-widget-motion=arrival]{animation-fill-mode:backwards;}
+.overlay-engagement-card[data-widget-auto-dim=true]{transition:opacity .5s ease;}
+.overlay-engagement-card[data-widget-auto-dim=true][data-widget-dimmed=true]{opacity:.65;}
+@media(prefers-reduced-motion:reduce){.overlay-engagement-card[data-widget-auto-dim=true]{transition:none;}}

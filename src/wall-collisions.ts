@@ -1,3 +1,5 @@
+import {prefersReducedMotion,subscribeReducedMotion} from './reduced-motion';
+import {outsideWallZone,projectWallSafeZone,wallRectOverlaps,type WallRect} from './wall-exclusion';
 import {createResizePool, type ResizePool} from './resize-pool';
 /** Single-wall, opt-in physical motion. The collision path owns only the
  * individual CSS translate property; entrance/exit artwork and style filters
@@ -31,14 +33,36 @@ const contain = (body: CollisionBody, width: number, height: number): void => {
  * Sweep-and-prune on X avoids a full pair search for sparse large walls.
  */
 export function advanceWallCollisions(
-  bodies: CollisionBody[], width: number, height: number, seconds: number,
+  bodies: CollisionBody[], width: number, height: number, seconds: number, obstacle?:WallRect|null,
 ): void {
   if (!(width > 0 && height > 0)) return;
   const dt = Number.isFinite(seconds) ? clamp(seconds, 0, 0.05) : 0;
+  const avoid=(body:CollisionBody)=>{
+    if(!obstacle||!wallRectOverlaps(body,obstacle))return;
+    const position=outsideWallZone(body,width,height,obstacle);
+    if(!position){body.vx=body.vy=0;return;}
+    if(position.x!==body.x)body.vx=Math.sign(position.x-body.x)*Math.abs(body.vx);
+    if(position.y!==body.y)body.vy=Math.sign(position.y-body.y)*Math.abs(body.vy);
+    body.x=position.x;body.y=position.y;
+  };
   for (const body of bodies) {
-    body.x += body.vx * dt;
-    body.y += body.vy * dt;
-    contain(body, width, height);
+    if(obstacle){
+      contain(body,width,height);avoid(body);
+      // Sweep each axis from the previous legal side so thin zones cannot
+      // be tunneled through by a fast-moving sprite.
+      const x=body.x,y=body.y;
+      body.x+=body.vx*dt;
+      if(y<obstacle.y+obstacle.height&&y+body.height>obstacle.y){
+        if(x+body.width<=obstacle.x&&body.x+body.width>obstacle.x){body.x=obstacle.x-body.width;body.vx=-Math.abs(body.vx);}
+        else if(x>=obstacle.x+obstacle.width&&body.x<obstacle.x+obstacle.width){body.x=obstacle.x+obstacle.width;body.vx=Math.abs(body.vx);}
+      }
+      body.y+=body.vy*dt;
+      if(body.x<obstacle.x+obstacle.width&&body.x+body.width>obstacle.x){
+        if(y+body.height<=obstacle.y&&body.y+body.height>obstacle.y){body.y=obstacle.y-body.height;body.vy=-Math.abs(body.vy);}
+        else if(y>=obstacle.y+obstacle.height&&body.y<obstacle.y+obstacle.height){body.y=obstacle.y+obstacle.height;body.vy=Math.abs(body.vy);}
+      }
+    }else{body.x+=body.vx*dt;body.y+=body.vy*dt;}
+    contain(body, width, height);avoid(body);
   }
 
   // Two short passes settle most spawn overlaps without persistent impulses.
@@ -74,7 +98,7 @@ export function advanceWallCollisions(
         }
       }
     }
-    for (const body of bodies) contain(body, width, height);
+    for (const body of bodies){contain(body,width,height);avoid(body);}
   }
 }
 
@@ -102,10 +126,10 @@ export function createWallCollisions(root: HTMLElement, pool: ResizePool = creat
   const entries = new Map<string, Tracked>();
   let rootWidth = 0, rootHeight = 0, rootDirty = true;
   const win = root.ownerDocument.defaultView;
-  const media = win?.matchMedia?.('(prefers-reduced-motion: reduce)');
   let enabled = false;
   let disposed = false;
   let speed = 1;
+  let zone:WallRect|null=null;
   let frame: number | undefined;
   let lastTime: number | undefined;
   const stop = () => {
@@ -120,7 +144,7 @@ export function createWallCollisions(root: HTMLElement, pool: ResizePool = creat
       entry.geometryDirty = true;
     }
   };
-  const canRun = () => !disposed && enabled && !media?.matches
+  const canRun = () => !disposed && enabled && !prefersReducedMotion(win)
     && entries.size > 0
     && typeof win?.requestAnimationFrame === 'function';
   const schedule = () => {
@@ -156,9 +180,9 @@ export function createWallCollisions(root: HTMLElement, pool: ResizePool = creat
           entry.ready = true;
         }
       }
-      if (entry.ready && entry.body.width > 0 && entry.body.height > 0) ready.push(entry);
+      if (entry.ready && entry.body.width > 0 && entry.body.height > 0 && entry.element.style.visibility!=='hidden') ready.push(entry);
     }
-    advanceWallCollisions(ready.map(entry => entry.body), rootWidth, rootHeight, elapsed);
+    advanceWallCollisions(ready.map(entry => entry.body), rootWidth, rootHeight, elapsed,projectWallSafeZone(zone,rootWidth,rootHeight));
     for (const entry of ready) {
       const dx = entry.body.x - entry.baseX, dy = entry.body.y - entry.baseY;
       entry.element.style.translate = `${dx.toFixed(2)}px ${dy.toFixed(2)}px`;
@@ -168,10 +192,10 @@ export function createWallCollisions(root: HTMLElement, pool: ResizePool = creat
   };
   const onPreferenceChange = () => {
     stop();
-    if (media?.matches) reset();
+    if (prefersReducedMotion(win)) reset();
     else { rootDirty = true; schedule(); }
   };
-  media?.addEventListener?.('change', onPreferenceChange);
+  let stopPreference: (()=>void)|undefined;
   let stopRootResize: (() => void) | undefined;
   const observeEntry = (entry: Tracked) => {
     entry.stopResize = pool.subscribe([entry.element], () => {
@@ -226,6 +250,7 @@ export function createWallCollisions(root: HTMLElement, pool: ResizePool = creat
       entries.delete(id);
       if (!entries.size) stop();
     },
+    setSafeZone(next:WallRect|null){zone=next;rootDirty=true;schedule();},
     setSpeed(nextSpeed: number) {
       const next = clamp(Number.isFinite(nextSpeed) ? nextSpeed : 1, 0.25, 4);
       if (next === speed) return;
@@ -238,6 +263,8 @@ export function createWallCollisions(root: HTMLElement, pool: ResizePool = creat
     setEnabled(next: boolean) {
       if (disposed || enabled === next) return;
       enabled = next;
+      stopPreference?.();
+      stopPreference=next?subscribeReducedMotion(win,onPreferenceChange):undefined;
       stop();
       reset();
       // Do not add even a passive resize observer to default CSS paths.
@@ -255,7 +282,7 @@ export function createWallCollisions(root: HTMLElement, pool: ResizePool = creat
       reset();
       stopObserving();
       entries.clear();
-      media?.removeEventListener?.('change', onPreferenceChange);
+      stopPreference?.();stopPreference=undefined;
     },
   };
 }

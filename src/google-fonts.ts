@@ -1,14 +1,17 @@
 /** Google Fonts CSS2 font-loader and catalog helpers. Family names are data,
  * never raw CSS/URLs. Catalog is checked into public/ for offline browsing. */
+export const LEGIBILITY_FONT_CHOICES=['Atkinson Hyperlegible','Lexend','IBM Plex Sans'] as const;
+export function normalizeFontWeight(value:unknown):number {return typeof value==='number'&&Number.isFinite(value)?Math.min(700,Math.max(400,Math.round(value/100)*100)):400;}
 export interface GoogleFontFamily {family:string;category:string}
 const SAFE_FAMILY=/^[A-Za-z0-9][A-Za-z0-9 &'()+.,!_-]{0,99}$/;
 export function normalizeGoogleFontFamily(input:unknown):string {
   return typeof input==='string' && SAFE_FAMILY.test(input.trim()) ? input.trim() : '';
 }
-export function googleFontCssUrl(input:unknown):string|null {
+export function googleFontCssUrl(input:unknown,weight=400):string|null {
   const family=normalizeGoogleFontFamily(input);
   if(!family)return null;
-  const params=new URLSearchParams({family,display:'swap'});
+  const w=normalizeFontWeight(weight);
+  const params=new URLSearchParams({family:w===400?family:family+':wght@'+w,display:'swap'});
   return 'https://fonts.googleapis.com/css2?'+params.toString();
 }
 /** Excludes fonts that don't match the typed name rather than suggesting a
@@ -27,20 +30,25 @@ export function searchGoogleFonts(
   return list.slice(0,Math.max(0,Math.min(100,limit)));
 }
 /** A single stylesheet per source document; swapping choices replaces it. */
-export function loadGoogleFont(familyName:string,doc:Document=document):boolean {
-  const url=googleFontCssUrl(familyName);
+export function loadGoogleFont(familyName:string,doc:Document=document,weight=400):boolean {
+  const family=normalizeGoogleFontFamily(familyName),w=normalizeFontWeight(weight);
+  const url=googleFontCssUrl(family,w);
   const previous=doc.querySelector<HTMLLinkElement>('link[data-google-font-sheet]');
   if(!url) {previous?.remove();return false;}
-  const localUrl=new URL('/api/fonts/css?family='+encodeURIComponent(normalizeGoogleFontFamily(familyName)),doc.baseURI).href;
-  if(previous?.href===localUrl || previous?.href===url)return true;
+  const key=family+'|'+w;
+  if(previous?.dataset.googleFontRequest===key)return true;
+  const localUrl='/api/fonts/css?family='+encodeURIComponent(family)+(w===400?'':'&weight='+w);
   const sheet=doc.createElement('link');
   sheet.rel='stylesheet';
   sheet.dataset.googleFontSheet='true';
-  // OBS/Chromium can have no direct external network even when the host
-  // can fetch fonts. The local Chatbus relay supplies a bounded CSS/font
-  // proxy; Vite-only preview falls back to Google's normal CSS endpoint.
-  sheet.href=import.meta.env.VITE_OVERLAY_BROWSER_ONLY==='1'?url:'/api/fonts/css?family='+encodeURIComponent(normalizeGoogleFontFamily(familyName));
-  sheet.onerror=()=>{if(sheet.href!==url)sheet.href=url};
+  sheet.dataset.googleFontRequest=key;
+  // Retain the existing proxy/direct fallback. A family without the
+  // requested face can still load its regular face; CSS may synthesize weight.
+  const browserOnly=import.meta.env.VITE_OVERLAY_BROWSER_ONLY==='1';
+  const candidates=[...(browserOnly?[]:[localUrl]),url,...(w===400?[]:[...(browserOnly?[]:['/api/fonts/css?family='+encodeURIComponent(family)]),googleFontCssUrl(family)!])];
+  let index=0;
+  sheet.onerror=()=>{if(++index<candidates.length)sheet.href=candidates[index]!;};
+  sheet.href=candidates[0]!;
   if(previous)previous.replaceWith(sheet);
   else doc.head.append(sheet);
   return true;

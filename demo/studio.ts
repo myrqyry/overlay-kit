@@ -1,3 +1,5 @@
+import {createEventSpeech,localSpeechVoices} from '../src/event-speech';
+import {compositePreviewCanvas,createLocalBackdrop} from '../src/preview-canvas';
 import {BROWSER_PROFILE_PREFIX} from '../src/browser-source-profiles';
 import {createEditorProfileSession,createBrowserProfileAdapter,createRelayProfileAdapter,type EditorProfileState} from '../src/editor-profile-session';
 import {createPortableQuery,renderPortableOverlay} from '../src/portable-overlay';
@@ -6,7 +8,7 @@ import {createEditorRewardCatalog,type RewardCatalogMode} from '../src/editor-re
 import {findColorway} from '../src/colorway';
 import {mountColorwayPicker} from './colorway-picker';
 import {profileKey,type SourceProfile} from '../src/source-profiles';
-import type {EventPlaybackState} from '../src/events';
+import type {EventPlaybackState,EventHistoryEntry} from '../src/events';
 import {createEventChimes,resolveChime} from '../src/event-chimes';
 import {ALERT_KINDS,parseEventOverrides,resolveEventVisual,EVENT_VISUAL_DEFAULT,type AlertKind} from '../src/event-overrides';
 import {parseEventTemplates,starterEventTemplates} from '../src/event-templates';
@@ -17,7 +19,6 @@ import type {BrowserPreviewPacket} from '../src/browser-preview-packets';
 import {getPreferredLiveCapability} from '../src/browser-live-client';
 import {readChatterinoEndpoint} from '../src/chatterino-source';
 import {discoverChatterino,discoverChatterinoCatalog,discoveryOrigin,providerPreference} from '../src/native-source-discovery';
-import { createOverlayBridge } from '../src/bridge';
 import { connectLiveSource, type WireLiveStatus } from '../src/live-client';
 import {sourceKey} from '../src/source-subscriptions';
 import {createPreferredSourceSession} from '../src/preferred-source-session';
@@ -561,6 +562,7 @@ resetButton.addEventListener('click',()=>{
   input<HTMLButtonElement>('cancel-reset').focus();
 });
 let comparing = false;
+let composite=false;
 const custom: Record<OverlayEditorView, Map<string,OverlayOptions>> = {
   chat: new Map(), wall: new Map(), avatars: new Map(), events: new Map(),
 };
@@ -616,11 +618,20 @@ let settings = current[selectedView];
 const editHistories=Object.fromEntries(TAB_VIEWS.map(view=>[view,createEditorHistory(current[view])])) as Record<OverlayEditorView,ReturnType<typeof createEditorHistory<OverlayOptions>>>;
 const undoEdit=input<HTMLButtonElement>('undo-edit'),redoEdit=input<HTMLButtonElement>('redo-edit');
 function syncHistory(){
-  undoEdit.disabled=!editHistories[selectedView].canUndo();
-  redoEdit.disabled=!editHistories[selectedView].canRedo();
+  const history=editHistories[selectedView];
+  for(const [button,direction,action,shortcut] of [
+    [undoEdit,'Undo',history.undoLabel(),'Ctrl+Z'],
+    [redoEdit,'Redo',history.redoLabel(),'Ctrl+Shift+Z'],
+  ] as const){
+    button.disabled=action===undefined;
+    const label=action?direction+': '+action:direction+' last overlay edit';
+    button.title=label+' ('+shortcut+')';
+    button.setAttribute('aria-label',label);
+  }
+  input('history-action').textContent=history.undoLabel()?'Last edit: '+history.undoLabel():'';
 }
-function recordEdit(){
-  editHistories[selectedView].record(settings);
+function recordEdit(label:string,group?:keyof OverlayOptions){
+  editHistories[selectedView].record(settings,{label,group});
   syncHistory();
 }
 function navigateHistory(direction:'undo'|'redo'){
@@ -700,7 +711,7 @@ browserProfileResume.addEventListener('click',()=>{
   if(!saved)return;
   cancelRangePreview(false);
   settings=readOptions(saved.query,view);
-  presetSelect.value='custom-current';syncPresetActions();syncControls();recordEdit();persistCurrent();refresh(view);syncProfilePanel();
+  presetSelect.value='custom-current';syncPresetActions();syncControls();recordEdit('Load profile');persistCurrent();refresh(view);syncProfilePanel();
   notify('Loaded saved profile and resumed syncing.');
  }catch(error){notify(error instanceof Error?error.message:'Could not load profile');syncProfilePanel();}
 });
@@ -762,7 +773,13 @@ if (persistCurrent() && restored.importedFromUrl) {
   url.search = restored.remainingSearch;
   history.replaceState(history.state, '', url);
 }
-const auditionAudio=createEventChimes();
+const auditionAudio=createEventChimes(),auditionSpeech=createEventSpeech();
+function updateSpeechVoices(select:HTMLSelectElement,value:string){
+ const options=[{value:'',label:'Automatic local voice'},...localSpeechVoices().map(v=>({value:v.voiceURI,label:v.name+' ('+v.lang+')'}))];
+ if(value&&!options.some(o=>o.value===value))options.push({value,label:'Unavailable on this device: '+value});
+ select.replaceChildren(...options.map(o=>{const el=document.createElement('option');el.value=o.value;el.textContent=o.label;return el;}));
+ select.value=value;
+}
 const controls = new Map<keyof OverlayOptions, HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>();
 let fontPicker:ReturnType<typeof createGoogleFontPicker>|null=null;
 let overridesEditor:ReturnType<typeof createEventOverridesEditor>|null=null;
@@ -850,10 +867,12 @@ for (const def of OPTION_DEFINITIONS) {
       settings=normalizeOptions({...settings,googleFont:value});
       presetSelect.value='custom-current';syncPresetActions();
       syncControls();
-      recordEdit();persistCurrent();
+      recordEdit(def.label);persistCurrent();
       refresh(selectedView);
     });
     control=fontPicker.input;
+  } else if(def.kind==='speech-voice'){
+    const select=document.createElement('select');updateSpeechVoices(select,settings.eventSpeechVoice);control=select;
   } else if (def.kind === 'select') {
     const select = document.createElement('select');
     for (const choice of def.choices ?? []) {
@@ -897,14 +916,18 @@ for (const def of OPTION_DEFINITIONS) {
       presetSelect.value='custom-current';
       syncPresetActions();
       syncControls();
-      recordEdit();persistCurrent();
+      recordEdit(def.label);persistCurrent();
       refresh(selectedView);
     },override=>{
       if(!enabledPreviews.events||events.dataset.previewReady!=='true'){notify('Enable a ready Events preview to test this override.');return;}
       const signal=sampleSocialSignal(sequence++,override.kind,override.tier);
-      if(override.kind==='cheer')signal.measurements={bits:Math.max(150,settings.eventMinCheerBits)};
-      if(override.kind==='raid')signal.measurements={count:Math.max(42,settings.eventMinRaidViewers)};
-      if(override.kind==='gift-subscription')signal.measurements={count:Math.max(3,settings.eventMinGiftCount)};
+      if(override.kind==='cheer')signal.measurements={bits:Math.max(override.minCount??150,settings.eventMinCheerBits)};
+      if(override.kind==='raid')signal.measurements={count:Math.max(override.minCount??42,settings.eventMinRaidViewers)};
+      if(override.kind==='gift-subscription')signal.measurements={count:Math.max(override.minCount??3,settings.eventMinGiftCount)};
+      if(override.kind==='donation'&&override.minCount!==undefined){
+        signal.source.platform='kick';if(signal.actor)signal.actor.platform='kick';
+        signal.kickGift={amount:Math.max(1,override.minCount),name:'Preview gift'};delete signal.measurements;
+      }
       const enabled=override.kind==='subscription'||override.kind==='gift-subscription'?settings.eventSubs:override.kind==='raid'?settings.eventRaids:override.kind==='follow'?settings.eventFollows:override.kind==='cheer'||override.kind==='donation'?settings.eventCheers:override.kind==='shoutout'?settings.eventShoutouts:override.kind==='ad-break'?settings.eventAdBreaks:override.kind==='reward-redemption'?settings.eventRewards:true;
       if(!enabled){notify('Enable this alert type in Events Triggers first.');return;}
       events.contentWindow?.postMessage({type:'overlay-kit-event-preview',signal,replace:true},location.origin);
@@ -920,7 +943,7 @@ for (const def of OPTION_DEFINITIONS) {
     presetSelect.value='custom-current';
     syncPresetActions();
     syncControls();
-    recordEdit();persistCurrent();
+    recordEdit(def.label,def.kind==='range'?def.key:undefined);persistCurrent();
     refresh(selectedView);
   };
   if(def.kind==='trigger-rules'){
@@ -1004,6 +1027,16 @@ for (const def of OPTION_DEFINITIONS) {
     actions.append(load);row.append(actions,report);field.addEventListener('input',updateReport);
     ruleDiagnostics.set(def.key,updateReport);updateReport();
   }
+  if(def.key==='eventSpeechVoice'){
+    const actions=document.createElement('div');actions.className='trigger-rules-actions';
+    const play=document.createElement('button');play.id='event-speech-audition';play.type='button';play.textContent='Test local voice';
+    const status=document.createElement('small');status.id='event-speech-status';status.setAttribute('role','status');
+    play.addEventListener('click',()=>{
+      auditionAudio.stop();
+      status.textContent=auditionSpeech.speak('This is a local alert speech test.',{voice:settings.eventSpeechVoice,locale:settings.eventLocale,rate:settings.eventSpeechRate,volume:settings.eventVolume})?'Speech requested':'Local voice unavailable, busy, or muted';
+    });
+    actions.append(play);row.append(actions,status);
+  }
   if(def.key==='eventSound'){
     const actions=document.createElement('div');actions.className='trigger-rules-actions';
     const kind=document.createElement('select');kind.id='event-audition-kind';kind.setAttribute('aria-label','Audition event type');
@@ -1013,10 +1046,11 @@ for (const def of OPTION_DEFINITIONS) {
     const status=document.createElement('small');status.setAttribute('role','status');status.id='event-audition-status';
     let request=0;
     play.addEventListener('click',()=>{
+      auditionSpeech.stop();
       const current=++request,eventKind=kind.value as AlertKind;
       const visual=resolveEventVisual({...EVENT_VISUAL_DEFAULT,sound:settings.eventSound},parseEventOverrides(settings.eventOverrides),eventKind,tier.value);
       status.textContent='Testing chime…';
-      void auditionAudio.audition(resolveChime(visual.sound,eventKind),settings.eventVolume).then(result=>{
+      void auditionAudio.audition(resolveChime(visual.sound,eventKind),settings.eventVolume,eventKind==='subscription'||eventKind==='gift-subscription'?tier.value.trim():undefined).then(result=>{
         if(current!==request)return;
         status.textContent=result==='played'?'Chime played':result==='muted'?'Muted by sound or volume setting':result==='blocked'?'Browser blocked audio; try again after interacting':'Audio unavailable';
       });
@@ -1059,7 +1093,8 @@ function syncControls() {
     const cueRow=cueRows.get(def.key);
     if(cueRow)cueRow.dataset.cueEnabled=String(Boolean(value));
     if (control instanceof HTMLInputElement && control.type === 'checkbox') control.checked = Boolean(value);
-    else if(def.kind==='font')fontPicker?.setValue(String(value));
+    else if(def.kind==='speech-voice')updateSpeechVoices(control as HTMLSelectElement,String(value));
+    else if(def.kind==='font')fontPicker?.setValue(String(value),settings.fontWeight,settings.letterSpacing);
     else if(def.kind==='overrides'){control.value=String(value);overridesEditor?.setValue(String(value));}
     else control.value = String(value);
     if(control instanceof HTMLInputElement)syncRangeVisual(control);
@@ -1106,10 +1141,27 @@ const canvasHeight=input<HTMLInputElement>('preview-height');
 const canvasDimensions=input('preview-dimensions');
 const canvasBackdrop=input<HTMLSelectElement>('preview-backdrop');
 const canvasScale=input('preview-scale');
+const compositeButton=input<HTMLButtonElement>('composite-preview');
+const compositeBackdrop=input('composite-backdrop'),compositeStage=input('composite-stage');
+const compositeImage=input<HTMLImageElement>('composite-image');
+const compositeFile=input<HTMLInputElement>('preview-image-file');
+const clearPreviewImage=input<HTMLButtonElement>('clear-preview-image');
+let compositeCanvas=compositePreviewCanvas('checker');
+const localBackdrop=createLocalBackdrop({onChange:url=>{
+  if(url){compositeImage.src=url;compositeImage.hidden=false;}
+  else{compositeImage.removeAttribute('src');compositeImage.hidden=true;}
+  clearPreviewImage.disabled=!url;
+}});
+input('choose-preview-image').addEventListener('click',()=>compositeFile.click());
+compositeFile.addEventListener('change',async()=>{
+  const file=compositeFile.files?.[0];compositeFile.value='';
+  if(file&&!await localBackdrop.select(file))notify('Image not usable. Choose a PNG, JPEG or WebP under 16 MiB and 16 megapixels.');
+});
+clearPreviewImage.addEventListener('click',()=>localBackdrop.clear());
 const canvasPresets=new Set(['1920x1080','1280x720','1080x1920','420x900','1920x180']);
 const stages=Object.fromEntries(TAB_VIEWS.map(view=>[view,previewFrames[view].parentElement!])) as Record<OverlayEditorView,HTMLElement>;
 function fitCanvas(view:OverlayEditorView){
-  const stage=stages[view],box=stage.parentElement!,value=canvases[view];
+  const stage=stages[view],box=stage.parentElement!,value=composite?compositeCanvas:canvases[view];
   const scale=fitPreviewScale(box.clientWidth,box.clientHeight,value.width,value.height);
   if(value.mode==='fixed'&&scale>0)stage.style.setProperty('--preview-scale',String(scale));
   if(view===selectedView&&box.clientWidth>0&&box.clientHeight>0){
@@ -1119,14 +1171,16 @@ function fitCanvas(view:OverlayEditorView){
   }
 }
 function applyCanvas(view:OverlayEditorView){
-  const stage=stages[view],value=canvases[view];
-  stage.dataset.mode=value.mode;stage.dataset.backdrop=value.backdrop;
+  const stage=stages[view],value=composite?compositeCanvas:canvases[view];
+  stage.dataset.mode=value.mode;stage.dataset.backdrop=composite?'transparent':value.backdrop;
   stage.style.width=value.mode==='fixed'?value.width+'px':'';
   stage.style.height=value.mode==='fixed'?value.height+'px':'';
   fitCanvas(view);
 }
 function syncCanvasControls(){
-  const value=canvases[selectedView],size=value.width+'x'+value.height;
+  const value=composite?compositeCanvas:canvases[selectedView],size=value.width+'x'+value.height;
+  canvasSize.disabled=composite;
+  input('composite-backdrop-controls').hidden=!composite;
   canvasSize.value=value.mode==='responsive'?'responsive':canvasPresets.has(size)?size:'custom';
   canvasWidth.value=String(value.width);canvasHeight.value=String(value.height);
   canvasDimensions.hidden=canvasSize.value!=='custom';
@@ -1134,6 +1188,12 @@ function syncCanvasControls(){
   fitCanvas(selectedView);
 }
 function commitCanvas(patch:Partial<PreviewCanvas>){
+  if(composite){
+    compositeCanvas=compositePreviewCanvas(patch.backdrop??compositeCanvas.backdrop);
+    compositeStage.dataset.backdrop=compositeCanvas.backdrop;
+    for(const view of TAB_VIEWS)applyCanvas(view);
+    syncCanvasControls();return;
+  }
   canvases[selectedView]=normalizePreviewCanvas({...canvases[selectedView],...patch});
   saveObject(CANVAS_KEY,canvases);
   applyCanvas(selectedView);syncCanvasControls();
@@ -1196,6 +1256,44 @@ const playbackPause=input<HTMLButtonElement>('event-pause');
 const playbackSkip=input<HTMLButtonElement>('event-skip');
 const playbackReplay=input<HTMLButtonElement>('event-replay');
 const playbackStatus=input('event-playback-status');
+const historySelect=input<HTMLSelectElement>('event-history-select');
+const historyReplay=input<HTMLButtonElement>('event-history-replay');
+const historyCount=input('event-history-count');
+const historyHint=input('event-history-hint');
+let renderedHistory='';
+function syncEventHistory(state:EventPlaybackState|null){
+  const history=state?.history??[],key=JSON.stringify(history);
+  if(key!==renderedHistory){
+    renderedHistory=key;
+    const selected=historySelect.value;
+    historySelect.replaceChildren();
+    for(const entry of history){
+      const option=document.createElement('option');
+      option.value=String(entry.id);
+      const date=new Date(entry.shownAtMs);
+      const when=Number.isFinite(date.getTime())?date.toLocaleTimeString():'Unknown time';
+      option.textContent=when+' · '+entry.title+' — '+entry.message;
+      option.title=[entry.platform,entry.channel,entry.tier?'Tier '+entry.tier:'',entry.message].filter(Boolean).join(' · ');
+      historySelect.append(option);
+    }
+    if(history.some(e=>String(e.id)===selected))historySelect.value=selected;
+    else if(history.length)historySelect.selectedIndex=0;
+    historyCount.textContent='('+history.length+'/25)';
+  }
+  historySelect.disabled=!history.length;
+  historyReplay.disabled=!state||state.active||!historySelect.value;
+  historyHint.textContent=state?.active?'Finish or skip the active alert before replaying an older one.':history.length?'Replay uses current alert settings.':'No alerts presented yet.';
+}
+function validHistory(value:unknown):value is EventHistoryEntry[]{
+  if(!Array.isArray(value)||value.length>25)return false;
+  const ids=new Set<number>();
+  return value.every(e=>{
+    if(!e||!Number.isSafeInteger(e.id)||e.id<=0||ids.has(e.id)||!Number.isSafeInteger(e.shownAtMs)||e.shownAtMs<0||!ALERT_KINDS.includes(e.kind)||
+      typeof e.title!=='string'||e.title.length>256||typeof e.message!=='string'||e.message.length>512||
+      !['tier','platform','channel'].every(k=>e[k]===undefined||(typeof e[k]==='string'&&e[k].length<=64)))return false;
+    ids.add(e.id);return true;
+  });
+}
 function syncEventPlayback(){
   playbackControls.hidden=selectedView!=='events';
   const ready=enabledPreviews.events&&events.dataset.previewReady==='true';
@@ -1204,22 +1302,25 @@ function syncEventPlayback(){
   playbackPause.disabled=!state;
   playbackSkip.disabled=!state?.active;
   playbackReplay.disabled=!state?.canReplay;
+  syncEventHistory(state);
   playbackStatus.textContent=state?(state.paused?'Paused':state.active?'Playing':'Idle')+' · '+state.pending+' waiting':ready?'Connecting preview…':'Preview unavailable';
 }
-function sendEventControl(action:'pause'|'resume'|'skip'|'replay'|'state'){
+function sendEventControl(action:'pause'|'resume'|'skip'|'replay'|'state'|'replay-history',id?:number){
   if(!enabledPreviews.events||events.dataset.previewReady!=='true')return;
-  events.contentWindow?.postMessage({type:'overlay-kit-event-control',action},location.origin);
+  events.contentWindow?.postMessage({type:'overlay-kit-event-control',action,...(id!==undefined?{id}:{})},location.origin);
 }
 const onEventPlaybackState=(event:MessageEvent)=>{
   if(event.origin!==location.origin||event.source!==events.contentWindow||!enabledPreviews.events||events.dataset.previewReady!=='true'||event.data?.type!=='overlay-kit-event-state')return;
   const state=event.data.state;
-  if(!state||typeof state.paused!=='boolean'||typeof state.active!=='boolean'||typeof state.canReplay!=='boolean'||!Number.isInteger(state.pending)||state.pending<0||state.pending>24)return;
+  if(!state||typeof state.paused!=='boolean'||typeof state.active!=='boolean'||typeof state.canReplay!=='boolean'||!Number.isInteger(state.pending)||state.pending<0||state.pending>24||!validHistory(state.history))return;
   eventPlayback=state;syncEventPlayback();
 };
 window.addEventListener('message',onEventPlaybackState);
 playbackPause.addEventListener('click',()=>sendEventControl(eventPlayback?.paused?'resume':'pause'));
 playbackSkip.addEventListener('click',()=>sendEventControl('skip'));
 playbackReplay.addEventListener('click',()=>sendEventControl('replay'));
+historySelect.addEventListener('change',()=>syncEventHistory(eventPlayback));
+historyReplay.addEventListener('click',()=>{const id=Number(historySelect.value);if(eventPlayback&&!eventPlayback.active&&Number.isSafeInteger(id)&&id>0)sendEventControl('replay-history',id);});
 
 for(const frame of Object.values(previewFrames))frame.addEventListener('load',()=>{
   if(frame.src!=='about:blank'&&frame.contentDocument?.URL===frame.src){frame.dataset.previewReady='true';sendHostedSources(undefined,frame);if(frame===events){eventPlayback=null;syncEventPlayback();sendEventControl('state');}}
@@ -1288,12 +1389,13 @@ function syncPreviewAvailability(){
     previewFrames[view].hidden=!enabled;
   }
   previewGrid.style.setProperty('--enabled-preview-count',String(Math.max(1,count)));
-  input('preview-empty').hidden=!comparing||count>0;
-  for(const id of ['send-sample','send-burst','send-metadata','send-hype','send-engagement','send-rich-reward'])input<HTMLButtonElement>(id).disabled=!enabledPreviews[selectedView];
+  input('preview-empty').hidden=!(comparing||composite)||count>0;
+  for(const id of ['send-sample','send-burst','send-metadata','send-hype','send-engagement','send-rich-reward','send-avatar-celebration'])input<HTMLButtonElement>(id).disabled=!enabledPreviews[selectedView];
   syncEventPlayback();
   syncProfilePanel();
 }
 function setEditor(view: OverlayEditorView) {
+  if(view!==selectedView)editHistories[selectedView].seal();
   cancelRangePreview();
   current[selectedView] = settings;
   selectedView = view;
@@ -1314,6 +1416,7 @@ function setEditor(view: OverlayEditorView) {
   }
   input<HTMLButtonElement>('send-metadata').hidden=view!=='chat';
   input<HTMLButtonElement>('send-hype').hidden=view!=='events';
+  input<HTMLButtonElement>('send-avatar-celebration').hidden=view!=='avatars';
   input<HTMLButtonElement>('send-engagement').hidden=view!=='events';
   input<HTMLButtonElement>('send-rich-reward').hidden=view!=='events';
   input<HTMLButtonElement>('send-sample').textContent = view==='events' ? 'Send test notification ↗' : 'Send emote + message ↗';
@@ -1328,7 +1431,21 @@ function setEditor(view: OverlayEditorView) {
   try { localStorage.setItem(EDITOR_VIEW_KEY, view); } catch { /* optional persistence */ }
   filter();
 }
+function setComposite(enabled:boolean){
+  composite=enabled;
+  if(enabled)comparing=false;
+  previewGrid.dataset.composite=String(composite);
+  previewGrid.dataset.compare=String(comparing);
+  compositeButton.setAttribute('aria-pressed',String(composite));
+  compareButton.setAttribute('aria-pressed',String(comparing));
+  compositeBackdrop.hidden=!composite;
+  setMobilePanel('preview');
+  for(const view of TAB_VIEWS)applyCanvas(view);
+  syncPreviewAvailability();syncCanvasControls();
+}
+compositeButton.addEventListener('click',()=>setComposite(!composite));
 function toggleComparison() {
+  if(composite)setComposite(false);
   comparing = !comparing;
   setMobilePanel('preview');
   previewGrid.dataset.compare = String(comparing);
@@ -1354,7 +1471,7 @@ input<HTMLButtonElement>('confirm-reset').addEventListener('click', () => {
   settings = normalizeOptions(DEFAULT_OPTIONS);
   rebuildPresets();
   syncControls();
-  recordEdit();persistCurrent();
+  recordEdit('Restore defaults');persistCurrent();
   refresh(selectedView);
   notify('Restored ' + (selectedView === 'wall' ? 'Emote Wall' : selectedView === 'avatars' ? 'Avatars' : selectedView === 'events' ? 'Events' : 'Chat') + ' defaults. Named presets were kept.');
 });
@@ -1369,7 +1486,7 @@ loadPresetButton.addEventListener('click', () => {
     if (preset) settings = normalizeOptions(preset);
   } else return;
   syncControls();
-  recordEdit();persistCurrent();
+  recordEdit('Load preset: '+selected.slice(selected.indexOf(':')+1));persistCurrent();
   refresh(selectedView);
   notify('Loaded preset into the selected overlay.');
 });
@@ -1483,7 +1600,13 @@ simToggle.addEventListener('click',()=>{
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&simulator.running())simulator.stop();});
 
-const bridge = createOverlayBridge('myrqyry-overlay-kit-v1', () => {});
+const sendSampleChat=(message:ReturnType<typeof sampleMessage>)=>{
+  message.sourceId='preview:simulator';
+  for(const view of ['chat','wall','avatars'] as const){
+    const frame=previewFrames[view];
+    if(enabledPreviews[view]&&frame.dataset.previewReady==='true')frame.contentWindow?.postMessage({type:'overlay-kit-simulated-chat',message},location.origin);
+  }
+};
 let richRewardStep=0;
 input<HTMLButtonElement>('send-rich-reward').addEventListener('click',()=>{
   if(selectedView!=='events'||!enabledPreviews.events||events.dataset.previewReady!=='true')return;
@@ -1516,6 +1639,17 @@ input<HTMLButtonElement>('send-engagement').addEventListener('click',()=>{
   for(const engagement of snapshots)events.contentWindow?.postMessage({type:'overlay-kit-event-preview',signal:{schemaVersion:1,producer:'chatbus',source:{platform:'twitch',channelId:'preview-engagement',channelName:'preview',origin:'test'},event:{type:engagement.kind,id:engagement.id+'-'+step,occurredAtMs:now,receivedAtMs:now},engagement}},location.origin);
   notify('Synthetic engagement '+phase+' sent to the Events preview only.');
 });
+let avatarCelebrationStep=0;
+input<HTMLButtonElement>('send-avatar-celebration').addEventListener('click',()=>{
+  const frame=previewFrames.avatars;
+  if(selectedView!=='avatars'||!enabledPreviews.avatars||frame.dataset.previewReady!=='true')return;
+  if(!settings.avatarSocialCelebrations){notify('Enable Social event celebrations first.');return;}
+  const step=avatarCelebrationStep++%4;
+  const signal=sampleSocialSignal(sequence++,step===0?'raid':step===1?'subscription':'cheer');
+  if(step===3){signal.event.type='hype-train';signal.hypeTrain={id:signal.event.id!,phase:'begin',level:1,total:100};}
+  frame.contentWindow?.postMessage({type:'overlay-kit-avatar-celebration-preview',signal},location.origin);
+  notify('Synthetic creature celebration sent to the Avatars preview only.');
+});
 let hypeTestStep=0,hypeTestId='';
 input<HTMLButtonElement>('send-hype').addEventListener('click',()=>{
   if(selectedView!=='events'||!enabledPreviews.events||events.dataset.previewReady!=='true')return;
@@ -1540,8 +1674,9 @@ input<HTMLButtonElement>('send-sample').addEventListener('click', () => {
     notify('Synthetic Event preview sent to the Events pane only.');
     return;
   }
-  bridge.publish(sampleMessage(sequence++,sampleAssets.profiles()));
-  notify('Sample event sent to open same-origin overlay pages.');
+  sendSampleChat(sampleMessage(sequence++,sampleAssets.profiles()));
+  if(composite&&enabledPreviews.events&&events.dataset.previewReady==='true')events.contentWindow?.postMessage({type:'overlay-kit-event-preview',signal:sampleSocialSignal(sequence++)},location.origin);
+  notify('Sample sent to enabled Studio previews only.');
 });
 input<HTMLButtonElement>('send-burst').addEventListener('click', () => {
   if(selectedView==='events'){
@@ -1550,18 +1685,22 @@ input<HTMLButtonElement>('send-burst').addEventListener('click', () => {
     return;
   }
   const profiles=sampleAssets.profiles();
-  for (let i = 0; i < 12; i++) bridge.publish(sampleMessage(sequence++,profiles));
-  notify('12 synthetic events sent. The active-item budget applies.');
+  for (let i = 0; i < 12; i++) sendSampleChat(sampleMessage(sequence++,profiles));
+  if(composite&&enabledPreviews.events&&events.dataset.previewReady==='true')events.contentWindow?.postMessage({type:'overlay-kit-event-preview',signal:sampleSocialSignal(sequence++)},location.origin);
+  notify('12 synthetic chat events sent to enabled Studio previews only.');
 });
+const refreshSpeechVoices=()=>{const select=controls.get('eventSpeechVoice');if(select instanceof HTMLSelectElement)updateSpeechVoices(select,settings.eventSpeechVoice);};
+window.speechSynthesis?.addEventListener('voiceschanged',refreshSpeechVoices);
 window.addEventListener('pagehide', () => {
-  auditionAudio.dispose();
+  window.speechSynthesis?.removeEventListener('voiceschanged',refreshSpeechVoices);
+  auditionAudio.dispose();auditionSpeech.dispose();
   window.removeEventListener('message',onEventPlaybackState);
   window.removeEventListener('message',onPreviewLiveReady);
   cancelRangePreview(false);
   canvasObserver?.disconnect();
   simulator.stop();
   for(const timer of copyTimers.values())clearTimeout(timer);copyTimers.clear();
-  tabActions.dispose();bridge.dispose(); hostedSession?.dispose();sourceChips.dispose();accountPanel.dispose(); liveFeed?.dispose(); fontPicker?.dispose(); platformPicker.dispose();
+  tabActions.dispose();localBackdrop.dispose(); hostedSession?.dispose();sourceChips.dispose();accountPanel.dispose(); liveFeed?.dispose(); fontPicker?.dispose(); platformPicker.dispose();
 }, { once:true });
 rebuildPresets();
 syncControls();

@@ -1,10 +1,11 @@
-import {applyColorway,COLORWAY_CHOICES,findColorway,COLORWAY_SOURCE} from '../src/colorway';
+import {applyColorway,COLORWAY_CHOICES,findColorway,COLORWAY_SOURCE,statusToneHint} from '../src/colorway';
 const key='myrqyry-overlay-kit-studio-colorway-v1';
 export function mountColorwayPicker(button:HTMLButtonElement,dialog:HTMLDialogElement,onChange:(id:string)=>void=()=>{}){
  const select=dialog.querySelector<HTMLSelectElement>('select')!;
  const swatches=dialog.querySelector<HTMLElement>('[data-colorway-swatches]')!;
  const label=dialog.querySelector<HTMLElement>('[data-colorway-label]')!;
  const credit=dialog.querySelector<HTMLElement>('[data-colorway-credit]')!;
+ const tones=dialog.querySelector<HTMLElement>('[data-colorway-status-tones]')!;
  let current='original';try{current=localStorage.getItem(key)??current;}catch{}
  if(!findColorway(current))current='original';
  for(const choice of COLORWAY_CHOICES){const option=document.createElement('option');option.value=choice.value;option.textContent=choice.label;select.append(option);}
@@ -18,6 +19,8 @@ export function mountColorwayPicker(button:HTMLButtonElement,dialog:HTMLDialogEl
   button.title='Colorway: '+label.textContent;
   credit.replaceChildren();
   if(theme?.credit){credit.textContent=theme.credit.creator?'Palette source: '+theme.credit.creator+' · '+theme.credit.verification:theme.credit.verification;}
+  const hint=theme?statusToneHint(theme.palette,theme.dark):null;
+  tones.textContent=hint?(hint.separated?'Distinct status tones':'Similar status tones')+' · minimum tone contrast '+hint.minPairContrast.toFixed(2)+':1; surface contrast '+hint.minBackgroundContrast.toFixed(2)+':1. Luminance check only; not a color-vision simulation.':'Original palette · no upstream status-tone assessment.';
   swatches.replaceChildren();
   if(theme)for(const role of ['window','dock','primary','text','success','warning','danger'] as const){
    const chip=document.createElement('span');chip.style.background=theme.palette[role];chip.title=role+': '+theme.palette[role];swatches.append(chip);

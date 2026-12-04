@@ -10,7 +10,7 @@ Mix supported live chat sources, design independent Emote Wall, Chat, Avatars an
 
 *Actual Overlay Kit preview with synthetic sample messages and bundled artwork. No live account needed to experiment.*
 
-[Emote Wall](#emote-wall) · [Chat](#chat) · [Get started](#get-started) · [Platform support](#platform-support) · [Documentation](#documentation)
+[Emote Wall](#emote-wall) · [Chat](#chat) · [Avatars](#avatars) · [Events](#events) · [Get started](#get-started) · [Documentation](#documentation)
 
 ## Emote Wall
 
@@ -34,6 +34,7 @@ Design a chat overlay around your own typography, layout and visual style.
 - Vertical stack, horizontal strip or latest-message-only layouts, with independent message and text alignment.
 - Flexible message widths, floating nameplates, fonts, spacing, opacity and edge fades.
 - Native and third-party emotes, badges, 7TV name paints and supported viewer/source portraits. Optional grouped badge order, platform-colored message stripes and FFZ bot/role pairing (Chat → Badges).
+- Native Twitch gigantified emotes retain their provider designation in Chat, independently of the optional jumbo-emote setting. Their height is four times the configured base size, capped at 240 px.
 - Name-paint backgrounds and outlines, configurable color palettes, message and letter animations.
 - Optional repeat-message grouping with wrapping, color-tinted +username chips, adjustable from 1–50 additional chatters, compact links and source-scoped moderation.
 
@@ -43,6 +44,28 @@ Design a chat overlay around your own typography, layout and visual style.
 ![Standard chat layout with platform badges, emotes and painted names](docs/media/chat.webp)
 
 </details>
+
+## Avatars
+
+Give each viewer a small procedural creature that responds to their chat activity.
+
+- Choose Bunny, Cat, Frog, Ghost, Slime, Robot or deterministic Mixed species; optional role accessories and viewer colors.
+- Opt into expressive walking, blinking, emote thought artwork, mini speech bubbles and layered ground depth with active-speaker foregrounding.
+- Enable bounded viewer actions: `!jump`, `!wave`, `!sleep`, `!dance`, `!greet @user` and `!species <name>` (Mixed only). Social celebrations and inactivity departures are optional.
+- Custom hosts can register trusted local canvas or sprite-sheet mascots through the public API; the stock editor does not upload or execute arbitrary mascot code.
+
+See [avatar behavior and extension guides](docs/index.md#avatars). Avatar state is session-local; moderation removes matching content or creatures immediately.
+
+## Events
+
+Design alert cards and independent persistent widgets for the social events your selected providers actually report.
+
+- Per-kind, tier and numeric threshold overrides; custom templates, quote artwork, language, materials, entrance/exit and per-alert dwell.
+- Bounded waiting queue, milestone priority, optional follow deduplication, compatible waiting-alert summaries and quiet gaps.
+- Nine synthesized chime families, optional local speech, preview audition and selective replay of up to 25 previously presented alerts.
+- Hype Trains, polls, predictions, goals, charity, pins, stream status and observed session milestones; optional countdowns and compact/dimming banners for supported widgets.
+
+See [Events guides](docs/index.md#events). Richer Twitch events require the appropriate read-only broadcaster authorization; provider capabilities vary. New creative controls default off unless documented otherwise.
 
 ## Get started
 
@@ -94,13 +117,13 @@ pnpm live
 
 Open [http://127.0.0.1:5219](http://127.0.0.1:5219/).
 
-1. Select **Emote wall** or **Chat overlay** in the control room.
+1. Select **Emote Wall**, **Chat**, **Avatars** or **Events** in the control room.
 2. Use **Send emote + message** or **Send sample burst** to experiment without connecting a live channel.
 3. Choose a platform in the live-source field above the settings search in the left sidebar, enter your channel or YouTube live video ID/URL, and click the link icon or press Enter. Repeat to add another source.
 4. Customize the overlay. Hover its workspace tab (or focus it and press Down) and click the **Copy link** icon inside the tab.
 5. In OBS, add a **Browser Source**, paste the copied URL and set the width and height to suit your layout.
 
-The local relay must remain running; the control room itself can be closed. Ordinary browser-source pages start empty until chat arrives. Sample fixtures are explicitly preview-only, except when you intentionally send a sample to open same-origin sources.
+The local relay must remain running; the control room itself can be closed. Local and hosted relays check each socket's buffered output plus the next UTF-8 packet against a 1 MiB budget, including initial replay and heartbeat packets. A stalled or oversized-packet consumer disconnects independently; other consumers keep their shared upstream. Reconnection uses the existing browser transport, not a lossless replay guarantee. Ordinary browser-source pages start empty until chat arrives. Studio sample and simulator controls target only enabled ready preview frames. The lower-level same-origin bridge is not an authenticated live transport.
 
 ### Preview without live connections
 
@@ -108,7 +131,7 @@ The local relay must remain running; the control room itself can be closed. Ordi
 pnpm dev:vite
 ```
 
-Open the address printed in the terminal. This starts the editor and synthetic previews without the local Chatbus relay. Visual sliders update ready preview frames during dragging, with at most one queued update per animation frame; settings and OBS source links are saved on commit. Capacity, lifetime and animation timing controls apply on commit to avoid transient evictions and animation resets. The canvas toolbar offers per-overlay fixed pixel dimensions and transparency, dark, light, busy and green-screen test backdrops. Fixed canvases render at the chosen viewport dimensions and fit the available panel without stretching. These are local preview settings; set the corresponding Width and Height manually in OBS Browser Source properties. Backdrops are never included in the source URL or actual overlay. Undo/redo in the canvas toolbar (Ctrl+Z / Ctrl+Shift+Z or Ctrl+Y) retains up to 50 committed appearance/settings edits per overlay for the current editor session. Full backup import begins a new history; canvas dimensions and preset-library changes are separate. The inspector Traffic simulator generates bounded local fixture streams at 5, 25 or 80 messages per second for up to 60 seconds, directly into enabled ready chat, wall and avatar previews. Its counter reports generated messages, not delivery acknowledgements. It stops when the editor becomes hidden or closes. Unlike the explicit sample/burst buttons, simulated traffic is never broadcast to ordinary source pages. Chat Content offers opt-in Hide bot commands and Hide emote-only messages; authorized trigger commands still execute before display filtering, and paid cheers, Unicode emoji and mixed text remain visible. Wall Capacity offers total emotes and identical base emotes per message (0 unlimited; 1–20). These limits include message-derived GIF and Unicode artwork when enabled; the optional multi-viewer chorus has its own independent bounded effect budget. Changes affect new arrivals, not already displayed content. Existing URLs retain their original behavior. Optional Chat Content controls expose provider-supplied reply context, first-chat/highlight/reward badges, italic action messages and cheermote bit counts. They can be toggled on existing rows without replacing animated text or artwork. The Test chat metadata button injects a local fixture into the Chat preview only. These controls default off; action messages remain distinct from ordinary repeat groups. No extra provider lookup is required. Readable identity colors (Chat Typography, off by default) adjusts solid usernames and known mention colors to a 4.5:1 contrast target against known opaque uniform fills. Transparent, textured and floating labels retain original colors with a contrasting edge; provider name paints are left untouched. The underlying OBS scene is unknown, so an edge is a readability aid rather than a guaranteed contrast ratio. Username, mention, message, compact-link and timestamp direction are isolated for mixed-script chat. Chat Content also offers optional channel labels and timestamp formats (system locale, 12-hour, 24-hour, seconds, or live relative age). Jumbo emote reactions in Chat Artwork enlarge only one to three ordinary channel emotes at 1.5× or 2×; mixed text and paid cheers retain their regular size. All three controls update existing rows without replacing message artwork.
+Open the address printed in the terminal. This starts the editor and synthetic previews without the local Chatbus relay. Visual sliders update ready preview frames during dragging, with at most one queued update per animation frame; settings and OBS source links are saved on commit. Capacity, lifetime and animation timing controls apply on commit to avoid transient evictions and animation resets. The canvas toolbar offers per-overlay fixed pixel dimensions and transparency, dark, light, busy and green-screen test backdrops. Fixed canvases render at the chosen viewport dimensions and fit the available panel without stretching. These are local preview settings; set the corresponding Width and Height manually in OBS Browser Source properties. Backdrops are never included in the source URL or actual overlay. Undo/redo in the canvas toolbar (Ctrl+Z / Ctrl+Shift+Z or Ctrl+Y) retains up to 50 named committed appearance/settings actions per overlay for the current editor session. Consecutive commits of the same slider within 400 ms coalesce into one undo step; pauses, other controls, tab switches and history navigation end the group. Drag previews still commit only on change. Undo and redo tooltips identify the next action. Full backup import begins a new history; canvas dimensions and preset-library changes are separate. The inspector Traffic simulator generates bounded local fixture streams at 5, 25 or 80 messages per second for up to 60 seconds, directly into enabled ready chat, wall and avatar previews. Its counter reports generated messages, not delivery acknowledgements. It stops when the editor becomes hidden or closes. Simulated traffic and explicit sample/burst buttons are scoped to enabled ready Studio previews, never broadcast to ordinary source pages. Chat Content offers opt-in Hide bot commands and Hide emote-only messages; authorized trigger commands still execute before display filtering, and paid cheers, Unicode emoji and mixed text remain visible. Wall Capacity offers total emotes and identical base emotes per message (0 unlimited; 1–20). These limits include message-derived GIF and Unicode artwork when enabled; the optional multi-viewer chorus has its own independent bounded effect budget. Changes affect new arrivals, not already displayed content. Existing URLs retain their original behavior. Optional Chat Content controls expose provider-supplied reply context, first-chat/highlight/reward badges, italic action messages and cheermote bit counts. They can be toggled on existing rows without replacing animated text or artwork. The Test chat metadata button injects a local fixture into the Chat preview only. These controls default off; action messages remain distinct from ordinary repeat groups. No extra provider lookup is required. Readable identity colors (Chat Typography, off by default) adjusts solid usernames and known mention colors to a 4.5:1 contrast target against known opaque uniform fills. Transparent, textured and floating labels retain original colors with a contrasting edge; provider name paints are left untouched. The underlying OBS scene is unknown, so an edge is a readability aid rather than a guaranteed contrast ratio. Username, mention, message, compact-link and timestamp direction are isolated for mixed-script chat. Chat Content also offers optional channel labels and timestamp formats (system locale, 12-hour, 24-hour, seconds, or live relative age). Jumbo emote reactions in Chat Artwork enlarge only one to three ordinary channel emotes at 1.5× or 2×; mixed text and paid cheers retain their regular size. All three controls update existing rows without replacing message artwork.
 
 ### Development
 
@@ -284,48 +307,33 @@ See [optional Kick artwork](docs/kick-badges.md#optional-personal-artwork) for a
 
 Each overlay has independent settings and a dedicated browser-source URL. The compact header aligns the title with the settings sidebar, leaving more canvas space. Connection controls and per-source readiness chips sit directly above the sticky settings search; click a chip to reconnect or disconnect that source. On phones, open Settings to manage connections and return to Preview for the canvas. Preview changes, save presets, compare views and export/import settings without restarting the entire overlay.
 
-**Avatars and Events** are additional experimental workspaces. They are not required for the Wall or Chat workflow.
+All four workspaces are independent. Composite preview stacks enabled overlays on one 1280 × 720 scene backdrop, including an optional local image, without adding provider connections or changing actual source URLs. Preview settings and backdrops are local; OBS retains its own source dimensions and scene transforms.
+
+Broadcast safe margins, independent artwork filtering and coordinated live cues are available across supported views. See [Studio and cross-view guides](docs/index.md#studio-and-cross-view).
 
 ## Project status
 
-Early preview (v0.1.0). Local relay and browser behavior have existing automated and Chromium verification, including documented real-provider checks. Isolated Linux OBS software-rendered CEF checks cover selected browser-source paths; other OSs, hardware-accelerated CEF and sustained real-world high-volume operation remain unqualified. The screenshots above were captured from the actual browser editor with synthetic fixtures, not live-stream footage.
+Early preview (v0.1.0; version unchanged). The December 3–4 development checkpoint includes 1,046 passing tests across 201 files, TypeScript, normal/hosted and Pages/portable builds, and controlled Chromium feature smokes. See [development update](docs/development-update-2026-12-04.md). Local relay and browser behavior have existing automated and Chromium verification, including documented real-provider checks. Isolated Linux OBS software-rendered CEF checks cover selected browser-source paths; other OSs, hardware-accelerated CEF and sustained real-world high-volume operation remain unqualified. The screenshots above were captured from the actual browser editor with synthetic fixtures, not live-stream footage.
 
-## Documentation
+## Advanced setup and behavior
 
-| Guide | Contents |
-| --- | --- |
-| [Technical reference](TECHNICAL.md) | Installation details, live relay, provider boundaries, deployment, architecture and historical verification |
-| [Wall materials](docs/wall-materials.md) | Material, color and edge composition |
-| [Recursive trails](docs/wall-recursion.md) | Flying emotes and recursive image feedback |
-| [Motion](docs/motion.md) | Animation and presentation behavior |
-| [Chat repeats](docs/chat-repeats.md) | Grouped messages, username chips and limits |
-| [Control room and connections](docs/live-source-field.md) | Compact editor layout and per-source actions |
-| [Style packs](docs/style-packs.md) | Trusted local styles and Events materials |
-| [Overlay triggers](docs/overlay-triggers.md) | Command and channel-event effects |
-| [Name paints](docs/name-paints.md) | 7TV name and message paint rendering |
-| [Preview cosmetics](docs/preview-cosmetic-cache.md) | Synthetic previews and local asset cache |
-| [Runtime performance](docs/runtime-performance.md) | Reproducible browser stress benchmark, cleanup checks and measured limitations |
-| [Twitch subscriber GIFs](docs/twitch-subscriber-gifs.md) | Chat and optional Wall GIF support |
+### Alert configuration and playback
 
-## License
+Events Presentation supports optional per-event text templates. For example, `raid title = Welcome, {viewer}!` and `raid message = {viewer} brought {count} viewers!`. Fields are viewer, channel, platform, count, bits, amount, currency and tier; absent fields retain the default wording. Viewer message quote displays only the actual supplied social-signal message, as bounded text by default. Optional inline artwork uses validated provider fragments and the selected Unicode service; see [inline event artwork](docs/event-inline-artwork.md). Load examples in the template editor to get started. Both settings preserve existing URLs by default.
 
-Overlay Kit's original project material is **source-available under the [Elastic License 2.0](LICENSE)** (ELv2), not an OSI-approved open-source license.
+Events also supports optional synthesized alert chimes: Bell, Pluck, Arcade, Soft, Marimba, Glass chord, Lo-fi, Fanfare and Sparkle, plus Auto by event type or Off. The five newer families support tier-dependent pitch. Volume is shared with optional local speech; type/tier/threshold overrides can select or mute individual sounds. Audition in the studio with an event type and optional tier; preview cards are silent to avoid duplicate audio. No audio assets or external requests are needed. Live sources play a cue only as the alert appears. A browser may block audio until user interaction; in OBS, use Interact on the browser source if needed and configure its audio routing. Blocked alerts are not replayed later. Existing URLs stay silent by default.
 
-Streamers may use and self-host it on monetized streams. You may modify and redistribute covered software subject to ELv2, including keeping licensing and attribution notices and identifying modified copies. Providing others with substantial Overlay Kit functionality as a hosted or managed service is not permitted under ELv2, even if that service is free. Separate commercial licensing requires written permission from the relevant rights holder.
+Events Triggers includes optional milestone priority, a bounded waiting queue (1–24), minimum cheer/raid/gift-subscription thresholds, waiting-alert merge window, repeat-follow suppression and an inter-alert quiet gap. A positive minimum requires source-supplied numeric evidence; zero leaves that filter disabled. Priority never interrupts the visible alert and protects queued milestones from ordinary bursts. Each type/tier override card has a Test this override action that replaces the studio Events preview queue with an explicit synthetic fixture, respecting rule precedence; ordinary browser sources do not receive these tests.
 
-The source release does not bundle third-party npm implementation code; the normal installation fetches pinned packages directly. See [NOTICE](NOTICE) for project attribution and third-party boundaries, [third-party notices](THIRD_PARTY_NOTICES.txt) for dependency license texts, and [release readiness](docs/release-readiness.md) for distribution verification. Third-party dependencies, platform artwork and remote cosmetics retain their own terms; this license does not grant rights to those materials. The full license text governs in case of any discrepancy.
+The Events preview playback panel supports Pause/Resume, Skip and Replay last with a waiting-alert count. Pause preserves the remaining dwell; arrivals remain bounded by the configured queue. Replay last uses the latest original presentation without consuming waiting alerts. Recent alerts retains up to 25 displayed originals and supports selective replay while idle. These controls affect only the Studio preview, not an independent OBS source. Enable Alert duration indicator under Events Presentation for a countdown line driven by the existing alert deadline (hidden under reduced motion).
 
-Events Presentation supports optional per-event text templates. For example, `raid title = Welcome, {viewer}!` and `raid message = {viewer} brought {count} viewers!`. Fields are viewer, channel, platform, count, bits, amount, currency and tier; absent fields retain the default wording. Viewer message quote displays only the actual supplied social-signal message, as bounded plain text. Load examples in the template editor to get started. Both settings preserve existing URLs by default.
-
-Events also supports optional synthesized alert chimes (Bell, Pluck, Arcade, Soft, Auto by event type, or Off). Volume is shared across alerts; type/tier overrides can select or mute individual sounds. Audition in the studio with an event type and optional tier; preview cards are silent to avoid duplicate audio. No audio assets or external requests are needed. Live sources play a cue only as the alert appears. A browser may block audio until user interaction; in OBS, use Interact on the browser source if needed and configure its audio routing. Blocked alerts are not replayed later. Existing URLs stay silent by default.
-
-Events Triggers includes optional milestone priority, a bounded waiting queue (1–24), and minimum cheer/raid/gift-subscription thresholds. A positive minimum requires source-supplied numeric evidence; zero leaves that filter disabled. Priority never interrupts the visible alert and protects queued milestones from ordinary bursts. Each type/tier override card has a Test this override action that replaces the studio Events preview queue with an explicit synthetic fixture, respecting rule precedence; ordinary browser sources do not receive these tests.
-
-The Events preview playback panel supports Pause/Resume, Skip and Replay last with a waiting-alert count. Pause preserves the remaining dwell; arrivals remain bounded by the configured queue. Replay uses the last displayed card without consuming queued alerts. These controls affect only the studio preview. Enable Alert duration indicator under Events Presentation for a countdown line driven by the existing alert deadline (hidden under reduced motion).
+### Named source profiles
 
 GitHub Pages source profiles: open Live source profile in the inspector, name it, and choose Publish & sync. Named appearance settings persist in browser storage and update independent sources in the same origin and browser profile without reloading. The link includes the current appearance and selected channels as a fallback snapshot in other profiles. OBS usually uses its own browser profile, so an external editor does not live-sync into that separate profile: use a new snapshot link or open the editor in the same profile. Stop syncing retains the last committed settings; reopening the editor does not silently attach. Select a saved profile and choose Load & sync to resume from its saved appearance. Delete saved removes only the selected stored profile after confirmation; open sources keep their last appearance and new sources fall back to the URL snapshot. Stale sequential edits are rejected if the stored query differs from the last loaded version; this is not an atomic cross-tab lock. Browser profiles are scoped by view/name, limited to 64 records, and are not a cloud account or cross-device synchronization system. The original Copy link remains an immutable snapshot. No credentials are included in profile settings or links.
 
 Local relay source profiles: open Live source profile in the inspector, name it, Publish & sync, and copy the stable source link into OBS. Committed edits sync without reloading the source; Stop syncing retains the last saved settings. Profiles persist on the local host, and reopening the editor requires an explicit new attachment. Ordinary copy links remain portable immutable snapshots. Profiles do not change provider/channel selection or require relay use for static overlays.
+
+### Provider-authorized events
 
 Twitch broadcaster events (local relay): in Accounts choose Enable broadcaster events to separately authorize read-only broadcaster event scopes. Only the authenticated broadcaster’s own channel receives eligible optional subscriptions; other channels and ordinary chat sign-in retain the existing chat-only behavior. The live source status lists confirmed active EventSub types and degraded/revoked status, not inferred subscription success. Hype Train, polls, predictions, goals and charity widgets support active-state recovery; stream state remains available as transport evidence.
 
@@ -394,3 +402,27 @@ Refresh broadcaster authorization to include the read-only subscription scope. D
 The local relay retrieves authorized current polls, predictions, goals, charity campaigns, Hype Train status and custom reward definitions at startup. Joining browser sources receive current widget snapshots, not historical alerts; a fresh upstream session resets stale broadcast state, while a Twitch socket handoff preserves it. Multiple creator goals can coexist. In Chat or Wall → Triggers → Commands and channel events, choose Load Twitch rewards, select a reward and effect, then Add reward trigger. Exact reward IDs remain editable and the test button affects only the preview. Catalog changes are reflected on reload. This picker uses the local authenticated relay, not a remote reward-catalog service.
 
 Free built-in Power-ups have no documented delivery in the selected EventSub transports. Private moderation/management scopes are not requested. The local fixture relay and Chromium tests verify the implemented behavior, but real broadcaster authorization, live delivery and native OBS CEF still require an authenticated runtime check.
+
+### Chat and Wall presentation controls
+
+Chat Content and Capacity include independent artwork filtering and readable message pacing. Wall Placement offers an optional camera/HUD exclusion region, with physics projection and clipping; Wall Artwork has independent provider/Unicode controls. Chat Typography provides font weights, letter spacing, legibility presets, timestamp locales and mixed-script wrapping. See [Chat guides](docs/index.md#chat) and [Emote Wall guides](docs/index.md#emote-wall).
+
+### Capture, accessibility and coordinated effects
+
+Each source supports action/title-safe margins and bottom clearance. Chat and Events offer crisp capture presentation and optional accessible companion announcements. Colorway status shapes distinguish states without relying exclusively on color. Matching nonzero choreography groups coordinate authorized live Wall cues with Chat, Avatars and Events in the same browser partition. See [cross-view guides](docs/index.md#studio-and-cross-view).
+
+## Documentation
+
+- [Complete documentation index](docs/index.md) — guides by workspace, hosting, development and provenance.
+- [Settings and URL reference](docs/options-reference.md) — defaults, ranges and accepted values for all 214 editor settings.
+- [Technical reference](TECHNICAL.md) — current runtime architecture and historical checkpoints.
+- [December 4 development update](docs/development-update-2026-12-04.md) — accumulated features, qualification and remaining limitations.
+- [Distribution and release readiness](docs/release-readiness.md) — licensing, source export and publication boundaries.
+
+## License
+
+Overlay Kit's original project material is **source-available under the [Elastic License 2.0](LICENSE)** (ELv2), not an OSI-approved open-source license.
+
+Streamers may use and self-host it on monetized streams. You may modify and redistribute covered software subject to ELv2, including keeping licensing and attribution notices and identifying modified copies. Providing others with substantial Overlay Kit functionality as a hosted or managed service is not permitted under ELv2, even if that service is free. Separate commercial licensing requires written permission from the relevant rights holder.
+
+The source release does not bundle third-party npm implementation code; the normal installation fetches pinned packages directly. See [NOTICE](NOTICE) for project attribution and third-party boundaries, [third-party notices](THIRD_PARTY_NOTICES.txt) for dependency license texts, and [release readiness](docs/release-readiness.md) for distribution verification. Third-party dependencies, platform artwork and remote cosmetics retain their own terms; this license does not grant rights to those materials. The full license text governs in case of any discrepancy.

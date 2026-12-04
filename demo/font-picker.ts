@@ -1,5 +1,5 @@
 import {
-  loadGoogleFont, normalizeGoogleFontFamily, searchGoogleFonts,
+  loadGoogleFont, normalizeGoogleFontFamily, searchGoogleFonts,LEGIBILITY_FONT_CHOICES,normalizeFontWeight,
   type GoogleFontFamily,
 } from '../src/google-fonts';
 
@@ -61,19 +61,25 @@ export function createGoogleFontPicker(onSelect:(family:string)=>void) {
   clear.setAttribute('aria-label','Use system font instead of Google Fonts');
   const specimen=document.createElement('div');
   specimen.className='font-specimen';
-  specimen.textContent='The quick brown fox 0123456789';
+  specimen.textContent='The quick brown fox · Il1 O0 · 0123456789';
+  const quick=document.createElement('div');quick.className='font-legibility-picks';
+  const caption=document.createElement('small');caption.textContent='Legibility quick-picks';quick.append(caption);
+  for(const family of LEGIBILITY_FONT_CHOICES){const button=document.createElement('button');button.type='button';button.dataset.legibleFont=family;button.textContent=family;button.addEventListener('click',()=>choose(family));quick.append(button);}
   chosen.append(selectedName,clear);
-  element.append(filterRow,list,info,chosen,specimen);
+  element.append(filterRow,list,info,quick,chosen,specimen);
   let data:FontCatalog|null=null;
-  let current='';
+  let current='',weight=400,spacing=0;
   let active=false;
   const close=()=>{active=false;list.hidden=true;field.setAttribute('aria-expanded','false')};
-  const setValue=(value:string)=>{
+  const setValue=(value:string,nextWeight=weight,nextSpacing=spacing)=>{
+    weight=normalizeFontWeight(nextWeight);spacing=Number.isFinite(nextSpacing)?Math.max(0,Math.min(4,nextSpacing)):0;
     current=normalizeGoogleFontFamily(value);
     field.value=current;
     selectedName.textContent=current || 'System font';
     clear.hidden=!current;
-    const valid=loadGoogleFont(current);
+    const valid=loadGoogleFont(current,document,weight);
+    specimen.style.fontWeight=String(weight);specimen.style.letterSpacing=spacing+'px';
+    for(const button of Array.from(quick.querySelectorAll<HTMLButtonElement>('button')))button.setAttribute('aria-pressed',String(button.dataset.legibleFont===current));
     specimen.style.fontFamily=valid ? JSON.stringify(current)+',sans-serif' : 'system-ui,sans-serif';
     info.textContent=data ? data.fonts.length.toLocaleString()+' fonts in catalog' : 'Search Google Fonts';
     close();

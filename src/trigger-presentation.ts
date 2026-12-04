@@ -17,6 +17,7 @@ export function createTriggerPresentation(
   root.insertAdjacentElement('afterend',surface);
   let disposed=false;
   return {
+    syncClip(){surface.style.clipPath=root.style.clipPath;surface.style.visibility=root.style.visibility;},
     show(cue:TriggerCue|null){
       if(disposed)return;
       surface.replaceChildren();
@@ -27,6 +28,7 @@ export function createTriggerPresentation(
         options.onVisual?.(null);
         return;
       }
+      surface.style.clipPath=root.style.clipPath;surface.style.visibility=root.style.visibility;
       surface.hidden=false;
       surface.dataset.effect=cue.effect;
       root.dataset.triggerEffect=cue.effect;

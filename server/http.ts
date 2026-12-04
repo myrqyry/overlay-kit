@@ -1,3 +1,5 @@
+import {startRelayHeartbeat} from './relay-heartbeat';
+import {sendRelayPacket} from './relay-send';
 import {createSourceProfiles} from './source-profiles';
 import {profileKey,normalizeSourceProfile} from '../src/source-profiles';
 import {createKickBadgeCatalog,type KickBadgeCatalog} from '@myrqyry/chatbus';
@@ -164,9 +166,7 @@ export async function createLiveServer(options:LiveServerOptions = {}) {
     if(packet.type==='signal')broadcastState.receive(packet.signal);
     const data = JSON.stringify(packet);
     for (const ws of sockets) {
-      if (ws.readyState !== WebSocket.OPEN) continue;
-      if (ws.bufferedAmount > 1024 * 1024) { ws.terminate(); continue; }
-      ws.send(data);
+      sendRelayPacket(ws,data);
     }
   };
   const hub = createLiveMixer(liveSource,broadcast,
@@ -363,12 +363,16 @@ export async function createLiveServer(options:LiveServerOptions = {}) {
   });
   wss.on('connection',(ws:WebSocket)=>{
     sockets.add(ws);
-    ws.send(JSON.stringify({type:'status',status:{...hub.status(),widgetSnapshot:true}}));
-    for(const signal of broadcastState.snapshot())ws.send(JSON.stringify({type:'signal',signal}));
-    for(const event of replay.snapshot())ws.send(JSON.stringify({type:'event',event}));
     ws.on('close',()=>sockets.delete(ws));
+    ws.on('error',()=>ws.terminate());
     // Browser clients have no commands on this read-only event channel.
     ws.on('message',()=>ws.close(1008,'Read-only stream'));
+    if(!sendRelayPacket(ws,JSON.stringify({type:'status',status:{...hub.status(),widgetSnapshot:true}})))return;
+    for(const signal of broadcastState.snapshot())
+      if(!sendRelayPacket(ws,JSON.stringify({type:'signal',signal})))return;
+    for(const event of replay.snapshot())
+      if(!sendRelayPacket(ws,JSON.stringify({type:'event',event})))return;
+    startRelayHeartbeat(ws);
   });
   const listenPort=options.port ?? 5220;
   await new Promise<void>((ok,bad)=>{

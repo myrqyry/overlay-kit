@@ -160,6 +160,7 @@
             <button id="send-burst" type="button">Send sample burst</button>
             <button id="send-rich-reward" type="button" hidden>Test charity / rewards / Power-ups</button>
             <button id="send-engagement" type="button" hidden>Test engagement &amp; charity</button>
+            <button id="send-avatar-celebration" type="button" hidden>Test creature celebration</button>
             <button id="send-hype" type="button" hidden>Test Hype Train</button>
             <button id="send-metadata" type="button" hidden>Test chat metadata</button>
           </div>
@@ -170,6 +171,13 @@
               <button id="event-skip" type="button" disabled>Skip</button>
               <button id="event-replay" type="button" disabled>Replay last</button>
             </div>
+            <details id="event-history-deck" class="event-history-deck">
+              <summary>Recent alerts <span id="event-history-count">(0/25)</span></summary>
+              <label for="event-history-select">Presented alerts, newest first</label>
+              <select id="event-history-select" size="5" disabled aria-label="Recent presented alerts"></select>
+              <button id="event-history-replay" type="button" disabled>Replay selected</button>
+              <small id="event-history-hint">Select an alert when playback is idle.</small>
+            </details>
             <small>Preview only · does not control live OBS sources.</small>
           </section>
           <details class="preview-simulator">
@@ -208,7 +216,9 @@
           <div class="preview-history" role="group" aria-label="Selected overlay edit history">
             <button id="undo-edit" type="button" disabled title="Undo last overlay edit (Ctrl+Z)" aria-label="Undo last overlay edit">↶ Undo</button>
             <button id="redo-edit" type="button" disabled title="Redo overlay edit (Ctrl+Shift+Z)" aria-label="Redo overlay edit">↷ Redo</button>
+            <span id="history-action" class="history-action" role="status"></span>
           </div>
+          <button id="composite-preview" type="button" aria-pressed="false" title="Stack enabled overlays on one 16:9 canvas">Composite</button>
           <label for="preview-size">Canvas</label>
           <select id="preview-size" aria-label="Preview canvas size">
             <option value="responsive">Fit panel (16:9)</option>
@@ -231,9 +241,15 @@
             <option value="light">Light</option><option value="busy">Busy scene</option>
             <option value="green">Green screen</option>
           </select>
+          <span id="composite-backdrop-controls" hidden>
+            <button id="choose-preview-image" type="button">Choose image</button>
+            <input id="preview-image-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+            <button id="clear-preview-image" type="button" disabled>Remove image</button>
+          </span>
           <span id="preview-scale" class="preview-scale" role="status"></span>
         </div>
-        <div class="preview-grid" id="preview-grid" data-focus="wall" data-compare="false">
+        <div class="preview-grid" id="preview-grid" data-focus="wall" data-compare="false" data-composite="false">
+          <div id="composite-backdrop" class="composite-backdrop" hidden aria-hidden="true"><div id="composite-stage" class="preview-canvas" data-backdrop="checker"><img id="composite-image" alt="" hidden></div></div>
           <section class="preview-card" data-view="wall" data-enabled="true" data-active="true" aria-label="Emote wall preview">
             <span class="preview-card-label">Emote wall</span>
             <div class="preview-viewport"><div class="preview-canvas"><iframe id="wall-preview" title="Emote wall preview" src="about:blank"></iframe></div><div class="preview-disabled" hidden>Emote wall preview is disabled. Enable it from its workspace tab.</div></div>
@@ -311,7 +327,7 @@
   <p>Control room appearance · inherited by overlays using the theme default.</p>
   <label>Search themes<input type="search" placeholder="Find a Colorway…" aria-label="Search Colorway themes"></label>
   <label>Theme<select aria-label="Studio Colorway theme" size="8"></select></label>
-  <strong data-colorway-label></strong><small data-colorway-credit></small><div data-colorway-swatches aria-hidden="true"></div>
+  <strong data-colorway-label></strong><small data-colorway-credit></small><small data-colorway-status-tones></small><div data-colorway-swatches aria-hidden="true"></div>
   <p>Actual palettes from <a href="https://github.com/myrqyry/colorway" target="_blank" rel="noopener">Colorway</a>. Each overlay can inherit this theme or choose its own palette.</p>
   <button type="button" data-close-colorway>Close</button>
 </dialog>

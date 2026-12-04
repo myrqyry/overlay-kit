@@ -1,0 +1,11 @@
+# Recent alert history and selective replay
+
+The Events Studio preview playback section includes a collapsible Recent alerts deck. It lists up to 25 original presented alerts, newest first, with local presentation time, title, message and available platform/channel/tier metadata. Pending alerts, rejected or evicted notifications that never appeared, and manually replayed presentations are not new entries. Coalesced alerts are recorded as presented, not as separate inferred notifications.
+
+Choose an entry and click Replay selected while playback is idle (including paused idle). Selective replay never preempts an active/exiting alert and does not consume queued notifications. The existing Replay last shortcut retains its established immediate replay behavior, using the latest original presentation. Replay uses current templates, locale, appearance, duration and audio settings; the history summary remains the original presented text. Stable numeric entry IDs are not reused on clear within a controller.
+
+History is in memory per Events controller, not persistent storage, and is cleared by clear/disposal and existing preview lifecycle resets. No new timer, transport or external control channel. The Studio parent receives bounded presentation summaries through the existing same-origin preview state protocol, validates them, and renders text rather than HTML. The history deck controls only its own Events preview; it does not retrieve the independent OBS source's history. Custom hosts can call state().history and replayHistory(id) on their own controller.
+
+## Qualification
+
+Three initially failing regression tests now pass: 25-entry cap, presentation timestamps, no duplicate replay entries, idle-only replay, pending preservation, stale-ID rejection, snapshot isolation and current templates on replay. All 22 focused tests, 1,023 total tests across 196 files, TypeScript and local/hosted/Pages/portable builds passed. Actual Chromium Studio test verified three presented entries, newest-first ordering, active guard, selective oldest/middle replay, no duplicate entries, reset invalidating old IDs and independent source isolation. Initial browser fixture was affected by reload and short-dwell timing; disabling hot reload for the fixture and waiting for idle resolved the checks. Native OBS CEF and live-provider traffic remain untested.

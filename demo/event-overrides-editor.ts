@@ -1,6 +1,6 @@
 import {EVENT_SOUNDS} from '../src/event-chimes';
 import {
-  ALERT_KINDS, EVENT_ACCENTS, EVENT_ENTRANCES, EVENT_EXITS, EVENT_FAMILIES, EVENT_STYLES,
+  ALERT_KINDS, EVENT_THRESHOLD_UNITS, MAX_OVERRIDES, EVENT_ACCENTS, EVENT_ENTRANCES, EVENT_EXITS, EVENT_FAMILIES, EVENT_STYLES,
   parseEventOverrides, serializeEventOverrides,
   type AlertKind, type EventOverride, type EventVisualSettings,
 } from '../src/event-overrides';
@@ -17,6 +17,7 @@ const FIELDS: readonly {key:keyof EventVisualSettings;label:string;choices?:read
   {key:'motionMs',label:'Entrance duration',min:100,max:1500,step:20},
   {key:'exit',label:'Exit',choices:EVENT_EXITS},
   {key:'exitMs',label:'Exit duration',min:100,max:1500,step:20},
+  {key:'durationMs',label:'Alert dwell (ms)',min:250,max:30000,step:250},
   {key:'fontSize',label:'Text size',min:16,max:80,step:1},
   {key:'sound',label:'Chime',choices:EVENT_SOUNDS},
 ];
@@ -39,7 +40,7 @@ export function createEventOverridesEditor(onChange:(serialized:string)=>void,on
   const select=(choices:readonly string[],value:string|undefined,onPick:(next:string)=>void)=>{
     const control=document.createElement('select');
     const inherit=document.createElement('option');
-    inherit.value='';inherit.textContent='Inherit base';
+    inherit.value='';inherit.textContent='Inherit';
     control.append(inherit);
     for(const choice of choices){
       const option=document.createElement('option');
@@ -70,7 +71,9 @@ export function createEventOverridesEditor(onChange:(serialized:string)=>void,on
     summary.textContent=overrides.length?overrides.length+(overrides.length===1?' rule':' rules'):'Using base settings for every event';
     const add=document.createElement('button');
     add.type='button';add.className='event-override-add';add.textContent='Add override';
+    add.disabled=overrides.length>=MAX_OVERRIDES;
     add.addEventListener('click',()=>{
+      if(overrides.length>=MAX_OVERRIDES)return;
       overrides=[...overrides,{kind:'subscription',settings:{}}];
       emit();render();
     });
@@ -97,7 +100,7 @@ export function createEventOverridesEditor(onChange:(serialized:string)=>void,on
       }
       kind.value=override.kind;
       kind.addEventListener('change',()=>{
-        overrides=overrides.map((item,i)=>i===index?{...item,kind:kind.value as AlertKind}:item);
+        overrides=overrides.map((item,i)=>{if(i!==index)return item;const {minCount:_,...rest}=item;return {...rest,kind:kind.value as AlertKind};});
         emit();render();
       });
       const tier=document.createElement('input');
@@ -118,6 +121,20 @@ export function createEventOverridesEditor(onChange:(serialized:string)=>void,on
       remove.addEventListener('click',()=>{overrides=overrides.filter((_,i)=>i!==index);emit();render();});
       top.append(field('Event',kind),field('Tier (optional)',tier),remove);
       card.append(top);
+      const unit=EVENT_THRESHOLD_UNITS[override.kind];
+      if(unit){
+        const label='Minimum '+unit;
+        const minimum=numberInput(override.minCount,0,Number.MAX_SAFE_INTEGER,1,next=>{
+          overrides=overrides.map((item,i)=>{
+            if(i!==index)return item;
+            const {minCount:_,...rest}=item;
+            return next===undefined?rest:{...rest,minCount:Math.floor(next)};
+          });
+          emit();render();
+        });
+        minimum.placeholder='Any amount';minimum.setAttribute('aria-label',label);
+        card.append(field(label,minimum));
+      }
       const grid=document.createElement('div');
       grid.className='event-override-grid';
       for(const definition of FIELDS){

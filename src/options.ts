@@ -1,3 +1,8 @@
+import {normalizeSpeechVoice} from './event-speech';
+import {AVATAR_SPECIES,type AvatarSpeciesMode} from './avatar-species';
+import {LOCALE_CHOICES,type TimestampLocale,type OverlayLocale} from './overlay-locale';
+import type {BroadcastSafe} from './broadcast-safe';
+import type {EmoteSafety} from './emote-safety';
 import {COLORWAY_CHOICES,findColorway} from './colorway';
 import {EVENT_SOUNDS,type EventSound} from './event-chimes';
 import {serializeEventTemplates} from './event-templates';
@@ -24,15 +29,26 @@ export type OptionSection = 'Chat • Capacity' | 'Chat • Artwork' | 'Chat •
   'Chat • Layout' | 'Chat • Styling' | 'Chat • Animations' | 'Chat • Triggers' | 'Wall • Capacity' | 'Wall • Artwork' | 'Wall • Content' | 'Wall • Movement' | 'Wall • Recursive trails' | 'Wall • Placement' | 'Wall • Triggers' | 'Avatars • Population' | 'Avatars • Content' | 'Avatars • Behavior' | 'Events • Presentation' | 'Events • Triggers';
 
 export interface OverlayOptions {
+  chatCrispKey:boolean;eventCrispKey:boolean;
+  chatTimestampLocale:TimestampLocale;eventLocale:OverlayLocale;
+  chatAccessibleLiveRegions:boolean;eventAccessibleLiveRegions:boolean;
+  chatBroadcastSafe:BroadcastSafe;chatBottomClearance:number;
+  wallBroadcastSafe:BroadcastSafe;wallBottomClearance:number;
+  avatarBroadcastSafe:BroadcastSafe;avatarBottomClearance:number;
+  eventBroadcastSafe:BroadcastSafe;eventBottomClearance:number;
   chatPalette:string;
   wallPalette:string;
   avatarPalette:string;
   eventPalette:string;
+  chatCueGroup:number;wallCueGroup:number;avatarCueGroup:number;eventCueGroup:number;
   chatTriggerRules:string;
   wallTriggerRules:string;
   eventDuration:number;
   eventPriority:boolean;
   eventMaxQueued:number;
+  eventCoalesceMs:number;
+  eventDedupeFollows:boolean;
+  eventGapMs:number;
   eventMinCheerBits:number;
   eventMinRaidViewers:number;
   eventMinGiftCount:number;
@@ -47,11 +63,21 @@ export interface OverlayOptions {
   eventExitMs:number;
   eventSound:EventSound;
   eventVolume:number;
+  eventSpeechEnabled:boolean;
+  eventSpeechVoice:string;
+  eventSpeechRate:number;
+  eventSpeechMinBits:number;
   eventOverrides:string;
   eventTemplates:string;
   eventShowQuote:boolean;
+  eventInlineArtwork:boolean;
+  eventEmojiService:EmojiService;
   eventShowProgress:boolean;
   eventHypeTrain:boolean;
+  eventWidgetCountdown:boolean;
+  eventWidgetCompact:boolean;
+  eventWidgetDimAfter:number;
+  eventSessionMilestones:boolean;
   eventWidgetStyle:EventStyle;
   eventWidgetMotion:EventEntrance;
   eventWidgetMotionMs:number;
@@ -76,13 +102,26 @@ export interface OverlayOptions {
   eventRaids:boolean;
   eventCheers:boolean;
   avatarIgnoredUsers:string;
+  avatarEmoteSafety:EmoteSafety;
+  chatEmoteSafety:EmoteSafety;
+  wallEmoteSafety:EmoteSafety;
   avatarsMax: number;
   avatarSize: number;
   avatarActivity: 'calm' | 'playful';
   avatarNames: boolean;
+  avatarExpressive:boolean;
+  avatarSpecies:AvatarSpeciesMode;
+  avatarCommands:boolean;
+  avatarSocialCelebrations:boolean;
+  avatarInactivityMinutes:number;
+  avatarRoleAccessories:boolean;avatarViewerColors:boolean;
+  avatarThoughtArtwork:boolean;
+  avatarSpeechBubbles:boolean;
+  avatarLayeredDepth:boolean;
   chatIgnoredUsers:string;
   chatHideCommands:boolean;
   chatHideEmoteOnly:boolean;
+  chatPacingRate:number;
   max: number;
   ttl: number;
   size: number;
@@ -110,6 +149,8 @@ export interface OverlayOptions {
   usernameSize: number;
   identityContrast:boolean;
   textColorSource: 'theme' | 'user-color' | 'name-paint';
+  fontWeight:number;
+  letterSpacing:number;
   fontFamily: 'system' | 'rounded' | 'mono' | 'serif';
   googleFont: string;
   chatEmojiService: EmojiService;
@@ -187,17 +228,24 @@ export interface OverlayOptions {
   wallSpeed: number;
   wallDistance: number;
   spawn: 'full' | 'top' | 'bottom' | 'edges';
+  wallSafeZone:boolean;wallSafeX:number;wallSafeY:number;wallSafeWidth:number;wallSafeHeight:number;
 }
 export const OPTIONS_VERSION = 1 as const;
 export const DEFAULT_OPTIONS: Readonly<OverlayOptions> = Object.freeze({
+  chatCrispKey:false,eventCrispKey:false,
+  chatTimestampLocale:'system',eventLocale:'en',
+  chatAccessibleLiveRegions:false,eventAccessibleLiveRegions:false,
+  chatBroadcastSafe:'off',chatBottomClearance:0,wallBroadcastSafe:'off',wallBottomClearance:0,avatarBroadcastSafe:'off',avatarBottomClearance:0,eventBroadcastSafe:'off',eventBottomClearance:0,
+  chatCueGroup:0,wallCueGroup:0,avatarCueGroup:0,eventCueGroup:0,
   chatTriggerRules:'',wallTriggerRules:'',
-  chatPalette:'theme',eventPalette:'theme',wallPalette:'theme',avatarPalette:'theme',eventDuration:6,eventFont:36,eventPosition:'center',eventStyle:'soft',eventAccent:'theme',eventFamily:'system',eventMotion:'rise',eventMotionMs:340,eventExit:'fade',eventExitMs:300,eventSound:'off',eventVolume:35,eventOverrides:'',eventTemplates:'',eventShowQuote:false,eventShowProgress:false,eventHypeTrain:false,eventWidgetStyle:'soft',eventWidgetMotion:'none',eventWidgetMotionMs:340,eventWidgetExit:'none',eventWidgetExitMs:300,eventPoll:false,eventPinnedMessage:false,eventStreamStatus:false,eventPrediction:false,eventGoal:false,eventCharity:false,eventCharityDonations:true,eventAutomaticRewards:true,eventPowerUps:true,eventEngagementPosition:'bottom',eventHypePosition:'top',eventRewards:true,eventShoutouts:false,eventAdBreaks:false,
-  eventPriority:false,eventMaxQueued:8,eventMinCheerBits:0,eventMinRaidViewers:0,eventMinGiftCount:0,
+  chatEmoteSafety:'off',wallEmoteSafety:'off',avatarEmoteSafety:'off',
+  chatPalette:'theme',eventPalette:'theme',wallPalette:'theme',avatarPalette:'theme',eventDuration:6,eventFont:36,eventPosition:'center',eventStyle:'soft',eventAccent:'theme',eventFamily:'system',eventMotion:'rise',eventMotionMs:340,eventExit:'fade',eventExitMs:300,eventSound:'off',eventVolume:35,eventSpeechEnabled:false,eventSpeechVoice:'',eventSpeechRate:1,eventSpeechMinBits:500,eventOverrides:'',eventTemplates:'',eventShowQuote:false,eventInlineArtwork:false,eventEmojiService:'system',eventShowProgress:false,eventHypeTrain:false,eventWidgetCountdown:false,eventWidgetCompact:false,eventWidgetDimAfter:0,eventSessionMilestones:false,eventWidgetStyle:'soft',eventWidgetMotion:'none',eventWidgetMotionMs:340,eventWidgetExit:'none',eventWidgetExitMs:300,eventPoll:false,eventPinnedMessage:false,eventStreamStatus:false,eventPrediction:false,eventGoal:false,eventCharity:false,eventCharityDonations:true,eventAutomaticRewards:true,eventPowerUps:true,eventEngagementPosition:'bottom',eventHypePosition:'top',eventRewards:true,eventShoutouts:false,eventAdBreaks:false,
+  eventPriority:false,eventMaxQueued:8,eventCoalesceMs:0,eventDedupeFollows:false,eventGapMs:0,eventMinCheerBits:0,eventMinRaidViewers:0,eventMinGiftCount:0,
   eventSubs:true,eventFollows:true,eventRaids:true,eventCheers:true,
-  avatarsMax: 24, avatarSize: 54, avatarActivity: 'playful', avatarNames: true, avatarIgnoredUsers:'',
-  chatIgnoredUsers:'', chatHideCommands:false,chatHideEmoteOnly:false,wallMaxPerMessage:0,wallMaxDuplicates:0, max: 40, ttl: 15, size: 48, wallMax: 40, wallTtl: 15, wallSize: 48, wallIgnoredUsers:'',
+  avatarsMax: 24, avatarSize: 54, avatarActivity: 'playful', avatarNames: true, avatarExpressive:false,avatarSpecies:'bunny',avatarCommands:false,avatarSocialCelebrations:false,avatarInactivityMinutes:0,avatarRoleAccessories:false,avatarViewerColors:false,avatarThoughtArtwork:false,avatarSpeechBubbles:false,avatarLayeredDepth:false, avatarIgnoredUsers:'',
+  chatIgnoredUsers:'', chatHideCommands:false,chatHideEmoteOnly:false,chatPacingRate:0,wallMaxPerMessage:0,wallMaxDuplicates:0, max: 40, ttl: 15, size: 48, wallMax: 40, wallTtl: 15, wallSize: 48, wallIgnoredUsers:'',
   chatEmojiService:'system', wallEmojiService:'off', wallGifs:false, motion: 'float',
-  font: 20, usernameSize:0, identityContrast:false,textColorSource:'theme', fontFamily: 'system', googleFont: '', showBadges: true,
+  font: 20, fontWeight:400,letterSpacing:0,usernameSize:0, identityContrast:false,textColorSource:'theme', fontFamily: 'system', googleFont: '', showBadges: true,
   showPlatformBadges:true,badgeOrder:'provider',ffzBotPair:false,platformStripe:false,showSourceBadges:true,showViewerBadges:true,showRoleBadges:true,
   showSubscriberBadges:true,showGifterBadges:true,showCosmeticBadges:true,showNames: true,
   showTimestamp: false, timestampFormat:'locale',showChannel:false,jumboEmotes:'off', showReplies:false,showMessageTraits:false,showCheerBits:false, linkDisplay:'compact', align: 'left', textAlign:'left', vertical: 'bottom', chatLayout: 'stack', repeatMode:'off',repeatMatch:'exact',repeatScope:'sender',repeatWindow:15,repeatShowCount:true,repeatStackNames:true,repeatNameLimit:4, nameplateStyle:'inline', newLineAfterUsername:true, stripRows: 'double', chatStyle: 'plain',
@@ -207,11 +255,11 @@ export const DEFAULT_OPTIONS: Readonly<OverlayOptions> = Object.freeze({
   deleteEffect: 'mixed', deleteMs: 350,
   letterEnter: 'none', letterEnterMs:320, letterExit: 'none',
   smoothReflow: false, reflowMs: 240,
-  wallSpeed: 1, wallDistance: 24, spawn: 'full',
+  wallSpeed: 1, wallDistance: 24, spawn: 'full', wallSafeZone:false,wallSafeX:70,wallSafeY:70,wallSafeWidth:30,wallSafeHeight:30,
   wallEnter: 'none', wallExit: 'none', wallEnterMs: 340, wallExitMs: 260,
   wallField: 'none', wallTrailHalfLife:1.2,wallTrailTwist:8,wallTrailZoom:-8,wallTrailOpacity:70,wallTrailDensity:20,wallTrailResolution:50,wallTrailSpin:.6, wallChorus:false, wallStyle: 'original', wallColor:'original', wallFinish:'none',
 });
-type OptionKind = 'range' | 'toggle' | 'select' | 'font' | 'user-list' | 'overrides' | 'trigger-rules' | 'event-templates';
+type OptionKind = 'range' | 'toggle' | 'select' | 'font' | 'user-list' | 'overrides' | 'trigger-rules' | 'event-templates' | 'speech-voice';
 export interface OptionDefinition<K extends keyof OverlayOptions = keyof OverlayOptions> {
   key: K;
   query: string;
@@ -228,6 +276,20 @@ export interface OptionDefinition<K extends keyof OverlayOptions = keyof Overlay
 const choices = (...options: string[]) =>
   options.map(text => ({ value: text, label: text.replace(/-/g, ' ').replace(/^./, s => s.toUpperCase()) }));
 export const OPTION_DEFINITIONS: readonly OptionDefinition[] = [
+  {key:'chatCrispKey',query:'chatCrispKey',section:'Chat • Styling',kind:'toggle',label:'Chroma-key crisp edges',hint:'Use flat opaque or transparent chat fills, hard outlines, and no soft motion, shadows or edge feathers. Temporarily overrides material and paint styling; original settings are retained.'},
+  {key:'eventCrispKey',query:'eventCrispKey',section:'Events • Presentation',kind:'toggle',label:'Chroma-key crisp edges',hint:'Use opaque flat alert and widget cards with hard outlines and no entrance/exit fades, even for per-alert appearance overrides. Timing and sounds are preserved.'},
+  {key:'chatTimestampLocale',query:'chatTimestampLocale',section:'Chat • Content',kind:'select',label:'Timestamp language',hint:'Choose a language for system-format clock time and relative ages. Explicit 12/24-hour numeric formats remain unchanged.',choices:[{value:'system',label:'System / legacy relative labels'},...LOCALE_CHOICES]},
+  {key:'eventLocale',query:'eventLocale',section:'Events • Presentation',kind:'select',label:'Alert language',hint:'Localized default alert wording and integer template fields. Provider names, money amounts, quotes and custom template text remain unchanged.',choices:LOCALE_CHOICES},
+  {key:'chatAccessibleLiveRegions',query:'chatAccessibleLiveRegions',section:'Chat • Content',kind:'toggle',label:'Accessible live announcements',hint:'Optional polite screen-reader updates on companion browser pages. Samples accepted new chat at most once every two seconds; does not announce replay or Studio previews.'},
+  {key:'eventAccessibleLiveRegions',query:'eventAccessibleLiveRegions',section:'Events • Presentation',kind:'toggle',label:'Accessible live announcements',hint:'Optional polite screen-reader updates for displayed alerts and engagement phase changes on companion browser pages. Does not announce every progress update or Studio previews.'},
+  {key:'chatBroadcastSafe',query:'chatBroadcastSafe',section:'Chat • Layout',kind:'select',label:'Broadcast safe area',hint:'Inset the actual browser source content. Action-safe reserves 5% per edge; title-safe reserves 10%. Relative to this source, not the complete OBS scene.',choices:[{value:'off',label:'Off'},{value:'action',label:'Action-safe (5%)'},{value:'title',label:'Title-safe (10%)'}]},
+  {key:'chatBottomClearance',query:'chatBottomClearance',section:'Chat • Layout',kind:'range',label:'Extra bottom clearance',hint:'Additional percentage of the source height reserved for captions or player controls. Adjust to your actual scene; does not detect player chrome.',min:0,max:30,step:1,unit:'%'},
+  {key:'wallBroadcastSafe',query:'wallBroadcastSafe',section:'Wall • Placement',kind:'select',label:'Broadcast safe area',hint:'Inset the actual browser source content. Action-safe reserves 5% per edge; title-safe reserves 10%. Relative to this source, not the complete OBS scene.',choices:[{value:'off',label:'Off'},{value:'action',label:'Action-safe (5%)'},{value:'title',label:'Title-safe (10%)'}]},
+  {key:'wallBottomClearance',query:'wallBottomClearance',section:'Wall • Placement',kind:'range',label:'Extra bottom clearance',hint:'Additional percentage of the source height reserved for captions or player controls. Adjust to your actual scene; does not detect player chrome.',min:0,max:30,step:1,unit:'%'},
+  {key:'avatarBroadcastSafe',query:'avatarBroadcastSafe',section:'Avatars • Behavior',kind:'select',label:'Broadcast safe area',hint:'Inset the actual browser source content. Action-safe reserves 5% per edge; title-safe reserves 10%. Relative to this source, not the complete OBS scene.',choices:[{value:'off',label:'Off'},{value:'action',label:'Action-safe (5%)'},{value:'title',label:'Title-safe (10%)'}]},
+  {key:'avatarBottomClearance',query:'avatarBottomClearance',section:'Avatars • Behavior',kind:'range',label:'Extra bottom clearance',hint:'Additional percentage of the source height reserved for captions or player controls. Adjust to your actual scene; does not detect player chrome.',min:0,max:30,step:1,unit:'%'},
+  {key:'eventBroadcastSafe',query:'eventBroadcastSafe',section:'Events • Presentation',kind:'select',label:'Broadcast safe area',hint:'Inset the actual browser source content. Action-safe reserves 5% per edge; title-safe reserves 10%. Relative to this source, not the complete OBS scene.',choices:[{value:'off',label:'Off'},{value:'action',label:'Action-safe (5%)'},{value:'title',label:'Title-safe (10%)'}]},
+  {key:'eventBottomClearance',query:'eventBottomClearance',section:'Events • Presentation',kind:'range',label:'Extra bottom clearance',hint:'Additional percentage of the source height reserved for captions or player controls. Adjust to your actual scene; does not detect player chrome.',min:0,max:30,step:1,unit:'%'},
   {key:'eventDuration',query:'eventDuration',section:'Events • Presentation',kind:'range',label:'Alert duration',hint:'Seconds before the next notification starts.',min:1,max:30,step:1,unit:'s'},
   {key:'eventFont',query:'eventFont',section:'Events • Presentation',kind:'range',label:'Alert text size',hint:'Main notification text size in pixels.',min:16,max:80,step:1,unit:'px'},
   {key:'eventPosition',query:'eventPosition',section:'Events • Presentation',kind:'select',label:'Placement',hint:'Where notifications appear in the source.',choices:choices('top','center','bottom')},
@@ -242,7 +304,11 @@ export const OPTION_DEFINITIONS: readonly OptionDefinition[] = [
   {key:'eventMotionMs',query:'eventMotionMs',section:'Events • Presentation',kind:'range',label:'Entrance duration',hint:'How long each alert takes to arrive. None skips the entrance.',min:100,max:1500,step:20,unit:'ms'},
   {key:'eventExit',query:'eventExit',section:'Events • Presentation',kind:'select',label:'Exit',hint:'Animate out after each alert expires, even with nothing queued.',choices:choices(...EVENT_EXITS)},
   {key:'eventExitMs',query:'eventExitMs',section:'Events • Presentation',kind:'range',label:'Exit duration',hint:'Time to animate away before the next alert.',min:100,max:1500,step:20,unit:'ms'},
-  {key:'eventTemplates',query:'eventTemplates',section:'Events • Presentation',kind:'event-templates',label:'Alert text templates',hint:'One rule per line: raid title = Welcome, {viewer}! or raid message = {viewer} brought {count} viewers. Fields: viewer, channel, platform, count, bits, amount, currency, tier, reward, cost, target, direction, duration, months, streak, kicks, gift. Missing values fall back to the original wording.'},
+  {key:'eventTemplates',query:'eventTemplates',section:'Events • Presentation',kind:'event-templates',label:'Alert text templates',hint:'One rule per line: raid title = Welcome, {viewer}! or raid message = {viewer} brought {count} viewers. Fields: viewer, channel, platform, count, bits, amount, currency, tier, reward, cost, target, direction, duration, months, streak, kicks, gift, notifications (merged alerts). Missing values fall back to the original wording.'},
+  {key:'eventSessionMilestones',query:'sessionMilestones',section:'Events • Presentation',kind:'toggle',label:'Session milestone counters',hint:'Observed live subscription notices, reported gifts, Bits, raids and reported raid viewers since enabled. Session-local; excludes replay and ambiguous batches.'},
+  {key:'eventWidgetCompact',query:'widgetCompact',section:'Events • Presentation',kind:'toggle',label:'Compact persistent banners',hint:'Render goals, charity, stream status and pins as single-line banners. Long text can be visually shortened; polls and predictions retain their full layout.'},
+  {key:'eventWidgetDimAfter',query:'widgetDimAfter',section:'Events • Presentation',kind:'range',label:'Dim persistent banners after',hint:'Zero disables dimming. Quiet goals, charity, stream status and pins fade to 65% opacity after 5–120 seconds; substantive updates restore full visibility. Crisp-key mode suppresses dimming.',min:0,max:120,step:5,unit:'s'},
+  {key:'eventWidgetCountdown',query:'widgetCountdown',section:'Events • Presentation',kind:'toggle',label:'Widget countdowns',hint:'Show remaining time for polls, open predictions and Hype Trains when expiry is known, and display lease time for pinned messages.'},
   {key:'eventWidgetStyle',query:'widgetStyle',section:'Events • Presentation',kind:'select',label:'Persistent widget appearance',hint:'Apply the same local Chat and Wall material packs to Hype Train, poll, prediction and goal cards, independently of alerts.',choices:choices(...EVENT_STYLES)},
   {key:'eventWidgetMotion',query:'widgetMotion',section:'Events • Presentation',kind:'select',label:'Persistent widget entrance',hint:'One-shot animation for newly displayed widgets.',choices:choices(...EVENT_ENTRANCES)},
   {key:'eventWidgetMotionMs',query:'widgetMotionMs',section:'Events • Presentation',kind:'range',label:'Widget entrance duration',hint:'Time for the selected entrance.',min:100,max:1500,step:20,unit:'ms'},
@@ -264,13 +330,27 @@ export const OPTION_DEFINITIONS: readonly OptionDefinition[] = [
   {key:'eventHypePosition',query:'hypePosition',section:'Events • Presentation',kind:'select',label:'Hype Train placement',hint:'Independent of alert placement.',choices:choices('top','bottom')},
   {key:'eventRewards',query:'eventRewards',section:'Events • Triggers',kind:'toggle',label:'Channel point rewards',hint:'Show provider-delivered channel reward redemptions.'},
   {key:'eventShowProgress',query:'eventProgress',section:'Events • Presentation',kind:'toggle',label:'Alert duration indicator',hint:'Show a thin countdown line for the remaining display time. Pauses with the queue and disappears during exit. Off by default.'},
+  {key:'eventInlineArtwork',query:'eventInlineArtwork',section:'Events • Presentation',kind:'toggle',label:'Inline quote and pin artwork',hint:'Render explicitly supplied emotes in quotes and pins; hide known flagged artwork. Text-only messages remain text or use the selected Unicode artwork service.'},
+  {key:'eventEmojiService',query:'eventEmoji',section:'Events • Presentation',kind:'select',label:'Event emoji artwork service',hint:'Used only when inline artwork is enabled. Hosted Unicode artwork falls back to native glyphs.',choices:[{value:'system',label:'System emoji (native)'},{value:'noto',label:'Google Noto Color Emoji'},{value:'twemoji',label:'Twemoji'},{value:'openmoji',label:'OpenMoji'}]},
   {key:'eventShowQuote',query:'eventQuote',section:'Events • Presentation',kind:'toggle',label:'Viewer message quote',hint:'Display a short excerpt of the actual event message when supplied by Chatbus. Off by default.'},
   {key:'eventSound',query:'eventSound',section:'Events • Presentation',kind:'select',label:'Alert chime',hint:'Locally synthesized notification sound. Auto selects a cue by event type. Off is silent. Preview audio only plays when you click Audition.',choices:choices(...EVENT_SOUNDS)},
-  {key:'eventVolume',query:'eventVolume',section:'Events • Presentation',kind:'range',label:'Chime volume',hint:'Volume shared across every alert type, including overrides. Zero mutes all chimes.',min:0,max:100,step:1,unit:'%'},
-  {key:'eventOverrides',query:'overrides',section:'Events • Presentation',kind:'overrides',label:'Type and tier overrides',hint:'Layer appearance, motion and chime settings over the base Events settings for one event type, or for one provider tier such as Twitch 3, Prime, or a YouTube member level. The most specific matching rule wins; later rules win ties.'},
+  {key:'eventVolume',query:'eventVolume',section:'Events • Presentation',kind:'range',label:'Alert audio volume',hint:'Volume shared across every alert type, including overrides. Zero mutes chimes and speech.',min:0,max:100,step:1,unit:'%'},
+  {key:'eventSpeechEnabled',query:'eventSpeech',section:'Events • Presentation',kind:'toggle',label:'Local speech readout',hint:'Speak the canonical summary of qualifying cheers, donations and channel rewards instead of their chime. Local voices only; no viewer quote or custom template text. Preview stays silent.'},
+  {key:'eventSpeechVoice',query:'eventSpeechVoice',section:'Events • Presentation',kind:'speech-voice',label:'Local speech voice',hint:'Choose a device-local voice. Automatic uses a local voice matching the alert language. Missing voices fall back to the configured chime, never remote speech.'},
+  {key:'eventSpeechRate',query:'eventSpeechRate',section:'Events • Presentation',kind:'range',label:'Speech rate',hint:'Rate for future alert speech.',min:.75,max:1.5,step:.05,unit:'×'},
+  {key:'eventSpeechMinBits',query:'eventSpeechMinBits',section:'Events • Triggers',kind:'range',label:'Minimum Bits for speech',hint:'Only cheers with an explicit amount at or above this threshold are spoken.',min:1,max:10000,step:1,unit:' bits'},
+
+  {key:'eventOverrides',query:'overrides',section:'Events • Presentation',kind:'overrides',label:'Type and tier overrides',hint:'Layer appearance, motion and chime settings over the base Events settings for one event type, or for one provider tier such as Twitch 3, Prime, or a YouTube member level. Optional minimum bits, raid viewers, gifts or Kicks and per-alert dwell. Highest qualifying threshold wins within its tier scope; later rules win ties.'},
+  {key:'wallCueGroup',query:'wallCueGroup',section:'Wall • Triggers',kind:'range',label:'Choreography group',hint:'0 is off. Match group, profile name and live room across sources. Publish authorized Wall rules and enabled emote chorus to matching live sources. Use one publishing Wall per group.',min:0,max:99,step:1},
+  {key:'chatCueGroup',query:'chatCueGroup',section:'Chat • Triggers',kind:'range',label:'Choreography group',hint:'0 is off. Match group, profile name and live room across sources. Receive synchronized spotlight cues instead of local live trigger rules.',min:0,max:99,step:1},
+  {key:'avatarCueGroup',query:'avatarCueGroup',section:'Avatars • Behavior',kind:'range',label:'Choreography group',hint:'0 is off. Match group, profile name and live room across sources. Celebrate with existing avatars when a matching Wall sends a cue.',min:0,max:99,step:1},
+  {key:'eventCueGroup',query:'eventCueGroup',section:'Events • Triggers',kind:'range',label:'Choreography group',hint:'0 is off. Match group, profile name and live room across sources. Show synchronized pulse cues; command and chorus cues can use the configured alert chime when idle.',min:0,max:99,step:1},
   {key:'chatTriggerRules',query:'chatTriggers',section:'Chat • Triggers',kind:'trigger-rules',label:'Commands and channel events',hint:'One rule per line: !hype -> confetti @mods 6s or raid -> spotlight 8s. Stream transitions: stream-online -> pulse 5s. Reward-specific syntax: reward-redemption:REWARD-ID -> pulse 5s. Click Load examples for ready-made recipes. Commands require moderator/broadcaster by default; @any explicitly allows everyone.'},
   {key:'wallTriggerRules',query:'wallTriggers',section:'Wall • Triggers',kind:'trigger-rules',label:'Commands and channel events',hint:'One rule per line: !hype -> confetti @mods 6s or subscription -> holo-foil 8s. Stream transitions: stream-online -> pulse 5s. Reward-specific syntax: reward-redemption:REWARD-ID -> pulse 5s. Click Load examples for ready-made recipes. Commands require moderator/broadcaster by default; @any explicitly allows everyone.'},
   {key:'eventPriority',query:'eventPriority',section:'Events • Triggers',kind:'toggle',label:'Prioritize milestone alerts',hint:'Raids, subscriptions, gifts and donations jump ahead of queued ordinary alerts, never interrupting the current card. Under pressure, ordinary alerts are discarded before milestones.'},
+  {key:'eventDedupeFollows',query:'eventDedupeFollows',section:'Events • Triggers',kind:'toggle',label:'Suppress repeat follows',hint:'Remember up to 1,024 recently admitted identified followers per source session. Repeated follows from the same account and room do not create another alert.'},
+  {key:'eventGapMs',query:'eventGapMs',section:'Events • Triggers',kind:'range',label:'Inter-alert quiet gap',hint:'Zero is off; positive values use at least 300ms. Starts after the outgoing card is gone. Explicit replay can bypass the gap.',min:0,max:1000,step:100,unit:'ms'},
+  {key:'eventCoalesceMs',query:'eventCoalesceMs',section:'Events • Triggers',kind:'range',label:'Waiting alert merge window',hint:'0 is off. Merge consecutive waiting follow, cheer and gift notifications within this fixed window (ms). Active alerts are never interrupted. Gift summaries report the largest known batch, not a potentially duplicated total.',min:0,max:5000,step:250,unit:'ms'},
   {key:'eventMaxQueued',query:'eventMaxQueued',section:'Events • Triggers',kind:'range',label:'Maximum waiting alerts',hint:'Bound the waiting queue separately from the active alert. Oldest waiting alerts are dropped first within their priority group.',min:1,max:24,step:1},
   {key:'eventMinCheerBits',query:'eventMinCheerBits',section:'Events • Triggers',kind:'range',label:'Minimum cheer bits',hint:'Zero allows all cheers. A positive minimum requires a known provider-supplied amount.',min:0,max:10000,step:1,unit:' bits'},
   {key:'eventMinRaidViewers',query:'eventMinRaidViewers',section:'Events • Triggers',kind:'range',label:'Minimum raid viewers',hint:'Zero allows all raids. Positive minimums require a known viewer count.',min:0,max:1000,step:1},
@@ -282,8 +362,20 @@ export const OPTION_DEFINITIONS: readonly OptionDefinition[] = [
   { key:'avatarsMax', query:'avatarsMax', section:'Avatars • Population', kind:'range', label:'Maximum viewers', hint:'Characters persist per viewer, with a bounded population.', min:1, max:80, step:1 },
   { key:'avatarSize', query:'avatarSize', section:'Avatars • Population', kind:'range', label:'Character size', hint:'Pixel creature scale in the browser source.', min:18, max:110, step:1, unit:'px' },
   { key:'avatarNames', query:'avatarNames', section:'Avatars • Population', kind:'toggle', label:'Viewer names', hint:'Draw the viewer name beneath each character.' },
+  {key:'avatarEmoteSafety',query:'avatarEmoteSafety',section:'Avatars • Content',kind:'select',label:'Emote artwork filter',hint:'Hide provider-tagged sexual, edgy or flashing emotes; Known static also hides animated or unknown-animation emotes, animated modifiers and inline media. Changing mode clears this view. Not a guarantee of safe imagery.',choices:[{value:'off',label:'Off'},{value:'flagged',label:'Hide flagged artwork'},{value:'static-only',label:'Known static artwork only'}]},
   { key:'avatarIgnoredUsers', query:'avatarIgnore', section:'Avatars • Content', kind:'user-list', label:'Ignored usernames', hint:'Comma-separated usernames that should never create an avatar.' },
+  {key:'avatarInactivityMinutes',query:'avatarInactivityMinutes',section:'Avatars • Behavior',kind:'range',label:'Inactivity timeout',hint:'Minutes since the last accepted message before resting and walking off-screen. Zero keeps creatures indefinitely (until capacity or moderation removes them).',min:0,max:60,step:1,unit:'min'},
+  {key:'avatarSocialCelebrations',query:'avatarSocialCelebrations',section:'Avatars • Behavior',kind:'toggle',label:'Social event celebrations',hint:'Existing creatures hop, wave and sparkle for raids, subscriptions, cheers and Hype Train starts/completions. Direct event animations replace coordinated event hops; active viewer commands take priority.'},
+  {key:'avatarCommands',query:'avatarCommands',section:'Avatars • Behavior',kind:'toggle',label:'Viewer avatar commands',hint:'Let viewers use !jump, !wave, !sleep, !dance, !greet @user and !species <name> (Mixed only). One accepted command per viewer every five seconds; no replay actions.'},
+  {key:'avatarSpecies',query:'avatarSpecies',section:'Avatars • Behavior',kind:'select',label:'Creature species',hint:'Use a fixed procedural sprite or assign one of six species deterministically by viewer identity. Changing this does not reset movement.',choices:[{value:'mixed',label:'Mixed (by viewer)'},...AVATAR_SPECIES.map(value=>({value,label:value[0]!.toUpperCase()+value.slice(1)}))]},
+  {key:'avatarRoleAccessories',query:'avatarRoleAccessories',section:'Avatars • Behavior',kind:'toggle',label:'Role accessories',hint:'Crown for channel owner, shield for moderator, gem for VIP, scarf for subscriber or member. Uses normalized viewer roles or native badge IDs, not cosmetic badges.'},
+  {key:'avatarViewerColors',query:'avatarViewerColors',section:'Avatars • Behavior',kind:'toggle',label:'Viewer chat colors',hint:'Tint each creature with the viewer’s latest valid platform chat color. Missing colors use the original deterministic palette.'},
+  {key:'avatarExpressive',query:'avatarExpressive',section:'Avatars • Behavior',kind:'toggle',label:'Expressive movement',hint:'Face the direction of travel, alternate footsteps, blink and close sleepy eyes. Names and thoughts stay readable.'},
+  {key:'avatarLayeredDepth',query:'avatarLayeredDepth',section:'Avatars • Behavior',kind:'toggle',label:'Layered ground depth',hint:'Stagger creatures across a narrow ground band and draw active speakers and jumping creatures in front. Does not change world movement.'},
+  {key:'avatarSpeechBubbles',query:'avatarSpeechBubbles',section:'Avatars • Behavior',kind:'toggle',label:'Mini speech bubbles',hint:'Show short word-wrapped chat snippets for up to four simulated seconds. Emotes retain their thought bubbles; command and media messages are excluded.'},
+  {key:'avatarThoughtArtwork',query:'avatarThoughtArtwork',section:'Avatars • Behavior',kind:'toggle',label:'Emote thought artwork',hint:'Show the actual base emote in thought bubbles. Text remains the fallback while loading or when artwork fails.'},
   { key:'avatarActivity', query:'avatarActivity', section:'Avatars • Behavior', kind:'select', label:'Activity', hint:'Playful characters explore, greet, rest and hop more often. Calm mode slows them down.', choices:choices('calm','playful') },
+  {key:'chatPacingRate',query:'chatPacingRate',section:'Chat • Capacity',kind:'range',label:'Readable message pace',hint:'0 is unlimited. Sample ordinary bursts at this rate (messages/sec), without buffering. Replies, channel mentions, highlighted/reward messages, paid cheers and moderator/broadcaster roles bypass pacing; other filters and capacity still apply.',min:0,max:30,step:1,unit:'/s'},
   { key:'max', query:'max', section:'Chat • Capacity', kind:'range', label:'Maximum chat messages', hint:'Oldest chat messages leave when the cap is reached.', min:1, max:300, step:1 },
   { key:'ttl', query:'ttl', section:'Chat • Capacity', kind:'range', label:'Chat message lifetime', hint:'Seconds before chat expires a message.', min:1, max:600, step:1, unit:'s' },
   { key:'chatEmojiService', query:'emoji', section:'Chat • Artwork', kind:'select', label:'Emoji artwork service', hint:'System uses native emoji (Apple artwork on Apple devices). Google Noto, Twemoji and OpenMoji use hosted images; distinct from channel emotes.', choices:[{value:'system',label:'System emoji (native)'},{value:'noto',label:'Google Noto Color Emoji'},{value:'twemoji',label:'Twemoji'},{value:'openmoji',label:'OpenMoji'}] },
@@ -298,6 +390,7 @@ export const OPTION_DEFINITIONS: readonly OptionDefinition[] = [
   { key:'wallMax', query:'wallMax', section:'Wall • Capacity', kind:'range', label:'Maximum wall emotes', hint:'Independent wall limit, unaffected by chat.', min:1, max:300, step:1 },
   { key:'wallTtl', query:'wallTtl', section:'Wall • Capacity', kind:'range', label:'Wall emote lifetime', hint:'Independent wall lifetime in seconds.', min:1, max:600, step:1, unit:'s' },
   { key:'wallSize', query:'wallSize', section:'Wall • Artwork', kind:'range', label:'Wall emote height', hint:'Independent rendered emote height.', min:12, max:180, step:1, unit:'px' },
+  {key:'wallEmoteSafety',query:'wallEmoteSafety',section:'Wall • Content',kind:'select',label:'Emote artwork filter',hint:'Hide provider-tagged sexual, edgy or flashing emotes; Known static also hides animated or unknown-animation emotes, animated modifiers and inline media. Changing mode clears this view. Not a guarantee of safe imagery.',choices:[{value:'off',label:'Off'},{value:'flagged',label:'Hide flagged artwork'},{value:'static-only',label:'Known static artwork only'}]},
   { key:'wallIgnoredUsers', query:'wallIgnore', section:'Wall • Content', kind:'user-list', label:'Ignored usernames', hint:'Comma-separated usernames whose emotes should never enter the wall.' },
 
   { key:'showNames', query:'names', section:'Chat • Content', kind:'toggle', label:'Display usernames', hint:'Names can be hidden for minimal chat.' },
@@ -305,7 +398,7 @@ export const OPTION_DEFINITIONS: readonly OptionDefinition[] = [
   { key:'showPlatformBadges', query:'platformBadges', section:'Chat • Badges', kind:'toggle', label:'Platform icons', hint:'Small Twitch, Kick, YouTube, or TikTok icon beside each message.' },
   {key:'badgeOrder',query:'badgeOrder',section:'Chat • Badges',kind:'select',label:'Badge order',hint:'Keep provider order or group portraits, roles, subscribers, gifts and cosmetics. Only presentation changes.',choices:[{value:'provider',label:'Provider order'},{value:'grouped',label:'Grouped by type'}]},
   {key:'ffzBotPair',query:'ffzBotPair',section:'Chat • Badges',kind:'toggle',label:'Pair FFZ bot with role',hint:'Group the original FFZ bot icon with a visible Twitch broadcaster, moderator or VIP badge without replacing either identity.'},
-  {key:'platformStripe',query:'platformStripe',section:'Chat • Badges',kind:'toggle',label:'Platform color stripe',hint:'Show a slim platform-colored accent on the left edge of each message, independently of the platform icon.'},
+  {key:'platformStripe',query:'platformStripe',section:'Chat • Badges',kind:'toggle',label:'Platform color stripe',hint:'Show a slim color-and-pattern accent on the left edge: Twitch solid, Kick short marks, YouTube long dashes, TikTok twin lines. Independent of the platform icon.'},
   { key:'showSourceBadges', query:'sourceBadges', section:'Chat • Badges', kind:'toggle', label:'Streamer profile pictures', hint:'Channel-owner portrait identifying the source of each message.' },
   { key:'showViewerBadges', query:'viewerBadges', section:'Chat • Badges', kind:'toggle', label:'Chatter profile pictures', hint:'Individual Twitch viewer portraits when an image is available.' },
   { key:'showRoleBadges', query:'roleBadges', section:'Chat • Badges', kind:'toggle', label:'Role badges', hint:'Moderator, VIP, verified, broadcaster, and other non-subscription roles.' },
@@ -325,6 +418,7 @@ export const OPTION_DEFINITIONS: readonly OptionDefinition[] = [
       {value:'hidden',label:'Hide URL (link marker)'},{value:'full',label:'Full URL'}] },
   {key:'chatHideCommands',query:'hideCommands',section:'Chat • Content',kind:'toggle',label:'Hide bot commands',hint:'Hide leading !commands from chat display. Authorized overlay triggers still run.'},
   {key:'chatHideEmoteOnly',query:'hideEmoteOnly',section:'Chat • Content',kind:'toggle',label:'Hide emote-only messages',hint:'Hide messages containing only channel emotes and whitespace. Keep paid cheers, Unicode emoji, mentions and mixed text.'},
+  {key:'chatEmoteSafety',query:'chatEmoteSafety',section:'Chat • Content',kind:'select',label:'Emote artwork filter',hint:'Hide provider-tagged sexual, edgy or flashing emotes; Known static also hides animated or unknown-animation emotes, animated modifiers and inline media. Changing mode clears this view. Not a guarantee of safe imagery.',choices:[{value:'off',label:'Off'},{value:'flagged',label:'Hide flagged artwork'},{value:'static-only',label:'Known static artwork only'}]},
   { key:'chatIgnoredUsers', query:'chatIgnore', section:'Chat • Content', kind:'user-list', label:'Ignored usernames', hint:'Comma-separated usernames whose messages should never appear.' },
 
   { key:'font', query:'font', section:'Chat • Typography', kind:'range', label:'Message text size', hint:'Message lettering in pixels; the existing font setting and OBS source link remain compatible.', min:9, max:64, step:1, unit:'px' },
@@ -333,6 +427,8 @@ export const OPTION_DEFINITIONS: readonly OptionDefinition[] = [
   { key:'textColorSource', query:'textColorSource', section:'Chat • Typography', kind:'select', label:'Message text color source', hint:'Theme keeps the style-pack color. User color follows the chatter; Name paint renders their safe 7TV paint colors/gradients with user-color fallback. Does not recolor usernames or emote images.', choices:[{value:'theme',label:'Theme'},{value:'user-color',label:'User color'},{value:'name-paint',label:'Name paint'}] },
   { key:'googleFont', query:'gfont', section:'Chat • Typography', kind:'font', label:'Google Font', hint:'Search the full Google Fonts catalog. Only the selected font is downloaded for the chat source.' },
   { key:'fontFamily', query:'family', section:'Chat • Typography', kind:'select', label:'Fallback typeface', hint:'Used when no Google Font is chosen or while it loads.', choices:choices('system','rounded','mono','serif') },
+  {key:'fontWeight',query:'fontWeight',section:'Chat • Typography',kind:'range',label:'Font weight',hint:'Regular 400 through bold 700. Requests the selected Google Font weight when available; otherwise uses the browser fallback.',min:400,max:700,step:100},
+  {key:'letterSpacing',query:'letterSpacing',section:'Chat • Typography',kind:'range',label:'Letter spacing',hint:'Extra space between letters in pixels. Zero preserves the original spacing.',min:0,max:4,step:.1,unit:'px'},
   { key:'lineHeight', query:'lineHeight', section:'Chat • Typography', kind:'range', label:'Line spacing', hint:'Vertical spacing within multiline messages.', min:1, max:2.5, step:0.05 },
   { key:'stroke', query:'stroke', section:'Chat • Typography', kind:'range', label:'Text outline', hint:'Increase readability over busy video.', min:0, max:4, step:0.5, unit:'px' },
   { key:'shadow', query:'shadow', section:'Chat • Typography', kind:'select', label:'Text shadow', hint:'Choose a subtle or strong text shadow.', choices:choices('none','soft','strong') },
@@ -396,6 +492,11 @@ export const OPTION_DEFINITIONS: readonly OptionDefinition[] = [
   {key:'wallTrailDensity',query:'wallTrailDensity',section:'Wall • Recursive trails',kind:'range',label:'Trail density',hint:'Maximum artwork impressions per second.',min:5,max:30,step:1,unit:'/s'},
   {key:'wallTrailResolution',query:'wallTrailResolution',section:'Wall • Recursive trails',kind:'range',label:'Feedback resolution',hint:'Percentage of canvas size, capped at 921600 pixels and 1280 per side.',min:25,max:100,step:5,unit:'%'},
   {key:'wallTrailSpin',query:'wallTrailSpin',section:'Wall • Recursive trails',kind:'range',label:'Emote spin',hint:'Turns per second; negative spins in the opposite direction.',min:-2,max:2,step:.1,unit:'rev/s'},
+  {key:'wallSafeZone',query:'wallSafeZone',section:'Wall • Placement',kind:'toggle',label:'Reserve camera / HUD region',hint:'Keep a rectangular region transparent and relocate emotes outside it. Collision mode rebounds off the region.'},
+  {key:'wallSafeX',query:'wallSafeX',section:'Wall • Placement',kind:'range',label:'Reserved region left',hint:'Left edge as a percentage of the source width.',min:0,max:100,step:1,unit:'%'},
+  {key:'wallSafeY',query:'wallSafeY',section:'Wall • Placement',kind:'range',label:'Reserved region top',hint:'Top edge as a percentage of the source height.',min:0,max:100,step:1,unit:'%'},
+  {key:'wallSafeWidth',query:'wallSafeWidth',section:'Wall • Placement',kind:'range',label:'Reserved region width',hint:'Width as a percentage of source; clipped at the right edge.',min:1,max:100,step:1,unit:'%'},
+  {key:'wallSafeHeight',query:'wallSafeHeight',section:'Wall • Placement',kind:'range',label:'Reserved region height',hint:'Height as a percentage of source; clipped at the bottom edge.',min:1,max:100,step:1,unit:'%'},
   { key:'spawn', query:'spawn', section:'Wall • Placement', kind:'select', label:'Spawn region', hint:'Distribute emotes across the screen or near an edge.', choices:choices('full','top','bottom','edges') },
 ] as const;
 
@@ -416,7 +517,9 @@ export function normalizeOptions(input: unknown): OverlayOptions {
   for (const def of OPTION_DEFINITIONS) {
     const value = data[def.key];
     if (value === undefined || value === null) continue;
-    if (def.kind === 'font') {
+    if(def.kind==='speech-voice'){
+      result[def.key]=normalizeSpeechVoice(value);
+    } else if (def.kind === 'font') {
       result[def.key]=normalizeGoogleFontFamily(value);
     } else if (def.kind === 'user-list') {
       result[def.key]=normalizeIgnoredUsers(value);
@@ -436,7 +539,7 @@ export function normalizeOptions(input: unknown): OverlayOptions {
       const limited = Math.min(def.max!, Math.max(def.min!, parsed));
       const step = def.step ?? 1;
       const snapped = Math.round(limited / step) * step;
-      result[def.key] = Number(snapped.toFixed(5));
+      result[def.key] = def.key==='eventGapMs'&&snapped>0?Math.max(300,snapped):Number(snapped.toFixed(5));
     } else if (typeof value === 'string' && def.choices?.some(choice => choice.value === value)) {
       result[def.key] = value;
     }
@@ -528,8 +631,9 @@ export function isOptionApplicable(
   key:keyof OverlayOptions,
   settings:Pick<OverlayOptions,
     'nameplateStyle'|'messageBackground'|'enter'|'letterEnter'|'smoothReflow'> &
-    Partial<Pick<OverlayOptions,'chatLayout'|'edgeFadeUnit'|'edgeFadeStyle'|'edgeFadePattern'|'eventMotion'|'wallField'>>,
+    Partial<Pick<OverlayOptions,'chatLayout'|'edgeFadeUnit'|'edgeFadeStyle'|'edgeFadePattern'|'eventMotion'|'wallField'|'wallSafeZone'>>,
 ):boolean {
+  if(key.startsWith('wallSafe')&&key!=='wallSafeZone')return settings.wallSafeZone===true;
   if(key.startsWith('wallTrail'))return settings.wallField==='recursion';
   if(key.startsWith('edgeFade')){
     if(settings.chatLayout==='spotlight')return false;

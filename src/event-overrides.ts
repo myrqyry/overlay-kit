@@ -27,7 +27,7 @@ export const EVENT_EXITS: readonly EventExit[] = [
 ];
 
 /** Settings that a type or tier override may replace. Base values come from
- * the Events options; unmatched fields inherit them. */
+ * the Events options; tier rules inherit the matching kind rule first. */
 export interface EventVisualSettings {
   style: EventStyle;
   accent: EventAccent;
@@ -38,19 +38,25 @@ export interface EventVisualSettings {
   exitMs: number;
   fontSize: number;
   sound:EventSound;
+  durationMs:number;
 }
 export interface EventOverride {
   kind: AlertKind;
   /** Optional normalized tier, for example 1/2/3, prime, or a member level name. */
   tier?: string;
+  /** Kind-specific minimum: bits, raid viewers, gifted subscriptions or Kicks. */
+  minCount?:number;
   settings: Partial<EventVisualSettings>;
 }
 export const EVENT_VISUAL_DEFAULT: EventVisualSettings = {
   style: 'soft', accent: 'theme', fontFamily: 'system', motion: 'rise',
-  motionMs: 340, exit: 'fade', exitMs: 300, fontSize: 36, sound:'off',
+  motionMs: 340, exit: 'fade', exitMs: 300, fontSize: 36, sound:'off',durationMs:6000,
 };
 const SETTING_KEYS = new Set<keyof EventVisualSettings>(Object.keys(EVENT_VISUAL_DEFAULT) as (keyof EventVisualSettings)[]);
-const MAX_OVERRIDES = 12;
+export const MAX_OVERRIDES = 12;
+export const EVENT_THRESHOLD_UNITS:Partial<Record<AlertKind,string>>={
+  cheer:'bits',raid:'viewers','gift-subscription':'gifted subscriptions',donation:'Kicks',
+};
 
 const text = (value: unknown, max: number): string =>
   typeof value === 'string' ? value.trim().slice(0, max) : '';
@@ -86,6 +92,9 @@ export function parseEventOverrides(input: unknown): EventOverride[] {
     const kind = text(value.kind, 32) as AlertKind;
     if (!ALERT_KINDS.includes(kind)) continue;
     const tier = normalizeEventTier(value.tier);
+    const minCount=value.minCount;
+    if(minCount!==undefined&&(!Object.hasOwn(EVENT_THRESHOLD_UNITS,kind)||
+      typeof minCount!=='number'||!Number.isSafeInteger(minCount)||minCount<0))continue;
     const settings: Partial<EventVisualSettings> = {};
     const source = value.settings;
     if (source && typeof source === 'object' && !Array.isArray(source)) {
@@ -101,10 +110,11 @@ export function parseEventOverrides(input: unknown): EventOverride[] {
         else if (key === 'sound' && EVENT_SOUNDS.includes(raw as EventSound)) settings.sound=raw as EventSound;
         else if (key === 'motionMs') { const value = number(raw, 100, 1500); if (value !== undefined) settings.motionMs = value; }
         else if (key === 'exitMs') { const value = number(raw, 100, 1500); if (value !== undefined) settings.exitMs = value; }
+        else if (key === 'durationMs') { const value = number(raw, 250, 30000); if (value !== undefined) settings.durationMs = value; }
         else if (key === 'fontSize') { const value = number(raw, 16, 80); if (value !== undefined) settings.fontSize = value; }
       }
     }
-    result.push({ kind, ...(tier ? { tier } : {}), settings });
+    result.push({ kind, ...(tier ? { tier } : {}), ...(typeof minCount==='number'?{minCount}:{}), settings });
   }
   return result;
 }
@@ -113,22 +123,30 @@ export function serializeEventOverrides(overrides: readonly EventOverride[]): st
   return parsed.length ? JSON.stringify(parsed) : '';
 }
 
-/** The exact type+tier rule wins over a type-only rule; later rules win ties. */
+/** Layer base, kind, highest qualifying kind threshold, exact tier, then highest tier threshold. Later ties win. */
 export function resolveEventVisual(
   base: EventVisualSettings,
   overrides: readonly EventOverride[],
   kind: AlertKind,
   tier?: string,
+  count?:number,
 ): EventVisualSettings {
-  let best: EventOverride|undefined;
-  let bestScore = 0;
+  let kindRule: EventOverride|undefined;
+  let tierRule: EventOverride|undefined;
+  let kindThreshold:EventOverride|undefined,tierThreshold:EventOverride|undefined;
   const wanted = normalizeEventTier(tier);
   for (const override of overrides) {
     if (override.kind !== kind) continue;
-    const hasTier = Boolean(override.tier);
-    if (hasTier && override.tier !== wanted) continue;
-    const score = hasTier ? 2 : 1;
-    if (score >= bestScore) { best = override; bestScore = score; }
+    const ruleTier = normalizeEventTier(override.tier);
+    if(ruleTier&&ruleTier!==wanted)continue;
+    if(override.minCount!==undefined){
+      if(!Object.hasOwn(EVENT_THRESHOLD_UNITS,kind)||!Number.isSafeInteger(count)||count!<override.minCount)continue;
+      if(ruleTier){if(override.minCount>=(tierThreshold?.minCount??-1))tierThreshold=override;}
+      else if(override.minCount>=(kindThreshold?.minCount??-1))kindThreshold=override;
+    }else if(!ruleTier)kindRule=override;
+    else tierRule=override;
   }
-  return best ? { ...base, ...best.settings } : base;
+  return kindRule || tierRule || kindThreshold || tierThreshold
+    ? { ...base, ...kindRule?.settings,...kindThreshold?.settings, ...tierRule?.settings,...tierThreshold?.settings }
+    : base;
 }

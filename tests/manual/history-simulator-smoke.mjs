@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url';
 import {createServer} from 'vite';
 const root=resolve(import.meta.dirname,'../..');
 const {chromium}=await import(pathToFileURL(resolve(process.env.PLAYWRIGHT_ENTRY??resolve(root,'../neural-field-notes/node_modules/playwright/index.mjs'))).href);
-const server=await createServer({root,cacheDir:'node_modules/.vite-history-simulator-smoke',server:{host:'127.0.0.1',port:0},logLevel:'error'});
+const server=await createServer({root,cacheDir:'node_modules/.vite-history-simulator-smoke',optimizeDeps:{force:true},server:{host:'127.0.0.1',port:0},logLevel:'error'});
 let browser;
 try{
  await server.listen();
@@ -36,6 +36,29 @@ try{
  await page.locator('#preview-canvas-tools').click({position:{x:3,y:3}});
  await page.keyboard.press('Control+z');assert.equal(await font.inputValue(),'20');
  await page.keyboard.press('Control+Shift+z');assert.equal(await fontUrl(),'29');
+ // Exercise native repeated keyboard changes; use a controlled monotonic
+ // clock for edit grouping so CI scheduling cannot split the gesture.
+ await page.evaluate(()=>{window.historyTime=10000;Object.defineProperty(performance,'now',{configurable:true,value:()=>window.historyTime});});
+ await font.focus();
+ for(let i=0;i<5;i++){
+  await page.evaluate(()=>window.historyTime+=40);
+  await page.keyboard.press('ArrowRight');
+ }
+ assert.equal(await fontUrl(),'34');
+ assert.equal(await undo.getAttribute('aria-label'),'Undo: Message text size');
+ assert.equal(await page.locator('#history-action').textContent(),'Last edit: Message text size');
+ await undo.click();assert.equal(await fontUrl(),'29');
+ assert.equal(await redo.getAttribute('aria-label'),'Redo: Message text size');
+ await redo.click();assert.equal(await fontUrl(),'34');
+ // Same slider after navigation is independent; a pause also seals a group.
+ await font.focus();await page.keyboard.press('ArrowRight');assert.equal(await fontUrl(),'35');
+ await page.evaluate(()=>window.historyTime+=401);
+ await page.keyboard.press('ArrowRight');assert.equal(await fontUrl(),'36');
+ await undo.click();assert.equal(await fontUrl(),'35');
+ await undo.click();assert.equal(await fontUrl(),'34');
+ await undo.click();assert.equal(await fontUrl(),'29');
+ await page.evaluate(()=>delete performance.now);
+
  // Monitor packets in the real preview, and verify a same-origin ordinary source stays empty.
  const frame=page.frameLocator('#chat-preview');
  await frame.locator('body').evaluate(()=>{window.simIds=[];window.addEventListener('message',e=>{if(e.data?.type==='overlay-kit-simulated-chat')window.simIds.push(e.data.message.id);});});
@@ -51,5 +74,5 @@ try{
  assert.equal(await source.locator('[data-message-id^="sim-"]').count(),0);
  assert.ok(count>0);
  assert.deepEqual(errors,[]);
- console.log({undoRedo:true,oneDragOneStep:true,independentHistory:true,keyboard:true,previewPackets:count,sourcePackets:0,stopped:true});
+ console.log({undoRedo:true,oneDragOneStep:true,groupedNativeKeyboard:true,namedActions:true,independentHistory:true,keyboard:true,previewPackets:count,sourcePackets:0,stopped:true});
 }finally{await browser?.close();await server.close();}

@@ -70,3 +70,21 @@ describe('loopback Google Fonts proxy',()=>{
   }finally{await server.close();}
  });
 });
+it('validates the weight axis and caches each weight independently',async()=>{
+ const requests:string[]=[];
+ const fontFetch=vi.fn(async(input:string|URL|Request)=>{
+  const url=String(input);requests.push(url);
+  return new Response(css,{status:200});
+ }) as unknown as typeof fetch;
+ const server=await createLiveServer({port:0,source,restore:false,root:resolve('dist-demo'),fontFetch,cosmetics:()=>({resolve:async()=>null})});
+ try{
+  const endpoint=server.address+'/api/fonts/css?family=Space%20Grotesk';
+  expect((await fetch(endpoint+'&weight=900')).status).toBe(400);
+  expect((await fetch(endpoint+'&weight=600')).status).toBe(200);
+  expect((await fetch(endpoint+'&weight=600')).status).toBe(200);
+  expect((await fetch(endpoint)).status).toBe(200);
+  expect(requests).toHaveLength(2);
+  expect(new URL(requests[0]!).searchParams.get('family')).toBe('Space Grotesk:wght@600');
+  expect(new URL(requests[1]!).searchParams.get('family')).toBe('Space Grotesk');
+ }finally{await server.close();}
+});

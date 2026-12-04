@@ -1,5 +1,6 @@
+import {validateInlineParts,type RichSocialSignal} from './event-inline-evidence';
 import type {SocialSignalV1} from '@myrqyry/chatbus';
-export type PinEntry={signal:SocialSignalV1;deadline:number};
+export type PinEntry={signal:RichSocialSignal;deadline:number};
 const clean=(v:unknown,max:number)=>typeof v==='string'?v.trim().slice(0,max):'';
 /** Shared bounded current-state projection for the browser and local relay.
  * Kick unknown duration has a five-minute safety limit. Twitch observations
@@ -25,7 +26,8 @@ export function createPinnedState(now=Date.now){
     if(expiry<=now())return false;
     // Do not extend the lifetime on a duplicate frame for the active message.
     const deadline=!twitch&&old?.signal.pin?.messageId===messageId?Math.min(expiry,old.deadline):expiry;
-    entries.delete(key);entries.set(key,{signal:{...s,pin:{phase:'set',messageId,text,username,...(clean(p.pinnedBy,64)?{pinnedBy:clean(p.pinnedBy,64)}:{}),expiresAtMs:deadline}},deadline});
+    const parts=validateInlineParts((s as RichSocialSignal).pinParts,text);
+    entries.delete(key);entries.set(key,{signal:{...s,pinParts:parts,pin:{phase:'set',messageId,text,username,...(clean(p.pinnedBy,64)?{pinnedBy:clean(p.pinnedBy,64)}:{}),expiresAtMs:deadline}},deadline});
     while(entries.size>8)entries.delete(entries.keys().next().value!);
    }else return false;
    times.delete(key);times.set(key,t);while(times.size>64)times.delete(times.keys().next().value!);

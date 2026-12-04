@@ -1,3 +1,4 @@
+import {prefersReducedMotion} from './reduced-motion';
 import { isCinematicExit, startCinematicExit } from './wall-cinematics';
 
 export type WallEntrance = 'none' | 'fade' | 'pop' | 'drop' | 'slide' | 'spin' | 'echo-print' | 'impact' | 'assemble' | 'comet' | 'color-bloom' | 'prism-reveal' | 'pigment-wash' | 'unfurl' | 'spring' | 'blur-focus' | 'curtain-wipe' | 'glitch-split' | 'dissolve' | 'split-flap' | 'fold-collapse';
@@ -6,8 +7,7 @@ export type WallExit = 'none' | 'fade' | 'shrink' | 'drift' | 'sink' | 'spin' | 
 export function startWallExit(
   visual: HTMLElement, effect: WallExit, durationMs: number, done: () => void,
 ): () => void {
-  const reduced = typeof window.matchMedia === 'function'
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduced = prefersReducedMotion(visual.ownerDocument.defaultView);
   if (effect === 'none' || reduced) { done(); return () => {}; }
   if (isCinematicExit(effect)) return startCinematicExit(visual,effect,durationMs,done);
   visual.dataset.wallPhase = 'exiting';

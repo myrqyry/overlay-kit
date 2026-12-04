@@ -1,3 +1,4 @@
+import {prefersReducedMotion,subscribeReducedMotion} from './reduced-motion';
 import type {ResizePool} from './resize-pool';
 
 export interface RecursiveTrailSettings {
@@ -47,7 +48,8 @@ export function createRecursiveField(root:HTMLElement,pool:ResizePool,initial:Re
   let ctx:CanvasRenderingContext2D|null=null,back:CanvasRenderingContext2D|null=null;
   let stopResize:(()=>void)|undefined,events:AbortController|undefined;
   let width=0,height=0,readyCount=0,frame:number|undefined,last=0,lastStamp=0,tailUntil=0;
-  const media=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):undefined;
+  const win=root.ownerDocument.defaultView;
+  let stopPreference:(()=>void)|undefined;
   const halfLife=()=>bounded(options.wallTrailHalfLife,.2,3,1.2);
   const pause=()=>{if(frame!==undefined)cancelAnimationFrame(frame);frame=undefined;last=lastStamp=0;};
   const resetHead=(head:Head)=>{
@@ -59,7 +61,7 @@ export function createRecursiveField(root:HTMLElement,pool:ResizePool,initial:Re
     if(ctx&&canvas){ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,canvas.width,canvas.height);}
     if(back&&history){back.setTransform(1,0,0,1,0,0);back.clearRect(0,0,history.width,history.height);}
   };
-  const runnable=()=>enabled&&!disposed&&!lost&&!failed&&!document.hidden&&!media?.matches&&width>0&&height>0;
+  const runnable=()=>enabled&&!disposed&&!lost&&!failed&&!document.hidden&&!prefersReducedMotion(win)&&width>0&&height>0;
   const schedule=()=>{
     if(frame===undefined&&runnable()&&(readyCount>0||tailUntil>0))frame=requestAnimationFrame(tick);
   };
@@ -128,12 +130,12 @@ export function createRecursiveField(root:HTMLElement,pool:ResizePool,initial:Re
     schedule();
   }
   const preference=()=>{
-    if(document.hidden||media?.matches){pause();clear();for(const head of heads.values())resetHead(head);}
+    if(document.hidden||prefersReducedMotion(win)){pause();clear();for(const head of heads.values())resetHead(head);}
     else schedule();
   };
   const disable=()=>{
     enabled=false;pause();stopResize?.();stopResize=undefined;events?.abort();events=undefined;
-    media?.removeEventListener?.('change',preference);
+    stopPreference?.();stopPreference=undefined;
     for(const head of heads.values())resetHead(head);
     canvas?.remove();if(canvas)canvas.width=canvas.height=1;if(history)history.width=history.height=1;
     canvas=history=undefined;ctx=back=null;tailUntil=0;width=height=0;lost=false;
@@ -171,7 +173,7 @@ export function createRecursiveField(root:HTMLElement,pool:ResizePool,initial:Re
       events=new AbortController();const signal=events.signal;
       document.addEventListener('visibilitychange',preference,{signal});
       window.addEventListener('resize',resize,{signal});
-      media?.addEventListener?.('change',preference);
+      stopPreference=subscribeReducedMotion(win,preference);
       for(const surface of [canvas,history]){
         surface.addEventListener('contextlost',()=>{lost=true;pause();for(const head of heads.values())resetHead(head);},{signal});
         surface.addEventListener('contextrestored',()=>{lost=!!ctx?.isContextLost?.()||!!back?.isContextLost?.();if(!lost){clear();schedule();}},{signal});

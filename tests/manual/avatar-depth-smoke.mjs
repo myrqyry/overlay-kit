@@ -1,0 +1,63 @@
+// Real source canvas and Studio controls. Freeze only simulation time so
+// painter order can be tested without unrelated autonomous hops.
+import assert from 'node:assert/strict';
+import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {createServer} from 'vite';
+import {WebSocketServer} from 'ws';
+const root=resolve(import.meta.dirname,'../..');
+const {chromium}=await import(pathToFileURL(resolve(process.env.PLAYWRIGHT_ENTRY??resolve(root,'../neural-field-notes/node_modules/playwright/index.mjs'))).href);
+const server=await createServer({root,cacheDir:'node_modules/.vite-avatar-depth',optimizeDeps:{force:true},server:{host:'127.0.0.1',port:0},logLevel:'error',plugins:[{name:'depth-fixture',configureServer(s){s.middlewares.use('/api/live/status',(_req,res)=>{res.setHeader('content-type','application/json');res.end(JSON.stringify({service:'overlay-kit-live',mode:'local',platform:'twitch',websocketPath:'/live'}));});}}]});
+const wss=new WebSocketServer({noServer:true});
+server.httpServer.on('upgrade',(req,socket,head)=>{if(req.url==='/live')wss.handleUpgrade(req,socket,head,ws=>ws.emit('connection',ws,req));});
+wss.on('connection',ws=>ws.send(JSON.stringify({type:'status',status:{channel:'garden',platform:'twitch',state:'connected',emotes:'ready',badges:'ready',error:null}})));
+const send=packet=>{for(const ws of wss.clients)ws.send(JSON.stringify(packet));};
+let browser;
+try{
+ await server.listen();browser=await chromium.launch({executablePath:process.env.BROWSER_BIN??'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-background-timer-throttling']});
+ const context=await browser.newContext({viewport:{width:360,height:200},deviceScaleFactor:1}),errors=[];
+ await context.addInitScript(()=>{
+  const raf=requestAnimationFrame.bind(window);
+  window.requestAnimationFrame=fn=>raf(()=>fn(16));
+  const proto=CanvasRenderingContext2D.prototype,clear=proto.clearRect,fill=proto.fillText;
+  window.depthFrame=[];
+  proto.clearRect=function(...args){if(this.canvas.dataset.avatarScene==='true')window.depthFrame=[];return clear.apply(this,args);};
+  proto.fillText=function(text,x,y,...args){if(this.canvas.dataset.avatarScene==='true')window.depthFrame.push({text,x,y,font:this.font});return fill.call(this,text,x,y,...args);};
+ });
+ const base=server.resolvedUrls.local[0];
+ const page=async path=>{const p=await context.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(base+path);return p;};
+ const flat=await page('avatars.html?channel=garden&avatarSpeechBubbles=1&avatarSize=72');
+ const av=await page('avatars.html?channel=garden&avatarLayeredDepth=1&avatarSpeechBubbles=1&avatarSize=72');
+ await av.bringToFront();
+ for(let i=0;i<100&&wss.clients.size<2;i++)await new Promise(r=>setTimeout(r,30));
+ assert.equal(wss.clients.size,2);
+ const names=['Fox','Moss','Pixel','Fern','Luna','Pip'];
+ const msg=(id,user,text)=>send({type:'event',event:{type:'message',message:{id,timestamp:Date.now(),platform:'twitch',channelName:'garden',sourceId:'twitch:garden',user:{id:user,name:user,username:user,badges:[]},parts:[{type:'text',text}]}}});
+ const labels=p=>p.evaluate(names=>window.depthFrame.filter(x=>names.includes(x.text)),names);
+ for(const name of names)msg('first-'+name,name,'!ignored-command');
+ await av.waitForFunction(names=>window.depthFrame.filter(x=>names.includes(x.text)).length===names.length,names);
+ const initial=await labels(av);
+ assert.ok(new Set(initial.map(x=>x.y)).size>=4);
+ assert.ok(initial.every((x,i)=>i===0||initial[i-1].y<=x.y));
+ assert.ok(Math.max(...initial.map(x=>x.y))-Math.min(...initial.map(x=>x.y))<=24);
+ const speaker=initial[0].text;
+ msg('speech',speaker,'hello from the back row');
+ await av.waitForFunction(({names,speaker})=>window.depthFrame.filter(x=>names.includes(x.text)).at(-1)?.text===speaker,{names,speaker});
+ const promoted=await labels(av);
+ assert.equal(promoted.at(-1).y,initial[0].y);
+ assert.ok(await av.evaluate(()=>window.depthFrame.some(x=>x.font.includes('bold 10px'))));
+ send({type:'event',event:{type:'delete',messageId:'speech'}});
+ await av.waitForFunction(({names,speaker})=>window.depthFrame.filter(x=>names.includes(x.text))[0]?.text===speaker,{names,speaker});
+ assert.deepEqual((await labels(av)).map(x=>x.text),initial.map(x=>x.text));
+ assert.ok(await av.locator('canvas[data-avatar-scene]').evaluate(c=>c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3&&v===255)));
+ await flat.bringToFront();await flat.waitForFunction(names=>window.depthFrame.filter(x=>names.includes(x.text)).length===names.length,names);
+ assert.equal(new Set((await labels(flat)).map(x=>x.y)).size,1);
+ const studio=await context.newPage();studio.on('pageerror',e=>errors.push(e.message));await studio.setViewportSize({width:1440,height:1000});
+ await studio.addInitScript(()=>localStorage.setItem('myrqyry-overlay-kit-preview-enabled-v1',JSON.stringify({wall:false,chat:false,avatars:true,events:false})));
+ await studio.goto(base);await studio.locator('#edit-avatars').click();await studio.locator('#avatars-preview[data-preview-ready=true]').waitFor();
+ await studio.locator('#search-options').fill('Layered ground depth');const control=studio.locator('#opt-avatarLayeredDepth');assert.equal(await control.isChecked(),false);await control.check();
+ assert.equal(new URL(await studio.locator('#avatars-url').evaluate(e=>e.href)).searchParams.get('avatarLayeredDepth'),'1');
+ await control.uncheck();assert.equal(new URL(await studio.locator('#avatars-url').evaluate(e=>e.href)).searchParams.has('avatarLayeredDepth'),false);
+ assert.deepEqual(errors,[]);
+ console.log({initial:initial.map(({text,y})=>({text,y})),promoted:speaker,groundUnchanged:true,moderationRestoresOrder:true,flatSourceUnchanged:true,studioUrlRoundTrip:true,canvasPixels:true});
+}finally{await browser?.close();for(const ws of wss.clients)ws.terminate();wss.close();await server.close();}

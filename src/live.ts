@@ -1,6 +1,7 @@
+import {projectInlineParts,type RichSocialSignal} from './event-inline-evidence';
 /** Lossless-enough presentation projection from the *real* Chatbus event contract.
  * No raw wire payloads, platform auth, or transport behavior escape this seam. */
-import { toSocialSignal, type ChatEvent, type SocialSignalV1 } from '@myrqyry/chatbus';
+import { toSocialSignal, type ChatEvent } from '@myrqyry/chatbus';
 import { fromChatbus, type DisplayMessage, type DisplayBadge, type DisplayNamePaint } from './chatbus';
 
 export type OverlayLiveEvent =
@@ -47,6 +48,16 @@ export function fromChatbusEvent(event: ChatEvent): OverlayLiveEvent | null {
 /** Chatbus's existing stable social-signal contract for future alerts/widgets.
  * Deliberately distinct from chat rows and moderation commands. */
 export function fromChatbusSignal(event:ChatEvent,receivedAtMs=Date.now()):
-  {type:'signal';signal:SocialSignalV1} {
-  return {type:'signal',signal:toSocialSignal(event,{receivedAtMs})};
+  {type:'signal';signal:RichSocialSignal} {
+  const signal:RichSocialSignal=toSocialSignal(event,{receivedAtMs});
+  if(event.message&&event.message.platform===event.platform&&(!event.channelName||!event.message.channelName||event.channelName.toLowerCase()===event.message.channelName.toLowerCase())){
+    if(['subscription','gift-subscription','raid','cheer','donation','reward-redemption','follow','shoutout','ad-break'].includes(event.type)){
+      const parts=projectInlineParts(event.message,signal.message?.text??'',240);
+      if(parts)signal.quoteParts=parts;
+    }
+    if(signal.pin?.phase==='set'&&signal.pin.messageId===event.message.id&&signal.pin.username?.toLowerCase()===event.message.user.username.toLowerCase()&&signal.pin.text){
+      const parts=projectInlineParts(event.message,signal.pin.text,500);if(parts)signal.pinParts=parts;
+    }
+  }
+  return {type:'signal',signal};
 }

@@ -81,6 +81,8 @@ function validMessage(v:unknown,selection:ViewerSource):boolean{
  })))return false;
  return m.fragments.every((v:unknown)=>{
   const f=record(v);if(!f||!text(f.text,8192))return false;
+  if(f.gigantified!==undefined && (typeof f.gigantified!=='boolean'||f.type!=='emote'||
+    selection.platform!=='twitch'||record(f.emote)?.provider!=='twitch'))return false;
   if(f.type==='text')return true;
   if(f.type==='media')return selection.platform==='twitch'&&f.mediaType==='gif'&&text(f.id,128)&&/^[A-Za-z0-9]+$/.test(f.id)&&f.url==='https://i.giphy.com/'+f.id+'.webp'&&(f.alt===undefined||text(f.alt,8192));
   if(f.type==='cheermote')return selection.platform==='twitch'&&time(f.bits)&&f.bits>0&&(f.emote===undefined||emote(f.emote));

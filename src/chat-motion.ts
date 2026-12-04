@@ -1,3 +1,4 @@
+import {prefersReducedMotion} from './reduced-motion';
 /** Motion contracts shared by standalone Chat and any consumer of Overlay Kit.
  * CSS lives in chat-motion.css; transforms, opacity and transient visual filters
  * or clips animate; row geometry stays untouched.
@@ -19,8 +20,7 @@ export type ChatExit =
 export function startChatExit(
   element: HTMLElement, effect: ChatExit, durationMs: number, done: () => void,
 ): () => void {
-  const reduced = typeof window.matchMedia === 'function'
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduced = prefersReducedMotion(element.ownerDocument.defaultView);
   if (reduced || (effect === 'none' && (!element.dataset.letterExit || element.dataset.letterExit === 'none'))) {
     done(); return () => {};
   }

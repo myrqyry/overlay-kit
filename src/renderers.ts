@@ -1,23 +1,17 @@
+import type {TimestampLocale} from './overlay-locale';
 import {formatChatTimestamp,type ChatTimestampFormat} from './chat-time';
 import {readableIdentityColor,identityOutline} from './chat-contrast';
 import {createResizePool, type ResizePool} from './resize-pool';
 import {kickRoleArtworkKey,kickRoleImageUrl} from '@myrqyry/chatbus/kick-artwork';
-import { loadGoogleFont, normalizeGoogleFontFamily } from './google-fonts';
+import { loadGoogleFont, normalizeGoogleFontFamily,normalizeFontWeight } from './google-fonts';
 import { appendEmojiText, createEmojiNode, type EmojiService } from './emoji-service';
 import type { ChatEntrance, ChatExit } from './chat-motion';
 import { decorateChatLetters, LETTER_STAGGER_MS, typewriterStepMs, type LetterEnter, type LetterExit } from './letter-motion';
 export type { ChatEntrance, ChatExit } from './chat-motion';
 import type { DisplayMessage, EmoteArtwork, DisplayNamePaint, DisplayBadge, DisplayPaintGradient, DisplayPaintLayer } from './chatbus';
 
-/** Relative and HTTPS asset URLs are supported; executable schemes are rejected. */
-export function safeImageUrl(input: string): string | undefined {
-  try {
-    const url = new URL(input, document.baseURI);
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : undefined;
-  } catch {
-    return undefined;
-  }
-}
+import {safeImageUrl} from './image-url';
+export {safeImageUrl} from './image-url';
 export function safeColor(value: string | undefined): string | undefined {
   return value && /^#[0-9a-f]{3,8}$/i.test(value) ? value : undefined;
 }
@@ -149,6 +143,8 @@ export interface ChatAppearance {
   /** Optional local, user-supplied role images; never part of the chat wire. */
   kickRoleArtwork?: KickRoleArtwork;
   fontSize?: number;
+  fontWeight?:number;
+  letterSpacing?:number;
   usernameSize?: number;
   themeBackground?:string;
   textColorSource?: 'theme' | 'user-color' | 'name-paint';
@@ -169,6 +165,7 @@ export interface ChatAppearance {
   showNames?: boolean;
   showTimestamp?: boolean;
   timestampFormat?:ChatTimestampFormat;
+  timestampLocale?:TimestampLocale;
   showChannel?:boolean;
   jumboEmotes?:'off'|'1.5x'|'2x';
   identityContrast?:boolean;
@@ -453,7 +450,7 @@ export function roundedFloatingNotchShape(
  * Chromium snaps fractional borders to device pixels independently of inset
  * and padding. Align every layer to that same box and clip fill to the inner
  * rounded edge. No viewport rectangles or transform-dependent measurements. */
-export function syncMessagePaintGeometry(element:HTMLElement):void {
+export function measureMessagePaintGeometry(element:HTMLElement):(()=>void)|undefined {
   const layers=Array.from(element.querySelectorAll<HTMLElement>(
     ':scope > [data-message-paint-outline], :scope > [data-message-paint-layer], :scope > [data-message-paint-surface]',
   ));
@@ -463,7 +460,7 @@ export function syncMessagePaintGeometry(element:HTMLElement):void {
     .map(value=>Math.max(0,Number.parseFloat(value)||0));
   const shorthand=(values:number[])=>values.every(v=>v===values[0])?values[0]+'px':values.map(v=>v+'px').join(' ');
   const inset=shorthand(widths.map(value=>-value)),stroke=shorthand(widths);
-  for(const layer of layers){
+  return ()=>{for(const layer of layers){
     if(layer.style.inset!==inset)layer.style.inset=inset;
     if(layer.dataset.messagePaintOutline==='true'){
       // Native solid border and gradient mask use exactly the same snapped
@@ -477,20 +474,22 @@ export function syncMessagePaintGeometry(element:HTMLElement):void {
       layer.style.backgroundOrigin='border-box';
       layer.style.backgroundClip='padding-box';
     }
-  }
+  }};
+}
+export function syncMessagePaintGeometry(element:HTMLElement):void {
+  measureMessagePaintGeometry(element)?.();
 }
 /** Notch the painted outline instead of painting an opaque label backing.
  * Normal bubble borders keep their rounded-corner geometry. Each paint ring
  * is clipped to create a true, transparent gap around the live header.
  */
-export function syncFloatingNameplateNotch(element:HTMLElement):void {
+export function measureFloatingNameplateNotch(element:HTMLElement):(()=>void)|undefined {
   if(element.dataset.nameplate!=='floating')return;
   const rings=Array.from(element.querySelectorAll<HTMLElement>('[data-message-paint-outline]'));
   if(!rings.length)return;
   const header=element.querySelector<HTMLElement>('.overlay-message-header');
   if(!header||header.dataset.empty==='true'){
-    for(const ring of rings)ring.style.clipPath='';
-    return;
+    return ()=>{for(const ring of rings)if(ring.style.clipPath)ring.style.clipPath='';};
   }
   const bounds=header.getBoundingClientRect();
   // Entrance transforms can temporarily scale a message down to zero. Its
@@ -506,6 +505,7 @@ export function syncFloatingNameplateNotch(element:HTMLElement):void {
   const clearance=Math.max(2,Math.min(6,outline+1));
   const paddingLeft=Number.parseFloat(getComputedStyle(header).paddingLeft)||0;
   const paddingRight=Number.parseFloat(getComputedStyle(header).paddingRight)||0;
+  const clips:{ring:HTMLElement;clip:string}[]=[];
   for(const ring of rings){
     const frame=ring.getBoundingClientRect();
     // Layout offsets are in local CSS pixels even while the row is being
@@ -531,24 +531,29 @@ export function syncFloatingNameplateNotch(element:HTMLElement):void {
     // message/emote geometry. Never use absolute path(), even if supported:
     // stale path dimensions previously erased whole sides of live bubbles.
     // Older CEF builds that lack shape() retain the responsive polygon notch.
-    ring.style.clipPath=typeof CSS!=='undefined' && typeof CSS.supports==='function' &&
+    const clip=typeof CSS!=='undefined' && typeof CSS.supports==='function' &&
       CSS.supports('clip-path',rounded) ? rounded : polygon;
+    clips.push({ring,clip});
   }
+  return ()=>{for(const {ring,clip} of clips)if(ring.style.clipPath!==clip)ring.style.clipPath=clip;};
+}
+export function syncFloatingNameplateNotch(element:HTMLElement):void {
+  measureFloatingNameplateNotch(element)?.();
 }
 const nameplateObservers=new WeakMap<HTMLElement,()=>void>();
 export function stopFloatingNameplateNotch(element:HTMLElement):void {
   nameplateObservers.get(element)?.();
   nameplateObservers.delete(element);
 }
-export function observeFloatingNameplateNotch(element:HTMLElement,pool:ResizePool=createResizePool()):void {
+export function observeFloatingNameplateNotch(element:HTMLElement,pool:ResizePool=createResizePool(),invalidate:()=>void=()=>syncFloatingNameplateNotch(element)):void {
   stopFloatingNameplateNotch(element);
   if(element.dataset.nameplate!=='floating')return;
   const header=element.querySelector<HTMLElement>('.overlay-message-header');
   if(!header)return;
   // CSS font replacement and late-loading badge artwork both affect header size.
-  const cleanup=pool.subscribe([element,header],()=>syncFloatingNameplateNotch(element));
+  const cleanup=pool.subscribe([element,header],invalidate);
   nameplateObservers.set(element,cleanup);
-  syncFloatingNameplateNotch(element);
+  invalidate();
 }
 /** Keep badge imagery independently replaceable without recreating an animated chat row. */
 export function setChatBadgeImages(
@@ -631,6 +636,7 @@ function syncPlatformStripe(root:HTMLElement,message:DisplayMessage,appearance:C
   if(appearance.platformStripe!==true||!key||!label){existing?.remove();return;}
   const stripe=existing??document.createElement('span');
   stripe.className='overlay-platform-stripe';stripe.dataset.platform=key;
+  stripe.dataset.pattern=({twitch:'solid',kick:'dots',youtube:'dashes',tiktok:'double'} as Record<string,string>)[key]!;
   stripe.setAttribute('role','img');stripe.setAttribute('aria-label',label);
   if(!existing)root.append(stripe);
 }
@@ -848,7 +854,7 @@ const appendMessagePaintOutline=(element:HTMLElement,background:string,opacity:n
   if(anchor)element.insertBefore(layer,anchor);else element.append(layer);
 };
 /** Apply a bounded per-message bubble fill without consuming provider-authored CSS. */
-export function setChatMessageBackground(element:HTMLElement,message:DisplayMessage,appearance:ChatAppearance={}):void{
+export function setChatMessageBackground(element:HTMLElement,message:DisplayMessage,appearance:ChatAppearance={},deferGeometry=false):void{
   clearMessagePaint(element);
   const alpha=between(appearance.backgroundAlpha,72,0,100)/100;
   const requested=appearance.messageBackground??'theme';
@@ -901,7 +907,7 @@ export function setChatMessageBackground(element:HTMLElement,message:DisplayMess
   }else{
     element.style.borderStyle='';element.style.borderWidth='';element.style.borderColor='';
   }
-  syncMessagePaintGeometry(element);
+  if(!deferGeometry)syncMessagePaintGeometry(element);
 }
 /** CSS is constructed from a strictly projected paint contract, never remote CSS. */
 export function setChatNamePaint(element:HTMLElement,paint?:DisplayNamePaint):void {
@@ -1064,7 +1070,11 @@ function applyChatTypography(root:HTMLElement,appearance:ChatAppearance):void {
   root.style.fontSize = between(appearance.fontSize, 20, 8, 90) + 'px';
   const fallback=CHAT_FONT_STACKS[appearance.fontFamily ?? 'system'];
   const selected=normalizeGoogleFontFamily(appearance.googleFont);
-  if(selected)loadGoogleFont(selected);
+  const weight=normalizeFontWeight(appearance.fontWeight);
+  if(selected||appearance.googleFont!==undefined)loadGoogleFont(selected,root.ownerDocument,weight);
+  root.style.fontWeight=weight===400?'':String(weight);
+  const spacing=between(appearance.letterSpacing,0,0,4);
+  root.style.letterSpacing=spacing?spacing+'px':'';
   root.style.fontFamily=selected ? JSON.stringify(selected)+', '+fallback : fallback;
   root.style.lineHeight = String(between(appearance.lineHeight, 1.45, 1, 2.5));
   const stroke = between(appearance.stroke, 0, 0, 4);
@@ -1265,6 +1275,9 @@ function chatEmoteHeight(message:DisplayMessage,appearance:ChatAppearance):numbe
   }
   return count?Math.min(240,base*multiplier):base;
 }
+function gigantifiedHeight(appearance:ChatAppearance):number{
+  return Math.min(240,between(appearance.emoteSize,36,12,160)*4);
+}
 function syncChatChannel(root:HTMLElement,message:DisplayMessage,appearance:ChatAppearance):void{
   const header=root.querySelector<HTMLElement>('.overlay-message-header');
   if(!header)return;
@@ -1284,7 +1297,7 @@ function syncChatChannel(root:HTMLElement,message:DisplayMessage,appearance:Chat
 function syncChatTimestamp(root:HTMLElement,message:DisplayMessage,appearance:ChatAppearance):void{
   const body=root.querySelector<HTMLElement>('.overlay-message-body');if(!body)return;
   const existing=body.querySelector<HTMLTimeElement>(':scope > time');
-  const text=appearance.showTimestamp?formatChatTimestamp(message.timestamp,appearance.timestampFormat):'';
+  const text=appearance.showTimestamp?formatChatTimestamp(message.timestamp,appearance.timestampFormat,Date.now(),appearance.timestampLocale):'';
   if(!text){existing?.remove();return;}
   const time=existing??document.createElement('time');
   time.dir='auto';time.dateTime=new Date(message.timestamp).toISOString();time.textContent=text;
@@ -1293,9 +1306,9 @@ function syncChatTimestamp(root:HTMLElement,message:DisplayMessage,appearance:Ch
 /** Update only presentation-owned nodes. Never replace the message body,
  * emote images, letter spans, caret, or name-paint identity. */
 export function updateChatVisualAppearance(root:HTMLElement,message:DisplayMessage,appearance:ChatAppearance,
-  changed:ReadonlySet<keyof ChatAppearance>):void {
+  changed:ReadonlySet<keyof ChatAppearance>,deferGeometry=false):void {
   const has=(...keys:(keyof ChatAppearance)[])=>keys.some(key=>changed.has(key));
-  if(has('fontSize','fontFamily','googleFont','lineHeight','stroke','shadow','backgroundAlpha','background','radius','textColor','textAlign')){
+  if(has('fontSize','fontFamily','googleFont','fontWeight','letterSpacing','lineHeight','stroke','shadow','backgroundAlpha','background','radius','textColor','textAlign')){
     applyChatTypography(root,appearance);
   }
   const header=root.querySelector<HTMLElement>('.overlay-message-header');
@@ -1308,7 +1321,7 @@ export function updateChatVisualAppearance(root:HTMLElement,message:DisplayMessa
   if(body&&changed.has('textAlign'))body.style.textAlign=root.dataset.textAlign!;
   if(has('backgroundAlpha','background','messageBackground','messagePaintBlur','messageOutline','themeBackground')){
     root.style.background='';
-    setChatMessageBackground(root,message,appearance);
+    setChatMessageBackground(root,message,appearance,deferGeometry);
     if(appearance.background&&(appearance.messageBackground??'theme')==='theme')root.style.background=appearance.background;
   }
   if(changed.has('textColorSource'))setChatMessageTextColor(root,message,appearance);
@@ -1317,15 +1330,15 @@ export function updateChatVisualAppearance(root:HTMLElement,message:DisplayMessa
   if(has('identityContrast','stylePack','backgroundAlpha','background','messageBackground','messagePaintBlur','themeBackground'))syncChatIdentityContrast(root,message,appearance);
   if(has('showReplies','showMessageTraits','showCheerBits'))syncChatMetadata(root,message,appearance);
   if(has('showChannel'))syncChatChannel(root,message,appearance);
-  if(has('showTimestamp','timestampFormat'))syncChatTimestamp(root,message,appearance);
+  if(has('showTimestamp','timestampFormat','timestampLocale'))syncChatTimestamp(root,message,appearance);
   if(has('emoteSize','jumboEmotes')){
     const size=chatEmoteHeight(message,appearance);
     for(const emote of Array.from(root.querySelectorAll<HTMLElement>('.overlay-message-content .overlay-emote'))){
-      emote.style.height=size+'px';
+      emote.style.height=(emote.dataset.gigantified==='true'?gigantifiedHeight(appearance):size)+'px';
       if(emote.dataset.unicodeEmoji)emote.style.fontSize=`min(${size}px, var(--chat-emote-height-limit, ${size}px))`;
     }
   }
-  syncFloatingNameplateNotch(root);
+  if(!deferGeometry)syncFloatingNameplateNotch(root);
 }
 
 export function createChatMessageElement(message: DisplayMessage, appearance: ChatAppearance = {}): HTMLElement {
@@ -1437,7 +1450,9 @@ export function createChatMessageElement(message: DisplayMessage, appearance: Ch
       // text-bottom uses the whole font descent box. Custom script fonts can
       // leave far less visible ink beneath the baseline, making the image
       // hang low. A small font-relative baseline offset keeps its size intact.
-      const artwork=createEmoteArtwork(part.emote,emoteHeight,'-0.12em');
+      const gigantified=part.gigantified===true&&part.emote.provider==='twitch';
+      const artwork=createEmoteArtwork(part.emote,gigantified?gigantifiedHeight(appearance):emoteHeight,'-0.12em');
+      if(gigantified)artwork.dataset.gigantified='true';
       if(typeof part.bits==='number'&&Number.isSafeInteger(part.bits)&&part.bits>0)artwork.dataset.cheerValue=String(part.bits);
       content.append(artwork);
     }

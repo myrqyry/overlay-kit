@@ -1,0 +1,11 @@
+# Legibility typography
+
+Chat Typography now includes Font weight (400–700, steps of 100) and Letter spacing (0–4 CSS px, steps of 0.1 px). Defaults preserve the existing regular weight and normal spacing. The controls update mounted message typography without rebuilding message content. Username emphasis and explicit provider-paint font weights retain their own semantics. Letter spacing changes the available wrapping space; inspect narrow sources before going live.
+
+The Google Fonts picker offers Atkinson Hyperlegible, Lexend and IBM Plex Sans as legibility quick-picks, with a specimen containing easily confused characters (Il1 O0). These are optional choices, not a dyslexia treatment or certification. The existing searchable catalog remains available. Choosing one does not download the others. Font weight and spacing also update the specimen.
+
+The existing font loader requests only the selected family/weight, using the bounded relay proxy when available. The proxy accepts only known catalog families and weights 400/500/600/700 and caches CSS independently for each weight. The default 400 request retains its previous URL. If the selected face fails, the existing direct Google CSS fallback is tried, followed by the regular face through the proxy/direct path; the browser may synthesize a weight. A single stylesheet per document is retained and clearing the selected font removes it. The catalog is bundled for offline browsing, but selected remote font binaries still require network access or a previously available cache; this is not an offline font bundle.
+
+## Qualification
+
+Four initial regressions failed before implementation; an additional relay test verifies strict weight validation and cache separation. Fifteen focused tests and all 971 tests in 186 files passed, along with TypeScript and local/hosted/Pages/portable builds. Real Chromium Studio/source smoke selected Lexend, used an intercepted stylesheet with a local DejaVu test font binary, verified a loaded 600-weight face, 1.2px letter spacing, retained content, one stylesheet, URL round trip, source isolation and clear-to-system behavior. This qualifies the application loading path, not actual Google font artwork, live CDN response or clinical reading outcomes. Native OBS CEF remains untested.

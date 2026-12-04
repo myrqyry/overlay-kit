@@ -111,3 +111,17 @@ The test is a short synthetic same-document workload, not four independent
 OBS browser sources or live provider/animated artwork stress. Full
 native OBS/CEF, encoder and slower-device qualification remain open.
 No production runtime changes in this checkpoint.
+
+### Mounted chat paint geometry (audit #2)
+
+A view-owned frame queue coalesces paint/notch invalidations per mounted row. Border-box measurements for the entire batch precede border writes; notch measurements follow those writes and precede clip writes. Late identity and size updates share this path; unpainted rows need no geometry frame. Removal cancels pending work, and direct renderer helpers remain synchronous. The no-animation-frame fallback computes geometry immediately.
+
+Chromium smoke (`node tests/manual/resize-pool-smoke.mjs`): a synchronous burst of 50 floating outlined rows caused zero row computed-style reads during admission, 100 in the first animation frame, and all 50 notches were initialized by that frame. Resize and structural changes retained one observer per view and released all targets on disposal. The paint-outline geometry smoke covered 17 cases at each DPR 1, 1.25 and 2 with zero measured outline/fill bounding-box offset. These are geometry and scheduling measurements, not a benchmark of FPS, CPU consumption or native OBS CEF.
+
+### Shared reduced-motion preference
+
+Existing TypeScript motion consumers use one lazily created media query per browser window. Active owners share one native change listener and an event-backed boolean, released when the last owner unsubscribes. Inactive queries read the live value. This avoids repeated native matches reads in animation callbacks; a Chromium smoke reproduced suppressed change notifications while those reads occurred, then verified native media preference changes with the event-backed cache. Constellation and collision stop/reset/resume, recursive and ink effects share the preference lifecycle, active typewriter and scramble reveal the text, and reflow cancels outstanding animation work. No new timers or frame loops. This does not add a new reduced-motion policy to avatars or interrupt already-started cinematic timelines. CSS media rules remain independent. The browser fixture uses three real source documents and records one query per document; native OBS CEF is not qualified.
+
+### Missing Unicode emoji artwork
+
+Chat and Wall Unicode emoji renderers use a shared per-document-runtime negative cache for pinned provider SVG URLs. A failed load preserves the original native grapheme. Later messages avoid requesting that URL for five minutes; a successful in-flight load clears the failure and the oldest failure is evicted once the 512-entry bound is reached. No retry timer or persistent storage is used. This is a cooldown after observed failure, not in-flight request deduplication or a cross-document cache. Chromium interception verified one failed request, 25 subsequent native fallbacks, alternate-provider isolation and successful retry after expiry.

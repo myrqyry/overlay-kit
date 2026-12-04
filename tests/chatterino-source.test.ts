@@ -14,6 +14,16 @@ const message={type:'message',platform:'twitch',channelName:'room',origin:'live'
 };
 afterEach(()=>vi.unstubAllGlobals());
 describe('native Chatterino source',()=>{
+ it('preserves native gigantified emote markers and rejects invalid or cross-platform markers',()=>{
+  const giant={...message.message.fragments[1],gigantified:true,
+    emote:{id:'25',code:'Kappa',url:'https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/3.0',provider:'twitch',zeroWidth:false}};
+  const fixture={...message,message:{...message.message,fragments:[message.message.fragments[0],giant]}};
+  const project=(value:unknown)=>projectChatterinoEvent(JSON.stringify(value),selection);
+  expect(project(fixture)?.event).toMatchObject({type:'message',message:{parts:[{type:'text'},{type:'emote',gigantified:true}]}});
+  expect(project({...fixture,message:{...fixture.message,fragments:[{...giant,gigantified:400}]}})).toBeNull();
+  expect(project({...fixture,message:{...fixture.message,fragments:[{...giant,emote:{...giant.emote,provider:'7tv',url:'https://cdn.7tv.app/emote/cat/1x.webp'}}]}})).toBeNull();
+ });
+
  it('accepts native media and verified bits without allowing arbitrary CDN URLs',()=>{
   const cheer={id:'cheer',code:'Cheer10',provider:'twitch',zeroWidth:false,url:'https://d3aqoihi2n8ty8.cloudfront.net/actions/cheer/dark/animated/1/1.gif'};
   const media={type:'media',mediaType:'gif',text:'GIF',id:'Abc123',url:'https://i.giphy.com/Abc123.webp'};

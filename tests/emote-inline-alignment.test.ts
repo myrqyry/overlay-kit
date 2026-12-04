@@ -2,7 +2,7 @@
 import {describe,expect,it} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
-import {createChatMessageElement,createEmoteArtwork} from '../src/renderers';
+import {createChatMessageElement,createEmoteArtwork,updateChatVisualAppearance} from '../src/renderers';
 import type {DisplayMessage,EmoteArtwork} from '../src/chatbus';
 
 const artwork=(code:string,provider='7tv'):EmoteArtwork=>({
@@ -13,6 +13,18 @@ const display=(id:string,parts:DisplayMessage['parts']):DisplayMessage=>({
 });
 
 describe('chat artwork sits just above typographic text-bottom without shifting row structure',()=>{
+ it('enlarges only the marked native emote, without stacking the jumbo multiplier, and keeps it enlarged after settings edits',()=>{
+  const parts=[{type:'emote',emote:artwork('normal','twitch')},{type:'text',text:' '},
+    {type:'emote',emote:artwork('large','twitch'),gigantified:true}] as DisplayMessage['parts'];
+  const message=display('giant',parts);
+  const row=createChatMessageElement(message,{emoteSize:30,jumboEmotes:'2x'});
+  const emotes=Array.from(row.querySelectorAll<HTMLElement>('.overlay-emote'));
+  expect(emotes.map(e=>e.style.height)).toEqual(['60px','120px']);
+  expect(emotes[1]?.dataset.gigantified).toBe('true');
+  updateChatVisualAppearance(row,message,{emoteSize:100,jumboEmotes:'2x'},new Set(['emoteSize']));
+  expect(emotes.map(e=>e.style.height)).toEqual(['200px','240px']);
+ });
+
  it('aligns an emote at the end of normal text without changing its requested height',()=>{
   const row=createChatMessageElement(display('suffix',[
     {type:'text',text:'no dog disease '},{type:'emote',emote:artwork('pepe')},

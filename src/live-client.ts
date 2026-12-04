@@ -1,3 +1,4 @@
+import {RELAY_HEARTBEAT_VERSION,RELAY_HEARTBEAT_TIMEOUT_MS,RELAY_HANDSHAKE_TIMEOUT_MS} from './relay-heartbeat';
 import type { DisplayMessage,DisplayBadge,DisplayNamePaint } from './chatbus';
 import type { OverlayLiveEvent } from './live';
 import { normalizeViewerChannel,normalizeViewerPlatform,type ViewerPlatform } from './channel-choice';
@@ -48,6 +49,8 @@ export function connectLiveSource(
   let socket: WebSocket | null = null;
   let retry: ReturnType<typeof setTimeout> | null = null;
   let attempts = 0;
+  let watchdog: ReturnType<typeof setTimeout> | null = null;
+  let lastStatus:WireLiveStatus|undefined;
   const target = new URL(options?.endpoint??'/live', location.href);
   target.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
   if(options?.endpoint==='/api/live' && options.channel){
@@ -58,44 +61,75 @@ export function connectLiveSource(
       if(platform!=='twitch')target.searchParams.set('platform',platform);
     }
   }
+  const clearWatchdog=()=>{
+    if(watchdog!==null){clearTimeout(watchdog);watchdog=null;}
+  };
+  const schedule = () => {
+    if (disposed || retry!==null) return;
+    const cap = Math.min(15000, 500 * 2 ** Math.min(attempts++, 5));
+    const backoff = Math.max(250,Math.floor(Math.random()*cap));
+    retry = setTimeout(() => {retry = null;open();},backoff);
+  };
+  const retire=(current:WebSocket,close:boolean)=>{
+    if(socket!==current)return;
+    socket=null;
+    clearWatchdog();
+    current.onopen=current.onmessage=current.onclose=current.onerror=null;
+    if(close)current.close();
+    schedule();
+    if(options?.endpoint==='/api/live')onStatus?.({platform:options.platform,channel:options.channel??null,
+      state:'reconnecting',emotes:'idle',badges:'idle',error:null});
+    else if(lastStatus && ['connected','connecting','reconnecting'].includes(lastStatus.state)){
+      const {widgetSnapshot:_,...status}=lastStatus;
+      const recovering=(state:WireLiveSourceStatus['state'])=>state==='connected'||state==='connecting'?'reconnecting' as const:state;
+      onStatus?.({...status,state:'reconnecting',error:null,
+        ...(status.sources?{sources:status.sources.map(source=>({...source,state:recovering(source.state)}))}:{})});
+    }
+  };
+  const armWatchdog=(current:WebSocket,delay:number)=>{
+    clearWatchdog();
+    watchdog=setTimeout(()=>retire(current,true),delay);
+  };
   const open = () => {
     if (disposed) return;
     try {
       socket = new WebSocket(target.toString());
     } catch { schedule(); return; }
     const current = socket;
-    current.onopen = () => { if (socket === current) attempts = 0; };
+    armWatchdog(current,RELAY_HANDSHAKE_TIMEOUT_MS);
+    // A legacy relay has no application heartbeat. Its quiet rooms are valid.
+    current.onopen = () => { if (socket === current) clearWatchdog(); };
     current.onmessage = msg => {
       if (socket !== current || typeof msg.data !== 'string') return;
       let packet: unknown;
       try { packet = JSON.parse(msg.data); } catch { return; }
       if (!packet || typeof packet !== 'object') return;
       const result = packet as {
-        type?: string; event?: OverlayLiveEvent; status?: WireLiveStatus; signal?: SocialSignalV1;
+        type?: string; version?:unknown; event?: OverlayLiveEvent; status?: WireLiveStatus; signal?: SocialSignalV1;
       };
-      if (result.type === 'status' && result.status) onStatus?.(result.status);
+      if(result.type==='heartbeat'&&result.version===RELAY_HEARTBEAT_VERSION){
+        attempts=0;
+        armWatchdog(current,RELAY_HEARTBEAT_TIMEOUT_MS);
+        return;
+      }
+      if (result.type === 'status' && result.status) {
+        attempts=0;
+        lastStatus=result.status;
+        onStatus?.(result.status);
+      }
       if (result.type === 'event' && result.event) onEvent(result.event);
       if (result.type === 'signal' && result.signal) onSignal?.(result.signal);
     };
-    current.onclose = () => {
-      if(socket!==current)return;
-      socket=null;
-      if(options?.endpoint==='/api/live')onStatus?.({platform:options.platform,channel:options.channel??null,
-        state:'reconnecting',emotes:'idle',badges:'idle',error:null});
-      schedule();
-    };
-    current.onerror = () => current.close();
-  };
-  const schedule = () => {
-    if (disposed || retry) return;
-    const backoff = Math.min(15000, 500 * 2 ** Math.min(attempts++, 5));
-    retry = setTimeout(() => {retry = null;open();},backoff);
+    current.onclose = () => retire(current,false);
+    current.onerror = () => retire(current,true);
   };
   open();
   return {
     dispose() {
       disposed = true;
-      if (retry) clearTimeout(retry);
+      if (retry!==null) clearTimeout(retry);
+      retry=null;
+      clearWatchdog();
       const old = socket;
       socket = null;
       if (old) {old.onopen = old.onmessage = old.onclose = old.onerror = null;old.close();}
