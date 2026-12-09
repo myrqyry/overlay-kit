@@ -197,6 +197,14 @@ lookups. Standalone OBS sources remain independent. Local self-hosted mode
 keeps its existing relay and OAuth behavior. GitHub Pages remains available
 for entirely static hosting.
 
+### Emote image fallback on GitHub Pages
+
+Emote artwork normally loads directly from its provider. On the shared
+myrqyry GitHub Pages origin, an approved image that fails to load is retried
+once through the existing restricted Sketchy Chat image endpoint, using
+the pinned Chatbus URL policy. Local, portable HTML and other hosted
+origins keep direct image loading. The fallback is best-effort.
+
 ### Shared public chat on GitHub Pages
 
 Twitch and Kick browser sources on GitHub Pages automatically share one

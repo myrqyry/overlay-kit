@@ -61,6 +61,24 @@ function startRelayHeartbeat(ws, intervalMs = RELAY_HEARTBEAT_INTERVAL_MS) {
   tick();
 }
 
+// node_modules/.pnpm/@myrqyry+chatbus@file+vendor+chatbus_debug@4.4.3/node_modules/@myrqyry/chatbus/src/platforms/twitch/bits-leaderboard.ts
+var periods = /* @__PURE__ */ new Set(["day", "week", "month", "year", "all"]);
+var validDate = (s) => typeof s === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(s) && Number.isFinite(Date.parse(s));
+var integer = (x) => typeof x === "number" && Number.isSafeInteger(x) && x >= 0;
+function validateBitsLeaderboard(value) {
+  if (!value || typeof value !== "object") return null;
+  const v = value;
+  if (!v.period || !periods.has(v.period) || !Array.isArray(v.entries) || v.entries.length > 100) return null;
+  const entries = [];
+  let previousRank = 0;
+  for (const e of v.entries) {
+    if (!e || !integer(e.rank) || e.rank <= previousRank || !integer(e.bits) || typeof e.name !== "string" || !e.name.trim() || e.name.length > 64) return null;
+    previousRank = e.rank;
+    entries.push({ rank: e.rank, name: e.name, bits: e.bits });
+  }
+  return { period: v.period, entries, ...validDate(v.startedAt) ? { startedAt: v.startedAt } : {}, ...validDate(v.endedAt) ? { endedAt: v.endedAt } : {} };
+}
+
 // node_modules/.pnpm/@myrqyry+chatbus@file+vendor+chatbus_debug@4.4.3/node_modules/@myrqyry/chatbus/src/social/signal.ts
 var safeId = (candidate) => typeof candidate === "string" && candidate.trim() ? candidate : void 0;
 var nonnegativeCount = (candidate) => typeof candidate === "number" && Number.isSafeInteger(candidate) && candidate >= 0 ? candidate : void 0;
@@ -177,6 +195,16 @@ function toSocialSignal(event, options = {}) {
   const count3 = nonnegativeCount(data.count);
   if (bits !== void 0) measurements.bits = bits;
   if (count3 !== void 0) measurements.count = count3;
+  let tiktokAudience;
+  if (event.platform === "tiktok" && event.type === "system" && data.source === "tiktok-live") {
+    if (data.kind === "tiktok-like" && count3 !== void 0 && count3 > 0) {
+      const totalLikes = typeof data.totalLikes === "string" && /^\d{1,20}$/.test(data.totalLikes) ? data.totalLikes : void 0;
+      tiktokAudience = { kind: "like", count: count3, ...totalLikes !== void 0 ? { totalLikes } : {} };
+    } else if (data.kind === "tiktok-share") {
+      const reportedShareCount = nonnegativeCount(data.reportedShareCount);
+      tiktokAudience = { kind: "share", ...reportedShareCount !== void 0 && reportedShareCount > 0 ? { reportedShareCount } : {} };
+    } else if (data.kind === "tiktok-join") tiktokAudience = { kind: "join" };
+  }
   const id4 = safeId(event.id) ?? safeId(event.message?.id);
   const tier = subscriptionTier(event);
   const upstream = safeId(data.source);
@@ -260,11 +288,13 @@ function toSocialSignal(event, options = {}) {
     } } : {},
     ...charityDonation ? { charityDonation: { campaignId: boundedText(data.campaignId, 128), name: boundedText(data.charityName, 100) } } : {},
     ...kickGift ? { kickGift } : {},
+    ...tiktokAudience ? { tiktokAudience } : {},
     ...subscription ? { subscription } : {},
     ...cheer ? { cheer } : {},
     ...shoutout ? { shoutout } : {},
     ...adBreak ? { adBreak } : {},
     ...engagement ? { engagement } : {},
+    ...event.type === "bits-leaderboard" && event.platform === "twitch" && event.origin === "replay" ? { leaderboard: validateBitsLeaderboard(event.data) ?? void 0 } : {},
     ...pin ? { pin } : {},
     ...stream ? { stream } : {},
     ...hypeTrain ? { hypeTrain } : {},
@@ -461,7 +491,10 @@ var HttpError = class extends Error {
 };
 var isAbortError = (error) => error instanceof DOMException && error.name === "AbortError";
 var wait = (ms, signal) => new Promise((resolve, reject) => {
-  const timer = setTimeout(resolve, ms);
+  const timer = setTimeout(() => {
+    signal.removeEventListener("abort", abort);
+    resolve();
+  }, ms);
   const abort = () => {
     clearTimeout(timer);
     reject(new DOMException("The operation was aborted.", "AbortError"));
@@ -472,17 +505,20 @@ var wait = (ms, signal) => new Promise((resolve, reject) => {
   }
   signal.addEventListener("abort", abort, { once: true });
 });
-async function fetchWithTimeout(url2, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS, retries = DEFAULT_RETRIES) {
+async function fetchWithTimeout(url2, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS, retries = DEFAULT_RETRIES, transport = globalThis.fetch) {
   let lastError;
   for (let attempt = 0; attempt <= retries; attempt++) {
     const controller = new AbortController();
     const callerSignal = options.signal;
+    callerSignal?.throwIfAborted();
     const onAbort = () => controller.abort();
     callerSignal?.addEventListener("abort", onAbort, { once: true });
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const response = await fetch(url2, { ...options, signal: controller.signal });
+      const response = await transport(url2, { ...options, signal: controller.signal });
       if (response.ok || response.status < 500 || attempt === retries) return response;
+      void response.body?.cancel().catch(() => {
+      });
       lastError = new HttpError(response.status, url2);
     } catch (error) {
       lastError = error;
@@ -500,8 +536,8 @@ async function fetchWithTimeout(url2, options = {}, timeoutMs = DEFAULT_TIMEOUT_
   }
   throw lastError instanceof Error ? lastError : new Error("Request failed");
 }
-async function fetchJson(url2, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS, retries = DEFAULT_RETRIES) {
-  const response = await fetchWithTimeout(url2, options, timeoutMs, retries);
+async function fetchJson(url2, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS, retries = DEFAULT_RETRIES, transport = globalThis.fetch) {
+  const response = await fetchWithTimeout(url2, options, timeoutMs, retries, transport);
   if (!response.ok) throw new HttpError(response.status, url2);
   return response.json();
 }
@@ -660,7 +696,7 @@ async function fetchCatalog(fetcher) {
   }
   return indexCatalog(JSON.parse(body));
 }
-function createChatterinoBadgeLoader(fetcher = (...args) => fetch(...args), now = Date.now) {
+function createChatterinoBadgeLoader(fetcher = (input, init) => fetch(input, init), now = Date.now) {
   let cached, expires = 0, pending4;
   function catalog() {
     if (pending4) return pending4;
@@ -3754,6 +3790,27 @@ function normalizeTikTokEvent(kind, value, context) {
     } };
   }
   if (kind === "follow") return { ...base, type: "follow", user };
+  if (kind === "like" || kind === "share" || kind === "member") {
+    if (!eventId) return null;
+    if (kind === "member") return payload.action === 1 ? { ...base, type: "system", user, data: { source: "tiktok-live", kind: "tiktok-join" } } : null;
+    if (kind === "share") {
+      const reportedShareCount = count2(payload.shareCount);
+      return { ...base, type: "system", user, data: {
+        source: "tiktok-live",
+        kind: "tiktok-share",
+        ...reportedShareCount !== void 0 && reportedShareCount > 0 ? { reportedShareCount } : {}
+      } };
+    }
+    const likes = count2(payload.count);
+    if (!likes) return null;
+    const totalLikes = typeof payload.total === "string" && /^\d{1,20}$/.test(payload.total) ? payload.total : void 0;
+    return { ...base, type: "system", user, data: {
+      source: "tiktok-live",
+      kind: "tiktok-like",
+      count: likes,
+      ...totalLikes !== void 0 ? { totalLikes } : {}
+    } };
+  }
   const gift = record3(payload.gift), details = record3(payload.giftDetails);
   const giftId = id3(payload.giftId), repeats = count2(payload.repeatCount);
   const giftType = count2(gift.type) ?? count2(details.giftType);
@@ -3765,6 +3822,18 @@ function normalizeTikTokEvent(kind, value, context) {
     count: repeats,
     diamondsPerGift: count2(gift.diamondCount) ?? count2(details.diamondCount)
   } };
+}
+function normalizeTikTokDeletions(value, context) {
+  const payload = record3(value), common = record3(payload.common), roomId = id3(common.roomId) ?? context.roomId;
+  if (context.roomId && roomId !== context.roomId) return [];
+  const eventId = id3(common.msgId);
+  if (!eventId) return [];
+  const targets = (raw) => Array.isArray(raw) ? [...new Set(raw.slice(0, 1e3).map(id3).filter((v) => !!v))] : [];
+  const base = { platform: "tiktok", channelName: context.channel, channelId: roomId, timestamp: timestamp(common.createTime, context.receivedAt) };
+  return [
+    ...targets(payload.deleteMsgIds).map((messageId) => ({ ...base, id: eventId + ":message:" + messageId, type: "message-delete", data: { messageId } })),
+    ...targets(payload.deleteUserIds).map((targetUserId) => ({ ...base, id: eventId + ":user:" + targetUserId, type: "system", data: { kind: "chat-clear-user", targetUserId } }))
+  ];
 }
 async function createTikTokLiveDriver(channel) {
   if (typeof process === "undefined" || !process.versions?.node) throw new Error("TikTok LIVE requires a Node host");
@@ -3829,10 +3898,8 @@ function connectTikTokChat(options) {
     close("error");
     options.onError?.(new Error(message));
   };
-  const deliver = (kind, value) => {
+  const emitEvent = (event) => {
     if (!ready || closed) return;
-    const event = normalizeTikTokEvent(kind, value, { channel, roomId, receivedAt: Date.now(), emotes: options.getEmotes?.() });
-    if (!event) return;
     if (event.id) {
       const key = event.type + ":" + event.id;
       if (seen.has(key)) return;
@@ -3840,6 +3907,11 @@ function connectTikTokChat(options) {
       if (seen.size > 2048) seen.delete(seen.values().next().value);
     }
     options.onEvent({ ...event, origin: "live" });
+  };
+  const deliver = (kind, value) => {
+    if (!ready || closed) return;
+    const event = normalizeTikTokEvent(kind, value, { channel, roomId, receivedAt: Date.now(), emotes: options.getEmotes?.() });
+    if (event) emitEvent(event);
   };
   options.signal?.addEventListener("abort", abort, { once: true });
   options.onStateChange?.("connecting");
@@ -3857,7 +3929,11 @@ function connectTikTokChat(options) {
         listeners.push([name, callback]);
         target.on(name, callback);
       };
-      for (const kind of ["chat", "gift", "follow"]) listen(kind, (value) => deliver(kind, value));
+      for (const kind of ["chat", "gift", "follow", "like", "share", "member"]) listen(kind, (value) => deliver(kind, value));
+      listen("imDelete", (value) => {
+        if (!ready || closed) return;
+        for (const event of normalizeTikTokDeletions(value, { channel, roomId, receivedAt: Date.now() })) emitEvent(event);
+      });
       listen("streamEnd", (value) => {
         deliver("streamEnd", value);
         close();

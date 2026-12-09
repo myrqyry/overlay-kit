@@ -11,6 +11,7 @@ export type { ChatEntrance, ChatExit } from './chat-motion';
 import type { DisplayMessage, EmoteArtwork, DisplayNamePaint, DisplayBadge, DisplayPaintGradient, DisplayPaintLayer } from './chatbus';
 
 import {safeImageUrl} from './image-url';
+import {getEmotePixelProxyUrl} from '@myrqyry/chatbus/browser';
 export {safeImageUrl} from './image-url';
 export function safeColor(value: string | undefined): string | undefined {
   return value && /^#[0-9a-f]{3,8}$/i.test(value) ? value : undefined;
@@ -69,6 +70,14 @@ export function createEmoteArtwork(
     const src = safeImageUrl(source);
     if (!src) return undefined;
     const img = document.createElement('img');
+    // Ordinary image rendering remains direct. On our shared Pages origin,
+    // retry a failed approved CDN asset through the existing image service.
+    const proxy = document.location.origin === 'https://myrqyry.github.io'
+      ? getEmotePixelProxyUrl(src) : null;
+    if (proxy) img.addEventListener('error', () => {
+      img.crossOrigin = 'anonymous';
+      img.src = proxy;
+    }, {once: true});
     img.src = src;
     img.alt = overlay ? '' : code;
     img.draggable = false;
