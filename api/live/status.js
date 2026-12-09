@@ -68,7 +68,7 @@ async function fetchCatalog(fetcher) {
   }
   return indexCatalog(JSON.parse(body));
 }
-function createChatterinoBadgeLoader(fetcher = (...args) => fetch(...args), now = Date.now) {
+function createChatterinoBadgeLoader(fetcher = (input, init) => fetch(input, init), now = Date.now) {
   let cached, expires = 0, pending;
   function catalog() {
     if (pending) return pending;
