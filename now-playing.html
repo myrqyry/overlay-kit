@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Overlay Kit — Now playing</title><link rel="icon" href="./favicon.svg" type="image/svg+xml"></head>
+<body><main id="now-playing" aria-label="Now playing" hidden></main>
+<aside id="np-setup" hidden><h1>Now playing</h1><p id="np-status" role="status">Connecting to local media…</p>
+<label>Player <select id="np-player"><option value="auto">Automatic</option></select></label>
+<label>Style <select id="np-style"><option value="glass">Glass</option><option value="minimal">Minimal</option><option value="solid">Solid</option></select></label>
+<label><input id="np-paused" type="checkbox" checked> Show paused tracks</label>
+<label><input id="np-artwork" type="checkbox" checked> Show album artwork</label>
+<label><input id="np-progress" type="checkbox" checked> Show progress</label>
+<label>Accent <input id="np-accent" type="color" value="#83d6c5"></label>
+<label>OBS browser source URL <input id="np-url" readonly></label>
+<button id="np-copy" type="button">Copy URL</button> <a id="np-open" target="_blank" rel="noopener">Open source</a>
+<p>Use a local host with <code>OVERLAY_SYSTEM_MEDIA=1</code>. Suggested size: 600 × 180. Only applications exposing system media metadata appear.</p></aside>
+<script type="module" src="/demo/now-playing-entry.ts"></script></body></html>

@@ -6,8 +6,9 @@
   --wall-exit-ease: cubic-bezier(.42,0,.82,.48);
 }
 .overlay-wall-item { will-change: transform; transform-origin: center; }
-/* Physical collision drives the individual translate property, not path keyframes. */
-.overlay-wall-item[data-motion="collide"] { will-change: translate; }
+/* Physical movement owns individual transforms, not path keyframes. */
+.overlay-wall-item:is([data-motion="collide"],[data-motion="gravity"],[data-motion="fling-stick"],[data-motion="fling-away"],[data-motion="custom"]) { will-change: translate; }
+.overlay-wall-item:is([data-motion="fling-stick"],[data-motion="fling-away"],[data-motion="custom"]) { will-change: translate, scale; }
 .overlay-wall-item[data-motion="float"] { animation: wall-float var(--wall-period,7s) var(--wall-ambient-ease) infinite alternate; animation-delay: var(--wall-phase,0s); }
 .overlay-wall-item[data-motion="bounce"] { animation: wall-bounce var(--wall-period,7s) var(--wall-ambient-ease) infinite alternate; animation-delay: var(--wall-phase,0s); }
 .overlay-wall-item[data-motion="burst"] { animation: wall-burst var(--wall-period,7s) cubic-bezier(.2,.8,.1,1) both; }
@@ -441,3 +442,57 @@
 }
 
 .overlay-wall-recursion {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;}
+
+/* Aperture, diagonal cut and elastic stamp: finite visual-layer motion. */
+.overlay-wall-visual[data-wall-enter="iris-open"]:not([data-wall-phase="exiting"]) { animation:wall-in-iris-open var(--wall-enter-duration,340ms) ease-out backwards; }
+@keyframes wall-in-iris-open { 0% {opacity:0;clip-path:circle(0% at 50% 50%);transform:scale(.94)} 20% {opacity:1} 98% {opacity:1;clip-path:circle(150% at 50% 50%);transform:none} 100% {opacity:1;clip-path:none;transform:none} }
+.overlay-wall-visual[data-wall-enter="diagonal-reveal"]:not([data-wall-phase="exiting"]) { animation:wall-in-diagonal-reveal var(--wall-enter-duration,340ms) ease-out backwards; }
+@keyframes wall-in-diagonal-reveal { 0% {clip-path:polygon(-15% -15%,-15% -15%,-15% -15%);transform:translate(-8px,-5px)} 98% {clip-path:polygon(-15% -15%,245% -15%,-15% 245%);transform:none} 100% {clip-path:none;transform:none} }
+.overlay-wall-visual[data-wall-enter="rubber-stamp"]:not([data-wall-phase="exiting"]) { animation:wall-in-rubber-stamp var(--wall-enter-duration,340ms) ease-out backwards; }
+@keyframes wall-in-rubber-stamp { 0% {opacity:0;transform:translateY(-24px) scale(1.13,1.23) rotate(-3deg)} 42% {opacity:1;transform:translateY(1px) scale(1.12,.76) rotate(0)} 68% {transform:translateY(-5px) scale(.96,1.09)} 84% {transform:scale(1.025,.96)} 100% {opacity:1;transform:none} }
+.overlay-wall-visual[data-wall-phase="exiting"][data-wall-exit="iris-close"] { animation:wall-out-iris-close var(--wall-exit-duration,260ms) ease-in both; }
+@keyframes wall-out-iris-close { 0% {opacity:1;clip-path:circle(150% at 50% 50%);transform:none} 70% {opacity:1} 100% {opacity:0;clip-path:circle(0% at 50% 50%);transform:scale(.94)} }
+.overlay-wall-visual[data-wall-phase="exiting"][data-wall-exit="diagonal-wipe"] { animation:wall-out-diagonal-wipe var(--wall-exit-duration,260ms) ease-in both; }
+@keyframes wall-out-diagonal-wipe { 0% {clip-path:polygon(-15% -15%,245% -15%,-15% 245%);transform:none} 100% {clip-path:polygon(-15% -15%,-15% -15%,-15% -15%);opacity:0;transform:translate(-8px,-5px)} }
+.overlay-wall-visual[data-wall-phase="exiting"][data-wall-exit="rubber-peel"] { animation:wall-out-rubber-peel var(--wall-exit-duration,260ms) ease-in both; }
+@keyframes wall-out-rubber-peel { 0% {opacity:1;transform:none} 28% {opacity:1;transform:scale(1.1,.82)} 62% {opacity:.9;transform:translateY(-9px) scale(.85,1.15) rotate(-4deg)} 100% {opacity:0;transform:translateY(-34px) scale(.48,1.25) rotate(-9deg)} }
+
+/* Ambient paths: bounded translation, shared speed/distance and seeded phase. */
+.overlay-wall-item[data-motion="figure-eight"] {
+  animation:wall-figure-eight var(--wall-period,7s) linear infinite;
+  animation-delay:var(--wall-phase,0s);
+}
+@keyframes wall-figure-eight {
+  0%,50%,100% {transform:translate3d(0,0,0)}
+  12.5% {transform:translate3d(calc(var(--wall-distance,24px)*.707),calc(var(--wall-distance,24px)*-.55),0)}
+  25% {transform:translate3d(var(--wall-distance,24px),0,0)}
+  37.5% {transform:translate3d(calc(var(--wall-distance,24px)*.707),calc(var(--wall-distance,24px)*.55),0)}
+  62.5% {transform:translate3d(calc(var(--wall-distance,24px)*-.707),calc(var(--wall-distance,24px)*-.55),0)}
+  75% {transform:translate3d(calc(var(--wall-distance,24px)*-1),0,0)}
+  87.5% {transform:translate3d(calc(var(--wall-distance,24px)*-.707),calc(var(--wall-distance,24px)*.55),0)}
+}
+.overlay-wall-item[data-motion="pendulum"] {
+  animation:wall-pendulum var(--wall-period,7s) ease-in-out infinite alternate;
+  animation-delay:var(--wall-phase,0s);
+}
+@keyframes wall-pendulum {
+  0% {transform:translate3d(calc(var(--wall-distance,24px)*-1),calc(var(--wall-distance,24px)*-.35),0) rotate(12deg)}
+  50% {transform:translate3d(0,calc(var(--wall-distance,24px)*.3),0) rotate(0)}
+  100% {transform:translate3d(var(--wall-distance,24px),calc(var(--wall-distance,24px)*-.35),0) rotate(-12deg)}
+}
+.overlay-wall-item[data-motion="zigzag"] {
+  animation:wall-zigzag var(--wall-period,7s) linear infinite;
+  animation-delay:var(--wall-phase,0s);
+}
+@keyframes wall-zigzag {
+  0%,100% {transform:translate3d(calc(var(--wall-distance,24px)*-1),calc(var(--wall-distance,24px)*-.6),0)}
+  20% {transform:translate3d(calc(var(--wall-distance,24px)*.8),calc(var(--wall-distance,24px)*-.6),0)}
+  40% {transform:translate3d(calc(var(--wall-distance,24px)*-.8),0,0)}
+  60% {transform:translate3d(var(--wall-distance,24px),calc(var(--wall-distance,24px)*.6),0)}
+  80% {transform:translate3d(calc(var(--wall-distance,24px)*-1),calc(var(--wall-distance,24px)*.6),0)}
+}
+@media (prefers-reduced-motion: reduce) {
+  .overlay-wall-item:is([data-motion="figure-eight"],[data-motion="pendulum"],[data-motion="zigzag"]) {
+    animation:none !important;transform:none !important;
+  }
+}

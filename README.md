@@ -17,6 +17,7 @@ Mix supported live chat sources, design independent Emote Wall, Chat, Avatars an
 Turn chat activity into a moving layer of emotes, with separate controls for how artwork looks, moves, enters and leaves.
 
 - Float, bounce, orbit, sway, flutter, burst or collide; tune speed, size, density and lifetime.
+- **Physical depth motion:** Gravity & bounce, Fling & stick toward or away from the viewer, or Custom depth motion with independent Straight/Corkscrew trajectory, Toward/Away direction, Rigid/Rubber motion material and Stick/Bounce impact. The custom starting combination is Corkscrew, Toward, Rubber, Stick at 1× speed. Artwork styling stays independent.
 - **Recursive trails:** flying, spinning emotes leave winding feedback trails made from their actual images. Choose the field in Movement and tune its dedicated controls; no additional OBS plugin needed.
 - Mix independent materials, color treatments and edge finishes: cut paper, ink wash, holo foil and more.
 - Render stacked and zero-width emotes, supported FFZ modifiers, native platform emotes and optional Unicode emoji.
@@ -31,12 +32,24 @@ Design a chat overlay around your own typography, layout and visual style.
 
 ![Chat editor showing customized message styling](docs/media/chat-styled.webp)
 
-- Vertical stack, horizontal strip or latest-message-only layouts, with independent message and text alignment.
+- Vertical stack, horizontal strip, latest-message-only and Danmaku layouts, with independent message and text alignment. Danmaku sends chat across the source from right to left in measured lanes at an adjustable speed (0.5–4×).
 - Flexible message widths, floating nameplates, fonts, spacing, opacity and edge fades.
 - Native and third-party emotes, badges, 7TV name paints and supported viewer/source portraits. Optional grouped badge order, platform-colored message stripes and FFZ bot/role pairing (Chat → Badges).
 - Native Twitch gigantified emotes retain their provider designation in Chat, independently of the optional jumbo-emote setting. Their height is four times the configured base size, capped at 240 px.
 - Name-paint backgrounds and outlines, configurable color palettes, message and letter animations.
 - Optional repeat-message grouping with wrapping, color-tinted +username chips, adjustable from 1–50 additional chatters, compact links and source-scoped moderation.
+
+To enable Danmaku, choose **Chat → Layout → Danmaku**. It respects the
+source dimensions, safe-area margins, message width and between-message gap.
+Vertical anchor determines whether lanes fill from the top or bottom.
+Messages wait for a clear lane; the existing chat capacity and lifetime
+still apply, so busy queues can expire or be evicted. At 1× a message
+crosses a typical source in about eight seconds (small sources use a
+minimum travel velocity). Edge fade follows the left exit edge. Full-row
+entrance/exit transforms and stack reflow are suppressed in Danmaku;
+letter effects may finish while a row is queued. Reduced motion uses
+stationary timed lanes. Exceptionally tall cards may be clipped to fit.
+Switching layout preserves the remaining chat rows and their styling.
 
 <details>
 <summary>See the standard chat layout</summary>
@@ -53,6 +66,22 @@ Give each viewer a small procedural creature that responds to their chat activit
 - Opt into expressive walking, blinking, emote thought artwork, mini speech bubbles and layered ground depth with active-speaker foregrounding.
 - Enable bounded viewer actions: `!jump`, `!wave`, `!sleep`, `!dance`, `!greet @user` and `!species <name>` (Mixed only). Social celebrations and inactivity departures are optional.
 - Custom hosts can register trusted local canvas or sprite-sheet mascots through the public API; the stock editor does not upload or execute arbitrary mascot code.
+
+### Portable PSD2Live character source
+
+Open the character-player icon in the Control Room, or
+`vendor/psd2live-player/player.html` on the same local host. Select a
+trusted local .p2lrt model to preview the actual authored character.
+For an OBS Browser Source with no controls, use a model explicitly served
+by your local overlay host, for example
+`http://127.0.0.1:PORT/vendor/psd2live-player/player.html?model=./my-character.p2lrt&motion=Idle&clean=1`.
+Place the private model beside the player in your **local served output**,
+not in a public repository. Set OBS Width and Height to the intended
+canvas size. Optional expression and motion names must exist in the rig.
+The local file picker is temporary; a clean source URL requires the
+same-origin model URL. No model is included or uploaded. This is a
+standalone transparent character source, not yet connected to chat events
+or per-viewer creature behavior. See [portable character player](docs/psd2live-player.md).
 
 See [avatar behavior and extension guides](docs/index.md#avatars). Avatar state is session-local; moderation removes matching content or creatures immediately.
 
@@ -76,8 +105,8 @@ the generated browser source connects independently of the preview switch.
 
 ### Native Chatterino event source
 
-With Chatterino7-OBS installed, open the dock gear or **Tools → Chatterino7 Settings** in OBS.
-Choose the open Twitch/Kick channels to share, enable the read-only local
+With Chatterino12 installed, open the dock gear or **Tools → Chatterino12 Settings** in OBS.
+Choose the open Twitch, Kick, YouTube or TikTok rooms to share, enable the read-only local
 overlay stream and **Allow Overlay Kit automatic discovery for shared channels**,
 keep port 5220, then OK. Enable **Show shared channel names in Overlay Kit**
 if you want the Studio to list your explicitly shared rooms. The Studio detects
@@ -87,10 +116,7 @@ or enter its name manually. Leave **Chat feed → Automatic** selected. The ordi
 discovers the authorized local stream. No token needs to appear in that URL.
 Grant the browser's local-network permission if requested.
 
-**Chatbus** bypasses discovery; **Chatterino** requires the native feed for
-Twitch/Kick; **Automatic** uses the native feed when authorized and falls back
-to Chatbus if discovery or the local connection fails. Other supported platforms
-continue to use their normal transport. Reconnect or refresh to retry native
+**Chatbus** bypasses discovery; **Chatterino** requires an authorized native feed without direct fallback. **Automatic** prefers the native feed and falls back to direct chat where that platform and host support it. Browser-only TikTok and YouTube handles/channel IDs require the native reader; YouTube video IDs can use the direct Data API path in Automatic mode. See [native public chat feeds](docs/native-public-chat.md). Reconnect or refresh to retry native
 selection after fallback. When Chatterino is detected, each live channel chip
 identifies its current feed as Chatterino or Chatbus. The local stream status
 is not provider health.
@@ -124,6 +150,22 @@ Open [http://127.0.0.1:5219](http://127.0.0.1:5219/).
 5. In OBS, add a **Browser Source**, paste the copied URL and set the width and height to suit your layout.
 
 The local relay must remain running; the control room itself can be closed. Local and hosted relays check each socket's buffered output plus the next UTF-8 packet against a 1 MiB budget, including initial replay and heartbeat packets. A stalled or oversized-packet consumer disconnects independently; other consumers keep their shared upstream. Reconnection uses the existing browser transport, not a lossless replay guarantee. Ordinary browser-source pages start empty until chat arrives. Studio sample and simulator controls target only enabled ready preview frames. The lower-level same-origin bridge is not an authenticated live transport.
+
+### Experimental native OBS chat source (Linux)
+
+The development checkout also contains **Blitz Native Chat (experimental)**,
+an optional native input that reads the existing local relay using a supervised
+renderer process. It has native port, source-scope, size, layout and opacity controls, optional bounded static PNG/WebP artwork, shared artwork filtering, bounded rolling chat presentation, connection status, retained
+GPU rendering and CPU fallback after tested worker failures. It is not the
+native Chatterino feed described above, and is not required for normal Browser
+Source use.
+
+The current prototype has a bounded chat layout (four rows by default) with limited artwork and no
+full Studio presentation parity. It remains explicitly opt-in and is qualified
+only in isolated Linux OBS hosts and a disposable OBS GUI profile; no public
+binary or ordinary-installation support is available. See the
+[native chat guide](docs/native-chat-source.md) for the build, test and safety
+boundaries. Use Browser Source for normal streaming.
 
 ### Preview without live connections
 
@@ -184,6 +226,8 @@ was verified for Twitch and Kick in Chromium and Linux OBS 32.2.0
 Local File mode (isolated software-rendered CEF); other platforms and
 hardware-accelerated CEF have not been qualified. The editor download
 is available in production builds, not the Vite-only development server.
+**Composite → Download Stage HTML** exports the entire enabled stage as one local HTML source, with shared transport per room and isolated choreography. Choose Local File in OBS and use the indicated canvas dimensions. The downloaded stage is a snapshot, not a live synchronization target.
+
 See [portable HTML export](docs/portable-html.md).
 
 ### Hybrid hosted deployment
@@ -315,13 +359,13 @@ See [optional Kick artwork](docs/kick-badges.md#optional-personal-artwork) for a
 
 Each overlay has independent settings and a dedicated browser-source URL. The compact header aligns the title with the settings sidebar, leaving more canvas space. Connection controls and per-source readiness chips sit directly above the sticky settings search; click a chip to reconnect or disconnect that source. On phones, open Settings to manage connections and return to Preview for the canvas. Preview changes, save presets, compare views and export/import settings without restarting the entire overlay.
 
-All four workspaces are independent. Composite preview stacks enabled overlays on one 1280 × 720 scene backdrop, including an optional local image, without adding provider connections or changing actual source URLs. Preview settings and backdrops are local; OBS retains its own source dimensions and scene transforms.
+All four workspaces are independent. Composite preview stacks enabled overlays on one 1280 × 720 scene backdrop, including an optional local image, without adding provider connections or changing actual source URLs. Preview settings and backdrops are local; OBS retains its own source dimensions and scene transforms. **Copy Stage URL** additionally exports the enabled layers as one transparent browser-source snapshot; see [Unified stage snapshot](docs/stage-source.md) for the current composition and synchronization boundaries.
 
 Broadcast safe margins, independent artwork filtering and coordinated live cues are available across supported views. See [Studio and cross-view guides](docs/index.md#studio-and-cross-view).
 
 ## Project status
 
-Early preview (v0.1.0; version unchanged). The December 3–4 development checkpoint includes 1,046 passing tests across 201 files, TypeScript, normal/hosted and Pages/portable builds, and controlled Chromium feature smokes. See [development update](docs/development-update-2026-12-04.md). Local relay and browser behavior have existing automated and Chromium verification, including documented real-provider checks. Isolated Linux OBS software-rendered CEF checks cover selected browser-source paths; other OSs, hardware-accelerated CEF and sustained real-world high-volume operation remain unqualified. The screenshots above were captured from the actual browser editor with synthetic fixtures, not live-stream footage.
+Early preview (v0.1.0). Browser sources are the normal streaming path. The optional native Linux chat source is experimental; provider capabilities and browser/OBS compatibility vary. The screenshots above were captured from the actual browser editor with synthetic fixtures, not live-stream footage.
 
 ## Advanced setup and behavior
 
@@ -415,17 +459,33 @@ Free built-in Power-ups have no documented delivery in the selected EventSub tra
 
 Chat Content and Capacity include independent artwork filtering and readable message pacing. Wall Placement offers an optional camera/HUD exclusion region, with physics projection and clipping; Wall Artwork has independent provider/Unicode controls. Chat Typography provides font weights, letter spacing, legibility presets, timestamp locales and mixed-script wrapping. See [Chat guides](docs/index.md#chat) and [Emote Wall guides](docs/index.md#emote-wall).
 
+### Optional local OBS scene automation
+
+Map program scenes to existing named profiles and optionally pause the Events queue during a break scene. The local relay uses read-only OBS WebSocket v5 and keeps authentication server-side. See [local OBS scene-aware profiles](docs/obs-scenes.md).
+
+### Local moderator pins
+
+Events sources can optionally display staff-authored `!pin text` / `!unpin` announcements when no native pin is observed. Enable both pin controls in Events Presentation. See [local moderator pin commands](docs/local-pins.md).
+
+### Local control dock
+
+Opt into a named local source target and control alert playback, audio mute, overlay clearing and configured trigger tests from an OBS custom dock or local HTTP buttons. See [local action protocol](docs/local-actions.md).
+
+### Extended trigger recipes
+
+Chat and Wall trigger rules support explicit numeric event thresholds, custom cooldowns, VIP/subscriber permissions and synthesized chime pairing. For example, `cheer >= 500 -> confetti cd:20s sound:arcade 8s`. Use `style:paper`, `style:phosphor` or `palette:Synthwave84` for temporary appearance swaps that restore the latest saved settings, and `art:emotes` on confetti/rain to use the triggering message’s artwork. Use `chorus:5 -> confetti art:emotes 6s` to react to five distinct viewers sharing an emote. Priority arbitration protects active provider celebrations from viewer and staff commands. See [trigger syntax and audio ownership](docs/overlay-triggers.md).
+
 ### Capture, accessibility and coordinated effects
 
 Each source supports action/title-safe margins and bottom clearance. Chat and Events offer crisp capture presentation and optional accessible companion announcements. Colorway status shapes distinguish states without relying exclusively on color. Matching nonzero choreography groups coordinate authorized live Wall cues with Chat, Avatars and Events in the same browser partition. See [cross-view guides](docs/index.md#studio-and-cross-view).
 
 ## Documentation
 
-- [Complete documentation index](docs/index.md) — guides by workspace, hosting, development and provenance.
-- [Settings and URL reference](docs/options-reference.md) — defaults, ranges and accepted values for all 214 editor settings.
-- [Technical reference](TECHNICAL.md) — current runtime architecture and historical checkpoints.
-- [December 4 development update](docs/development-update-2026-12-04.md) — accumulated features, qualification and remaining limitations.
-- [Distribution and release readiness](docs/release-readiness.md) — licensing, source export and publication boundaries.
+- [Complete documentation index](docs/index.md) — guides by workspace, hosting and integration.
+- [Settings and URL reference](docs/options-reference.md) — defaults, ranges and accepted values for editor settings.
+- [Technical reference](TECHNICAL.md) — runtime architecture and integration boundaries.
+- [Experimental native OBS chat](docs/native-chat-source.md) — source properties, build/test guide, architecture and limitations.
+- [Distribution and release readiness](docs/release-readiness.md) — licensing and source distribution.
 
 ## License
 
@@ -433,4 +493,4 @@ Overlay Kit's original project material is **source-available under the [Elastic
 
 Streamers may use and self-host it on monetized streams. You may modify and redistribute covered software subject to ELv2, including keeping licensing and attribution notices and identifying modified copies. Providing others with substantial Overlay Kit functionality as a hosted or managed service is not permitted under ELv2, even if that service is free. Separate commercial licensing requires written permission from the relevant rights holder.
 
-The source release does not bundle third-party npm implementation code; the normal installation fetches pinned packages directly. See [NOTICE](NOTICE) for project attribution and third-party boundaries, [third-party notices](THIRD_PARTY_NOTICES.txt) for dependency license texts, and [release readiness](docs/release-readiness.md) for distribution verification. Third-party dependencies, platform artwork and remote cosmetics retain their own terms; this license does not grant rights to those materials. The full license text governs in case of any discrepancy.
+The source release does not bundle third-party npm implementation code; the normal installation fetches pinned packages directly. See [NOTICE](NOTICE) for project attribution and third-party boundaries, [third-party notices](THIRD_PARTY_NOTICES.txt) for dependency license texts, and [release readiness](docs/release-readiness.md) for source distribution guidance. Third-party dependencies, platform artwork and remote cosmetics retain their own terms; this license does not grant rights to those materials. The full license text governs in case of any discrepancy.

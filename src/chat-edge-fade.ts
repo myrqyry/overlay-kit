@@ -36,13 +36,13 @@ const alpha=(n:number)=>n<=0?'transparent':n>=1?'#000':`rgba(0, 0, 0, ${fmt(n)})
 /** Keep the original two-stop gradient byte-for-byte for legacy settings.
  * Distances in pixels shrink proportionally when the canvas is narrower. */
 export function createChatEdgeMask(settings:ChatEdgeFadeSettings & {
-  layout?:'stack'|'strip'|'spotlight';vertical?:'top'|'bottom';
+  layout?:'stack'|'strip'|'spotlight'|'danmaku';vertical?:'top'|'bottom';
 }):{edge:Edge;image:string}{
   const pixels=settings.edgeFadeUnit==='pixels';
   const distance=pixels?bounded(settings.edgeFadePixels,0,1200,120):bounded(settings.edgeFade,0,40,0);
   const opacity=bounded(settings.edgeFadeOpacity,0,100,0)/100;
   if(!distance||opacity===1||settings.layout==='spotlight')return {edge:'none',image:''};
-  const edge=settings.layout==='strip'?'left':settings.vertical==='top'?'bottom':'top';
+  const edge=(settings.layout==='strip'||settings.layout==='danmaku')?'left':settings.vertical==='top'?'bottom':'top';
   const direction=edge==='left'?'to right':edge==='bottom'?'to top':'to bottom';
   const hold=bounded(settings.edgeFadeHold,0,90,0)/100;
   const style=settings.edgeFadeStyle??'linear';
@@ -72,7 +72,7 @@ export function createChatEdgeMask(settings:ChatEdgeFadeSettings & {
 }
 
 type Pattern=Exclude<EdgeFadePattern,'none'>;
-type LayoutEdgeSettings=ChatEdgeFadeSettings & {layout?:'stack'|'strip'|'spotlight';vertical?:'top'|'bottom'};
+type LayoutEdgeSettings=ChatEdgeFadeSettings & {layout?:'stack'|'strip'|'spotlight'|'danmaku';vertical?:'top'|'bottom'};
 interface EdgeTreatment {
   edge:Edge;
   image:string;

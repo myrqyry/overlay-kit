@@ -1,3 +1,4 @@
+import type {AudienceEnvelope} from './audience-envelope';
 import {projectInlineParts,type RichSocialSignal} from './event-inline-evidence';
 /** Lossless-enough presentation projection from the *real* Chatbus event contract.
  * No raw wire payloads, platform auth, or transport behavior escape this seam. */
@@ -5,6 +6,7 @@ import { toSocialSignal, type ChatEvent } from '@myrqyry/chatbus';
 import { fromChatbus, type DisplayMessage, type DisplayBadge, type DisplayNamePaint } from './chatbus';
 
 export type OverlayLiveEvent =
+  | { type: 'audience'; envelope:AudienceEnvelope }
   | { type: 'message'; message: DisplayMessage; replay?:true }
   | { type: 'badges'; messageId:string; badges:DisplayBadge[] }
   | { type: 'identity'; messageId:string; badges?:DisplayBadge[]; namePaint?:DisplayNamePaint|null }
@@ -50,7 +52,7 @@ export function fromChatbusEvent(event: ChatEvent): OverlayLiveEvent | null {
 export function fromChatbusSignal(event:ChatEvent,receivedAtMs=Date.now()):
   {type:'signal';signal:RichSocialSignal} {
   const signal:RichSocialSignal=toSocialSignal(event,{receivedAtMs});
-  if(event.message&&event.message.platform===event.platform&&(!event.channelName||!event.message.channelName||event.channelName.toLowerCase()===event.message.channelName.toLowerCase())){
+  if(event.message&&event.message.platform===event.platform&&(!event.channelName||!event.message.channelName||(event.platform==='youtube'?event.channelName===event.message.channelName:event.channelName.toLowerCase()===event.message.channelName.toLowerCase()))){
     if(['subscription','gift-subscription','raid','cheer','donation','reward-redemption','follow','shoutout','ad-break'].includes(event.type)){
       const parts=projectInlineParts(event.message,signal.message?.text??'',240);
       if(parts)signal.quoteParts=parts;

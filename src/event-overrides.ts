@@ -9,21 +9,21 @@ export type EventAccent = 'theme'|'mint'|'amber'|'rose'|'violet'|'monochrome';
 export type EventFamily = 'system'|'rounded'|'mono'|'serif';
 export type EventEntrance =
   'rise'|'pop'|'sweep'|'unfold'|'flip'|'spring'|
-  'blur-focus'|'curtain-wipe'|'glitch-split'|'dissolve'|'split-flap'|'fold-collapse'|'none'|'slide'|'slide-right'|'drop'|'scale'|'drift'|'unfurl'|'soft-land'|'wave'|'twist'|'fade'|'spin'|'color-bloom'|'prism-reveal'|'pigment-wash';
+  'blur-focus'|'curtain-wipe'|'glitch-split'|'dissolve'|'split-flap'|'fold-collapse'|'none'|'slide'|'slide-right'|'drop'|'scale'|'drift'|'unfurl'|'soft-land'|'wave'|'twist'|'fade'|'spin'|'color-bloom'|'prism-reveal'|'pigment-wash' | 'iris-open' | 'diagonal-reveal' | 'rubber-stamp';
 export type EventExit =
   'none'|'fade'|'sink'|'shrink'|'flip'|'spring'|
-  'blur-out'|'curtain-close'|'glitch-split'|'dissolve'|'split-flap'|'fold-collapse'|'slide-left'|'slide-right'|'float-away'|'tuck'|'wave'|'twist'|'drift'|'spin'|'color-drain'|'prism-dissolve'|'afterglow'|'lift'|'tumble';
+  'blur-out'|'curtain-close'|'glitch-split'|'dissolve'|'split-flap'|'fold-collapse'|'slide-left'|'slide-right'|'float-away'|'tuck'|'wave'|'twist'|'drift'|'spin'|'color-drain'|'prism-dissolve'|'afterglow'|'lift'|'tumble' | 'iris-close' | 'diagonal-wipe' | 'rubber-peel';
 
 export const EVENT_STYLES: readonly EventStyle[] = ['soft','paper','minimal','chat-paper','phosphor','cut-paper','ink-wash','holo-foil'];
 export const EVENT_ACCENTS: readonly EventAccent[] = ['theme','mint','amber','rose','violet','monochrome'];
 export const EVENT_FAMILIES: readonly EventFamily[] = ['system','rounded','mono','serif'];
 export const EVENT_ENTRANCES: readonly EventEntrance[] = [
   'rise','pop','sweep','unfold','flip','spring',
-  'blur-focus','curtain-wipe','glitch-split','dissolve','split-flap','fold-collapse','none','slide','slide-right','drop','scale','drift','unfurl','soft-land','wave','twist','fade','spin','color-bloom','prism-reveal','pigment-wash',
+  'blur-focus','curtain-wipe','glitch-split','dissolve','split-flap','fold-collapse','none','slide','slide-right','drop','scale','drift','unfurl','soft-land','wave','twist','fade','spin','color-bloom','prism-reveal','pigment-wash','iris-open','diagonal-reveal','rubber-stamp',
 ];
 export const EVENT_EXITS: readonly EventExit[] = [
   'none','fade','sink','shrink','flip','spring',
-  'blur-out','curtain-close','glitch-split','dissolve','split-flap','fold-collapse','slide-left','slide-right','float-away','tuck','wave','twist','drift','spin','color-drain','prism-dissolve','afterglow','lift','tumble',
+  'blur-out','curtain-close','glitch-split','dissolve','split-flap','fold-collapse','slide-left','slide-right','float-away','tuck','wave','twist','drift','spin','color-drain','prism-dissolve','afterglow','lift','tumble','iris-close','diagonal-wipe','rubber-peel',
 ];
 
 /** Settings that a type or tier override may replace. Base values come from

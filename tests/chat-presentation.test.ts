@@ -47,11 +47,12 @@ describe('chat presentation additions',()=>{
   const root=document.createElement('div'),feed=createChatFeed(root,{showTimestamp:true,timestampFormat:'relative',ttlMs:60000,exit:'none'});
   try{
    feed.receive(msg);feed.receive({...msg,id:'two'});
-   expect(vi.getTimerCount()).toBe(3);
+   // One scene expiry deadline plus one shared relative timestamp clock.
+   expect(vi.getTimerCount()).toBe(2);
    vi.advanceTimersByTime(3000);
    expect(root.querySelector('time')?.textContent).toBe('3s ago');
-   feed.configure({showTimestamp:false});feed.refreshAppearance();expect(vi.getTimerCount()).toBe(2);
-   feed.configure({showTimestamp:true});feed.refreshAppearance();expect(vi.getTimerCount()).toBe(3);
+   feed.configure({showTimestamp:false});feed.refreshAppearance();expect(vi.getTimerCount()).toBe(1);
+   feed.configure({showTimestamp:true});feed.refreshAppearance();expect(vi.getTimerCount()).toBe(2);
    feed.clear();expect(vi.getTimerCount()).toBe(0);
    feed.receive(msg);expect(vi.getTimerCount()).toBe(2);
   }finally{feed.dispose();expect(vi.getTimerCount()).toBe(0);vi.useRealTimers();}

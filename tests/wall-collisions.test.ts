@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { advanceWallCollisions, createWallCollisions, type CollisionBody } from '../src/wall-collisions';
+import { advanceWallCollisions, wallLensProjection, createWallCollisions, type CollisionBody } from '../src/wall-collisions';
 import { createEmoteWall } from '../src/views';
-import { DEFAULT_OPTIONS, normalizeOptions, readOptions, writeOptions, OPTION_DEFINITIONS } from '../src/options';
+import { DEFAULT_OPTIONS, normalizeOptions, readOptions, writeOptions, OPTION_DEFINITIONS, isOptionApplicable } from '../src/options';
 import type { DisplayMessage } from '../src/chatbus';
 
 const packet=(id:string):DisplayMessage=>({
@@ -250,4 +250,229 @@ it('reads geometry only on invalidation, including delayed artwork, resize and r
     field.setEnabled(false);
     expect(observed.size).toBe(0);
   }finally{field.dispose();}
+});
+
+describe('gravity and sticky-wall physics',()=>{
+  it('accelerates downward, rebounds with energy loss, and settles on the floor',()=>{
+    const a=body(40,20,0,0,30,20);
+    advanceWallCollisions([a],200,160,.05,null,'gravity');
+    expect(a.vy).toBeGreaterThan(0);
+    expect(a.y).toBeGreaterThan(20);
+    let rebound=false;
+    for(let i=0;i<360;i++){
+      advanceWallCollisions([a],200,160,1/60,null,'gravity');
+      if(a.vy<0)rebound=true;
+      expect(a.y).toBeLessThanOrEqual(140);
+    }
+    expect(rebound).toBe(true);
+    expect(a.y).toBeCloseTo(140,1);
+    expect(Math.abs(a.vy)).toBeLessThan(1);
+  });
+  it('rushes along depth, splats in place on the lens, holds and slides downward',()=>{
+    const a=body(85,25,0,0,30,20);
+    advanceWallCollisions([a],400,300,.05,null,'fling-stick');
+    expect(a.lens?.z).toBeLessThan(0);
+    const initial=wallLensProjection(a,400,300,null);
+    expect(initial.sx).toBeLessThan(.5);
+    for(let i=0;i<9;i++)advanceWallCollisions([a],400,300,.05,null,'fling-stick');
+    expect(a.lens?.z).toBe(0);
+    expect(a.lens?.phase).toBe('impact');
+    const impact=wallLensProjection(a,400,300,null);
+    expect(impact.sx).toBeGreaterThan(2);
+    expect(impact.sx).toBeGreaterThan(impact.sy);
+    expect(a.x).toBeCloseTo(85,1);
+    const y=a.y;
+    for(let i=0;i<4;i++)advanceWallCollisions([a],400,300,.05,null,'fling-stick');
+    expect(a.y).toBeCloseTo(y,1);
+    for(let i=0;i<30;i++)advanceWallCollisions([a],400,300,.05,null,'fling-stick');
+    expect(a.lens?.phase).toBe('slide');
+    expect(a.x).toBeCloseTo(85,1);
+    expect(a.y).toBeGreaterThan(y+20);
+    const projected=wallLensProjection(a,400,300,null);
+    expect(projected.rect.y+projected.rect.height).toBeLessThanOrEqual(300.01);
+  });
+  it('keeps physical modes outside the camera exclusion and within actual sprite bounds',()=>{
+    const obstacle={x:70,y:55,width:45,height:40};
+    for(const mode of ['gravity','fling-stick'] as const){
+      const a=body(90,10,0,240,25,25);
+      for(let i=0;i<100;i++){
+        advanceWallCollisions([a],200,160,.05,obstacle,mode);
+        expect(a.x).toBeGreaterThanOrEqual(0);
+        expect(a.y).toBeLessThanOrEqual(135);
+        const r=mode==='fling-stick'?wallLensProjection(a,200,160,obstacle).rect:a;
+        expect(r.x<115&&r.x+r.width>70&&r.y<95&&r.y+r.height>55).toBe(false);
+      }
+    }
+  });
+  it('selects both paths through the existing manifest and switches without another frame owner',()=>{
+    const clock=frameClock();
+    const root=document.createElement('div');
+    Object.defineProperties(root,{clientWidth:{value:400},clientHeight:{value:280}});
+    const wall=createEmoteWall(root,{motion:'gravity',maxActive:3,ttlMs:60000});
+    try{
+      for(const motion of ['gravity','fling-stick'] as const){
+        expect(readOptions('?'+writeOptions(normalizeOptions({...DEFAULT_OPTIONS,motion}),'wall'),'wall').motion).toBe(motion);
+      }
+      wall.receive(packet('physics'));
+      const item=root.querySelector<HTMLElement>('[data-wall-item]')!;
+      Object.defineProperties(item,{offsetWidth:{value:50},offsetHeight:{value:40},offsetLeft:{value:100},offsetTop:{value:20}});
+      clock.step(16);clock.step(32);
+      expect(item.style.translate).not.toBe('');
+      expect(clock.pending()).toBe(1);
+      wall.configure({motion:'fling-stick'});
+      clock.step(48);clock.step(64);
+      expect(item.dataset.motion).toBe('fling-stick');
+      expect(Number.parseFloat(item.style.scale)).toBeLessThan(1);
+      expect(Number.parseInt(item.style.zIndex)).toBeGreaterThanOrEqual(0);
+      expect(Number.parseInt(item.style.zIndex)).toBeLessThan(12);
+      expect(clock.pending()).toBe(1);
+      wall.configure({motion:'still'});
+      expect(item.style.scale).toBe('');
+      expect(item.style.zIndex).toBe('');
+      expect(item.style.translate).toBe('');
+      expect(clock.pending()).toBe(0);
+    }finally{wall.dispose();}
+  });
+});
+
+describe('reverse depth fling',()=>{
+  it('starts in the foreground, recedes along Z, sticks to the back plane and slides down',()=>{
+    const a=body(85,45,0,0,30,20);
+    advanceWallCollisions([a],400,300,.01,null,'fling-away');
+    expect(wallLensProjection(a,400,300).sx).toBeGreaterThan(1.5);
+    const center=a.x+a.width/2;
+    for(let i=0;i<10;i++)advanceWallCollisions([a],400,300,.05,null,'fling-away');
+    expect(a.lens?.z).toBe(-1);
+    expect(a.lens?.phase).toBe('impact');
+    expect(wallLensProjection(a,400,300).sx).toBeLessThan(.5);
+    expect(a.x+a.width/2).toBe(center);
+    const y=a.y;
+    for(let i=0;i<4;i++)advanceWallCollisions([a],400,300,.05,null,'fling-away');
+    expect(a.y).toBe(y);
+    for(let i=0;i<180;i++)advanceWallCollisions([a],400,300,.05,null,'fling-away');
+    expect(a.lens?.phase).toBe('slide');
+    const rect=wallLensProjection(a,400,300).rect;
+    expect(rect.y+rect.height).toBeCloseTo(300,1);
+    expect(a.x+a.width/2).toBe(center);
+  });
+  it('round-trips the reverse direction and resets existing sprites when flipped',()=>{
+    const settings=normalizeOptions({...DEFAULT_OPTIONS,motion:'fling-away'});
+    expect(readOptions('?'+writeOptions(settings,'wall'),'wall').motion).toBe('fling-away');
+    expect(DEFAULT_OPTIONS.motion).toBe('float');
+    const clock=frameClock();
+    const root=document.createElement('div');
+    Object.defineProperties(root,{clientWidth:{value:400},clientHeight:{value:280}});
+    const wall=createEmoteWall(root,{motion:'fling-stick',maxActive:3,ttlMs:60000});
+    try{
+      wall.receive(packet('reverse'));
+      const item=root.querySelector<HTMLElement>('[data-wall-item]')!;
+      Object.defineProperties(item,{offsetWidth:{value:50},offsetHeight:{value:40},offsetLeft:{value:100},offsetTop:{value:80}});
+      clock.step(16);clock.step(32);
+      expect(Number.parseFloat(item.style.scale)).toBeLessThan(1);
+      wall.configure({motion:'fling-away'});
+      clock.step(48);
+      expect(Number.parseFloat(item.style.scale)).toBeGreaterThan(1.5);
+      expect(clock.pending()).toBe(1);
+      wall.configure({motion:'still'});
+      expect(item.style.scale).toBe('');
+      expect(item.style.zIndex).toBe('');
+      expect(clock.pending()).toBe(0);
+    }finally{wall.dispose();}
+  });
+});
+
+describe('custom wall motion modifiers',()=>{
+  const custom={wallMotionPath:'corkscrew',wallDepthDirection:'toward',wallMotionMaterial:'rubber',wallImpact:'stick'} as const;
+  it('round-trips each independent modifier and preserves the default legacy path',()=>{
+    const defaults=normalizeOptions({motion:'custom'});
+    expect(defaults).toMatchObject({...custom,wallSpeed:1});
+    for(const key of Object.keys(custom) as (keyof typeof custom)[]){
+      expect(isOptionApplicable(key,defaults)).toBe(true);
+      expect(isOptionApplicable(key,DEFAULT_OPTIONS)).toBe(false);
+    }
+    expect(isOptionApplicable('wallDistance',defaults)).toBe(false);
+    const input=normalizeOptions({...defaults,wallMotionPath:'straight',wallDepthDirection:'away',wallMotionMaterial:'rigid',wallImpact:'bounce'});
+    expect(readOptions('?'+writeOptions(input,'wall'),'wall')).toMatchObject({motion:'custom',wallMotionPath:'straight',wallDepthDirection:'away',wallMotionMaterial:'rigid',wallImpact:'bounce'});
+    expect(DEFAULT_OPTIONS.motion).toBe('float');
+  });
+  it('travels around a two-axis helix during the depth approach and sticks at the original center',()=>{
+    const a=body(180,130,0,0,40,30);
+    const points=[];
+    for(let i=0;i<17;i++){
+      advanceWallCollisions([a],500,400,.05,null,'custom',1,custom);
+      points.push(wallLensProjection(a,500,400,null,custom));
+    }
+    const xs=points.map(p=>p.rect.x+p.rect.width/2),ys=points.map(p=>p.rect.y+p.rect.height/2);
+    expect(Math.min(...xs)).toBeLessThan(190);
+    expect(Math.max(...xs)).toBeGreaterThan(210);
+    expect(Math.min(...ys)).toBeLessThan(135);
+    expect(Math.max(...ys)).toBeGreaterThan(155);
+    expect(a.lens?.phase).toBe('impact');
+    const hit=points.at(-1)!;
+    expect(hit.sx).toBeGreaterThan(hit.sy*1.4);
+    expect(hit.rect.x+hit.rect.width/2).toBeCloseTo(200,1);
+    const y=a.y;
+    for(let i=0;i<4;i++)advanceWallCollisions([a],500,400,.05,null,'custom',1,custom);
+    expect(a.y).toBe(y);
+    for(let i=0;i<40;i++)advanceWallCollisions([a],500,400,.05,null,'custom',1,custom);
+    expect(a.y).toBeGreaterThan(y+20);
+  });
+  it('recombines straight, away, rigid and bounce without sticky hold',()=>{
+    const mods={wallMotionPath:'straight',wallDepthDirection:'away',wallMotionMaterial:'rigid',wallImpact:'bounce'} as const;
+    const a=body(180,130,0,0,40,30);
+    advanceWallCollisions([a],500,400,.05,null,'custom',1,mods);
+    const start=wallLensProjection(a,500,400,null,mods);
+    expect(start.sx).toBeGreaterThan(1);
+    for(let i=0;i<8;i++)advanceWallCollisions([a],500,400,.05,null,'custom',1,mods);
+    expect(a.lens?.z).toBe(-1);
+    const hit=wallLensProjection(a,500,400,null,mods);
+    expect(hit.sx).toBeCloseTo(hit.sy,5);
+    advanceWallCollisions([a],500,400,.05,null,'custom',1,mods);
+    expect(a.lens?.z).toBeGreaterThan(-1);
+    for(let i=0;i<50;i++)advanceWallCollisions([a],500,400,.05,null,'custom',1,mods);
+    expect(a.lens?.z).toBe(-1);
+    expect(a.y).toBe(130);
+  });
+  it('updates the custom direction in place and releases all transforms on mode change',()=>{
+    const clock=frameClock();
+    const root=document.createElement('div');
+    Object.defineProperties(root,{clientWidth:{value:500},clientHeight:{value:400}});
+    const wall=createEmoteWall(root,{motion:'custom',...custom,ttlMs:60000});
+    try{
+      wall.receive(packet('custom'));
+      const item=root.querySelector<HTMLElement>('[data-wall-item]')!;
+      Object.defineProperties(item,{offsetWidth:{value:50},offsetHeight:{value:40},offsetLeft:{value:180},offsetTop:{value:130}});
+      clock.step(16);clock.step(32);
+      expect(Number.parseFloat(item.style.scale)).toBeLessThan(1);
+      wall.configure({wallDepthDirection:'away',wallMotionPath:'straight',wallMotionMaterial:'rigid',wallImpact:'bounce'});
+      clock.step(48);
+      expect(Number.parseFloat(item.style.scale)).toBeGreaterThan(1.5);
+      expect(clock.pending()).toBe(1);
+      wall.configure({motion:'still'});
+      expect(item.style.scale).toBe('');
+      expect(item.style.translate).toBe('');
+      expect(item.style.zIndex).toBe('');
+      expect(clock.pending()).toBe(0);
+    }finally{wall.dispose();}
+  });
+});
+
+it('keeps every custom combination bounded and deterministic around a reserved camera region',()=>{
+  const obstacle={x:125,y:70,width:115,height:90};
+  for(const wallMotionPath of ['straight','corkscrew'] as const)
+  for(const wallDepthDirection of ['toward','away'] as const)
+  for(const wallMotionMaterial of ['rigid','rubber'] as const)
+  for(const wallImpact of ['stick','bounce'] as const){
+    const mods={wallMotionPath,wallDepthDirection,wallMotionMaterial,wallImpact};
+    const a=body(110,65,0,0,64,40),b={...a};
+    for(let i=0;i<110;i++){
+      for(const sprite of [a,b])advanceWallCollisions([sprite],320,240,.05,obstacle,'custom',1,mods);
+      const p=wallLensProjection(a,320,240,obstacle,mods),r=p.rect;
+      expect(p).toEqual(wallLensProjection(b,320,240,obstacle,mods));
+      expect(r.x).toBeGreaterThanOrEqual(0);expect(r.y).toBeGreaterThanOrEqual(0);
+      expect(r.x+r.width).toBeLessThanOrEqual(320.001);expect(r.y+r.height).toBeLessThanOrEqual(240.001);
+      expect(r.width>0&&r.height>0&&r.x<240&&r.x+r.width>125&&r.y<160&&r.y+r.height>70).toBe(false);
+    }
+    expect(a.lens?.phase).toBe(wallImpact==='stick'?'slide':'rest');
+  }
 });

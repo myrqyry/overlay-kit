@@ -1,5 +1,8 @@
+import type {WallMotionModifiers} from './wall-motion-modifiers';
+import {createFrameIngestion} from './frame-ingestion';
 import {prefersReducedMotion} from './reduced-motion';
 import {normalizeWallSafeZone,projectWallSafeZone,outsideWallZone,wallZoneClip,type WallRect} from './wall-exclusion';
+import {createChatDanmaku} from './chat-danmaku';
 import {createChatPacer} from './chat-pacing';
 import {createChatGeometryBatch} from './chat-geometry-batch';
 import {createRelativeChatClock} from './chat-time';
@@ -16,7 +19,7 @@ import { captureDeletionFrame, chooseDeletionVisual, mountDeletionGhost, type Ch
 import { startWallExit, type WallEntrance, type WallExit } from './wall-motion';
 import { createRecursiveField,type RecursiveTrailSettings } from './wall-recursion';
 import { createConstellationField } from './wall-constellation';
-import { createWallCollisions } from './wall-collisions';
+import { createWallCollisions, isWallPhysicsMode } from './wall-collisions';
 import { mountEchoPrint } from './wall-echo';
 import { canFragmentArtwork, isCinematicEntrance, isCinematicExit, mountCinematicEntrance } from './wall-cinematics';
 import { createChatReflow } from './chat-reflow';
@@ -25,6 +28,8 @@ import { applyWallStylePack } from './wall-style-packs';
 import { applyWallAesthetics,normalizeWallColor,normalizeWallFinish,type WallColor,type WallFinish } from './wall-aesthetics';
 
 export interface ViewSettings {
+  /** Browser-source frame admission; direct library callers stay synchronous by default. */
+  batching?:boolean;
   maxActive?: number;
   ttlMs?: number;
   overflow?: OverflowPolicy;
@@ -40,7 +45,8 @@ export interface MountedView {
 export interface ChatFeedSettings extends ViewSettings, ChatAppearance, ChatEdgeFadeSettings {
   align?: 'left' | 'center' | 'right';
   vertical?: 'top' | 'bottom';
-  layout?: 'stack' | 'strip' | 'spotlight';
+  layout?: 'stack' | 'strip' | 'spotlight' | 'danmaku';
+  danmakuSpeed?: number;
   stripRows?: 'single' | 'double';
   repeatMode?: 'off' | 'count' | 'refresh' | 'bump';
   repeatMatch?: RepeatMatch;
@@ -75,8 +81,8 @@ const matchingUser = (
 );
 const matchingSource=(sourceId:string|undefined,targetSourceId:string|undefined):boolean=>
   !targetSourceId || sourceId===targetSourceId;
-export type WallMotion = 'still' | 'float' | 'bounce' | 'burst' | 'orbit' | 'sway' | 'flutter' | 'collide';
-export interface EmoteWallSettings extends ViewSettings, RecursiveTrailSettings {
+export type WallMotion = 'still' | 'float' | 'bounce' | 'burst' | 'orbit' | 'sway' | 'flutter' | 'collide' | 'figure-eight' | 'pendulum' | 'zigzag' | 'gravity' | 'fling-stick' | 'fling-away' | 'custom';
+export interface EmoteWallSettings extends ViewSettings, RecursiveTrailSettings, Partial<WallMotionModifiers> {
   maxPerMessage?:number;
   maxDuplicatesPerMessage?:number;
   emojiService?: WallEmojiService;
@@ -339,14 +345,15 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
     root.dataset.uniformMessageWidth=String(widthCap>0 && state.uniformMessageWidth===true);
     const padding = clamp(state.padding ?? 18, 0, 90, 18);
     root.style.padding = padding + 'px';
+    root.style.setProperty('--danmaku-padding',padding+'px');
     // OBS sources are viewport-sized. Reserve the canvas padding, bubble
     // padding and the always-present identity header before allocating
     // height to an oversized emote. Small sources must retain legible text.
-    if (layout === 'strip') {
+    if (layout === 'strip' || layout === 'danmaku') {
       const header = newLine ? Math.ceil(clamp(state.fontSize ?? 20, 8, 90, 20)
         * clamp(state.lineHeight ?? 1.45, 1, 2.5, 1.45)) + 4 : 0;
       root.style.setProperty('--chat-emote-height-limit',
-        `max(12px, calc(var(--broadcast-safe-height, 100dvh) - ${2 * padding + 12 + header}px))`);
+        `max(12px, calc(var(--broadcast-safe-height, var(--source-viewport-height, 100dvh)) - ${2 * padding + 12 + header}px))`);
     } else root.style.removeProperty('--chat-emote-height-limit');
     root.style.boxSizing = 'border-box';
     const supportsPattern=typeof CSS==='undefined'||typeof CSS.supports!=='function'||CSS.supports('mask-composite','intersect');
@@ -420,7 +427,7 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
   const sceneCapacity = () => layoutSettings.layout === 'spotlight' ? 1 : desiredMaxActive;
   applyLayout(layoutSettings);
   const reflow = createChatReflow(root, {
-    enabled: settings.smoothReflow ?? false,
+    enabled: settings.layout!=='danmaku' && (settings.smoothReflow ?? false),
     durationMs: settings.reflowMs ?? 240,
   });
   let pruneFrame: number | undefined;
@@ -449,6 +456,14 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
   };
   const resizePool=createResizePool();
   const stopPruneResize=resizePool.subscribe([root],schedulePrune);
+  const danmaku=createChatDanmaku(root,id=>{scene.remove(id);});
+  const configureDanmaku=()=>danmaku.configure({
+    enabled:layoutSettings.layout==='danmaku',
+    speed:clamp(layoutSettings.danmakuSpeed??1,.5,4,1),
+    padding:clamp(layoutSettings.padding??18,0,90,18),
+    gap:clamp(layoutSettings.spacing??8,0,40,8),
+    bottom:layoutSettings.vertical!=='top',
+  });
   const scene = createScene<DisplayMessage>({
     beforeDomChange: reflow.beforeChange,
     afterDomChange: () => { reflow.afterChange(); schedulePrune(); },
@@ -461,9 +476,11 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
         resolveMention(msg,identity)};
       if (renderMessage) {
         const mounted=renderMessage(msg,current);
-        return {...mounted,dispose:()=>{releaseGroup(msg.id);mounted.dispose?.();}};
+        const release=danmaku.add(msg.id,mounted.element);
+        return {...mounted,dispose:()=>{release();releaseGroup(msg.id);mounted.dispose?.();},exit:done=>{if(layoutSettings.layout==='danmaku'||!mounted.exit){done();return;}return mounted.exit(done);}};
       }
       const element = createChatMessageElement(msg, current);
+      const release=danmaku.add(msg.id,element);
       trackTimestamp(element,msg);
       watchMentions(msg,element);
       observeFloatingNameplateNotch(element,resizePool,()=>geometry.invalidate(element));
@@ -477,21 +494,23 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
       rowPresentation.set(element,{applied:appearance,stopMotion});
       return {
         element,
-        dispose: () => {untrackTimestamp(element);rowPresentation.delete(element);geometry.remove(element);releaseGroup(msg.id);stopMotion();stopFloatingNameplateNotch(element);unregisterMentions(msg.id);},
+        dispose: () => {release();untrackTimestamp(element);rowPresentation.delete(element);geometry.remove(element);releaseGroup(msg.id);stopMotion();stopFloatingNameplateNotch(element);unregisterMentions(msg.id);},
         exit: (done: () => void) => {
           untrackTimestamp(element);
           stopScramble(); // Restore the real text before natural letter exit.
           stopTypewriter();
+          if(layoutSettings.layout==='danmaku'){done();return;}
           return startChatExit(element, current.exit ?? 'fade', current.exitMs ?? 260, done);
         },
       };
     },
   });
+  configureDanmaku();
   const removeModeratedMessage = (id: string): boolean => {
     let frame: ReturnType<typeof captureDeletionFrame> = null;
     let element: HTMLElement | null = null;
     const active = scene.snapshot().find(item => item.id === id);
-    const animate = deleteEffect !== 'none' && root.isConnected &&
+    const animate = layoutSettings.layout!=='danmaku' && deleteEffect !== 'none' && root.isConnected &&
       !prefersReducedMotion(root.ownerDocument.defaultView);
     if (active && animate) scene.patch(id, (_value, mounted) => {
       element = mounted;
@@ -520,10 +539,12 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
       geometry.invalidate(element);
     });
   };
+  const ingestion=createFrameIngestion(root,scene,settings.batching===true,message=>{syncMountedPaint(message);observeAuthor(message,scene);},geometry.flushNow);
   return {
     receive(message:DisplayMessage,priority=false){
-      if(disposed||scene.has(message.id)||aliases.has(message.id)||!pacer.accept(message,priority))return false;
+      if(disposed||scene.has(message.id)||ingestion.has(message.id)||aliases.has(message.id)||!pacer.accept(message,priority))return false;
       if((layoutSettings.repeatMode??'off')!=='off'){
+        ingestion.flush();
         const input=repeatInput(message);
         if(input){
           const observation=repeats.observe(input,id=>scene.has(id));
@@ -561,11 +582,10 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
           return accepted;
         }
       }
-      const accepted=scene.emit({id:message.id,value:message});
-      if(accepted){syncMountedPaint(message);observeAuthor(message,scene);}
-      return accepted;
+      return ingestion.emit({id:message.id,value:message});
     },
     configure(patch: ChatFeedSettings) {
+      ingestion.flush();
       if(patch.maxActive!==undefined)validateCapacity(patch.maxActive);
       if(patch.pacingRate!==undefined)pacer.configure(patch.pacingRate);
       if(patch.stylePack!==undefined && patch.stylePack!==root.dataset.chatStyle){
@@ -593,14 +613,16 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
         layoutSettings.newLineAfterUsername=patch.stripRows!=='single';
       }
       if (patch.maxActive !== undefined) desiredMaxActive = patch.maxActive;
+      reflow.configure({enabled:layoutSettings.layout!=='danmaku'&&(layoutSettings.smoothReflow??false)});
       applyLayout(layoutSettings);
+      configureDanmaku();
       schedulePrune();
       if (patch.renderMessage !== undefined) renderMessage = patch.renderMessage;
       if (patch.deleteEffect !== undefined) deleteEffect = patch.deleteEffect;
       if (patch.deleteMs !== undefined) deleteMs = clamp(patch.deleteMs, 120, 700, 350);
       if (deleteEffect === 'none') cancelAfterimages();
       reflow.configure({
-        ...(patch.smoothReflow !== undefined ? { enabled: patch.smoothReflow } : {}),
+        enabled:layoutSettings.layout!=='danmaku'&&(layoutSettings.smoothReflow??false),
         ...(patch.reflowMs !== undefined ? { durationMs: patch.reflowMs } : {}),
       });
       scene.configure({ ...patch, maxActive:sceneCapacity() });
@@ -625,12 +647,20 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
           resolveMentionColor:identity=>resolveMention(message,identity)});
         stopFloatingNameplateNotch(element);
         element.className=next.className;
+        const flightState=element.dataset.danmakuState;
+        const flightX=element.style.getPropertyValue('--danmaku-x');
+        const flightY=element.style.getPropertyValue('--danmaku-y');
         element.style.cssText=next.style.cssText;
         for(const attribute of Array.from(element.attributes)){
           if(attribute.name.startsWith('data-') && attribute.name!=='data-message-id')element.removeAttribute(attribute.name);
         }
         for(const attribute of Array.from(next.attributes)){
           if(attribute.name.startsWith('data-') && attribute.name!=='data-message-id')element.setAttribute(attribute.name,attribute.value);
+        }
+        if(flightState){
+          element.dataset.danmakuState=flightState;
+          element.style.setProperty('--danmaku-x',flightX);
+          element.style.setProperty('--danmaku-y',flightY);
         }
         element.dataset.messageId=message.id;
         element.replaceChildren(...Array.from(next.childNodes));
@@ -641,10 +671,11 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
         geometry.invalidate(element);
       });
     },
-    snapshot: scene.snapshot,
-    remove: (id:string)=>scene.remove(aliases.get(id)??id),
-    removeMessage(id: string) { return removeModeratedMessage(aliases.get(id)??id); },
+    snapshot(){ingestion.flush();return scene.snapshot();},
+    remove: (id:string)=>ingestion.remove(id)||scene.remove(aliases.get(id)??id),
+    removeMessage(id: string) { return ingestion.remove(id)||removeModeratedMessage(aliases.get(id)??id); },
     updateBadges(id:string,badges:readonly DisplayBadge[]) {
+      if(ingestion.patch(id,message=>{message.user.badges=[...badges];}))return true;
       return scene.patch(id,(message,element)=>{
         message.user.badges=[...badges];
         setChatBadgeImages(element,badges,appearance,message.user.color);
@@ -652,6 +683,11 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
       });
     },
     updateIdentity(id:string,identity:{badges?:readonly DisplayBadge[];namePaint?:DisplayNamePaint|null}) {
+      if(ingestion.patch(id,message=>{
+        if(identity.badges!==undefined)message.user.badges=[...identity.badges];
+        if(identity.namePaint===null)delete message.user.namePaint;
+        else if(identity.namePaint!==undefined)message.user.namePaint=identity.namePaint;
+      }))return true;
       return scene.patch(id,(message,element)=>{
         if(identity.badges!==undefined){
           message.user.badges=[...identity.badges];
@@ -670,6 +706,7 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
       });
     },
     removeUser(target: { sourceId?:string; userId?: string; username?: string }) {
+      ingestion.removeMatching(item=>matchingSource(item.value.sourceId,target.sourceId)&&matchingUser(item.value.user,target));
       forgetAuthor(target,scene);
       for (const [id, ghost] of afterimages) {
         if (matchingSource(ghost.sourceId,target.sourceId) && matchingUser(ghost.user, target)) cancelGhost(id);
@@ -678,6 +715,7 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
         (matchingUser(item.value.user,target)||[...(grouped.get(item.id)?.members.values()??[])].some(user=>matchingUser(user,target))));
     },
     removeSource(sourceId:string){
+      ingestion.removeMatching(item=>item.value.sourceId===sourceId);
       for(const [id,ghost] of afterimages)if(ghost.sourceId===sourceId)cancelGhost(id);
       scene.removeMatching(item=>item.value.sourceId===sourceId);
       const scope=sourceId.toLocaleLowerCase('en-US').slice(0,200);
@@ -685,15 +723,17 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
       aliasesById.delete(scope);
     },
     clear() {
+      ingestion.clear();
       pacer.clear();
       cancelAfterimages();
       reflow.configure({ enabled:false });
       scene.clear();repeats.clear();grouped.clear();aliases.clear();
       knownColors.clear();aliasesById.clear();waitingMentions.clear();watchedByRow.clear();
-      reflow.configure({ enabled: layoutSettings.smoothReflow ?? false });
+      reflow.configure({ enabled: layoutSettings.layout!=='danmaku'&&(layoutSettings.smoothReflow??false) });
     },
     dispose() {
       disposed=true;
+      ingestion.dispose();
       pacer.clear();
       relativeClock.dispose();
       geometry.dispose();
@@ -702,7 +742,7 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
       stopPruneResize();
       appliedStyle.dispose();
       cancelAfterimages();
-      scene.dispose();repeats.clear();grouped.clear();aliases.clear();
+      scene.dispose();danmaku.dispose();repeats.clear();grouped.clear();aliases.clear();
       knownColors.clear();aliasesById.clear();waitingMentions.clear();watchedByRow.clear();
       for (const stop of [...activeScrambles]) stop();
       for (const stop of [...activeTypewriters]) stop();
@@ -757,10 +797,12 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
   const collisions = createWallCollisions(root,resizePool);
   collisions.setSafeZone(zone);
   collisions.setSpeed(speed);
+  collisions.setModifiers(settings);
   const recursion=createRecursiveField(root,resizePool,settings);
   recursion.setEnabled(fieldMode==='recursion');
   const specialField=()=>fieldMode==='constellation'||recursion.active;
-  collisions.setEnabled(motion === 'collide' && !specialField());
+  if(isWallPhysicsMode(motion))collisions.setMode(motion);
+  collisions.setEnabled(isWallPhysicsMode(motion) && !specialField());
   // Geometry reads are grouped across the wall, then all position writes
   // happen together. A resize delivery can notify hundreds of sprites.
   type PlacementRead = (width:number,height:number) => () => void;
@@ -880,14 +922,14 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
         return () => {
           if (width > 0 && itemWidth > 0) {
             const room = Math.max(0, width - itemWidth);
-            const margin = ['float','orbit','sway','flutter'].includes(motion)
+            const margin = ['float','orbit','sway','flutter','figure-eight','pendulum','zigzag'].includes(motion)
               ? Math.min(distance, room / 2) : 0;
             const x = Math.max(margin, Math.min(width * placement.left / 100, room - margin));
             element.style.left = x + 'px';
           }
           if (height > 0 && itemHeight > 0) {
             const room = Math.max(0, height - itemHeight);
-            const margin = motion === 'float' || motion === 'bounce' || motion === 'orbit' || motion === 'flutter'
+            const margin = ['float','bounce','orbit','flutter','figure-eight','pendulum','zigzag'].includes(motion)
               ? Math.min(distance, room / 2) : 0;
             const y = Math.max(margin, Math.min(height * placement.top / 100, room - margin));
             element.style.top = y + 'px';
@@ -896,7 +938,7 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
             const obstacle=projectWallSafeZone(zone,width,height);
             if(obstacle){
               const body={x:parseFloat(element.style.left),y:parseFloat(element.style.top),width:itemWidth,height:itemHeight};
-              const travel=!specialField()&&['float','orbit','sway','flutter','bounce'].includes(motion)?distance:0;
+              const travel=!specialField()&&['float','orbit','sway','flutter','bounce','figure-eight','pendulum','zigzag'].includes(motion)?distance:0;
               const position=outsideWallZone(body,width,height,obstacle,travel)||outsideWallZone(body,width,height,obstacle);
               if(!position){element.style.visibility='hidden';collisions.relocate(id);return;}
               element.style.left=position.x+'px';element.style.top=position.y+'px';
@@ -946,6 +988,7 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
       };
     },
   });
+  const ingestion=createFrameIngestion(root,scene,settings.batching===true);
   return {
     receive(message: DisplayMessage): number {
       let accepted = 0;
@@ -993,7 +1036,7 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
           copies.set(key,count+1);
         }
         admitted++;
-        if (scene.emit({ id: message.id + ':emote:' + index, value: { art, index, user: message.user, sourceId:message.sourceId } })) accepted++;
+        if (ingestion.emit({ id: message.id + ':emote:' + index, value: { art, index, user: message.user, sourceId:message.sourceId } })) accepted++;
       }
       return accepted;
     },
@@ -1004,12 +1047,13 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
       const quantity=Number.isFinite(count)?Math.max(0,Math.min(6,Math.floor(count))):0;
       let accepted=0;
       for(let index=0;index<quantity;index++){
-        if(scene.emit({id:message.id+':emote:chorus:'+index,
+        if(ingestion.emit({id:message.id+':emote:chorus:'+index,
           value:{art,index,user:message.user,sourceId:message.sourceId,chorus:true}}))accepted++;
       }
       return accepted;
     },
     configure(patch: EmoteWallSettings) {
+      ingestion.flush();
       if(patch.safeZone!==undefined){
         zone=normalizeWallSafeZone(patch.safeZone);applyZoneClip();
         field.setSafeZone(zone);collisions.setSafeZone(zone);
@@ -1072,22 +1116,26 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
           queuePlacement(item.id);
         }
       }
-      collisions.setEnabled(motion === 'collide' && !specialField());
+      collisions.setModifiers(patch);
+      if(isWallPhysicsMode(motion))collisions.setMode(motion);
+      collisions.setEnabled(isWallPhysicsMode(motion) && !specialField());
       if (patch.spawn !== undefined) {spawn = patch.spawn;for(const item of scene.snapshot())queuePlacement(item.id);}
       if (patch.renderArtwork !== undefined) renderArtwork = patch.renderArtwork;
       scene.configure(patch);
       flushPlacement();
     },
-    snapshot: scene.snapshot,
-    remove(id:string){recursion.clear();return scene.remove(id);},
+    snapshot(){ingestion.flush();return scene.snapshot();},
+    remove(id:string){recursion.clear();return ingestion.remove(id)||scene.remove(id);},
     removeMessage(id: string) {
+      ingestion.removeMatching(item=>item.id.startsWith(id+':emote:'));
       recursion.clear();scene.removeMatching(item => item.id.startsWith(id + ':emote:'));
     },
     removeUser(target: { sourceId?:string; userId?: string; username?: string }) {
+      ingestion.removeMatching(item=>matchingSource(item.value.sourceId,target.sourceId)&&matchingUser(item.value.user,target));
       recursion.clear();scene.removeMatching(item => matchingSource(item.value.sourceId,target.sourceId) && matchingUser(item.value.user, target));
     },
-    removeSource(sourceId:string){recursion.clear();scene.removeMatching(item=>item.value.sourceId===sourceId);},
-    clear(){recursion.clear();scene.clear();},
-    dispose() { scene.dispose(); recursion.dispose(); collisions.dispose(); field.dispose(); appliedWallStyle.dispose(); appliedAesthetics.dispose(); root.removeEventListener('load',onArtworkLoad,true);root.ownerDocument.defaultView?.removeEventListener('resize',onWallResize);if(zone){zone=null;applyZoneClip();} },
+    removeSource(sourceId:string){ingestion.removeMatching(item=>item.value.sourceId===sourceId);recursion.clear();scene.removeMatching(item=>item.value.sourceId===sourceId);},
+    clear(){ingestion.clear();recursion.clear();scene.clear();},
+    dispose() { ingestion.dispose();scene.dispose(); recursion.dispose(); collisions.dispose(); field.dispose(); appliedWallStyle.dispose(); appliedAesthetics.dispose(); root.removeEventListener('load',onArtworkLoad,true);root.ownerDocument.defaultView?.removeEventListener('resize',onWallResize);if(zone){zone=null;applyZoneClip();} },
   };
 }

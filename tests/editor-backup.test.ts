@@ -35,3 +35,16 @@ describe('whole-editor user settings backup',()=>{
     })).toThrow(/overlay settings/i);
   });
 });
+
+import {restoreStageLayout,switchStageFormat,updateStageRegion} from '../src/stage-layout';
+import {saveStageComposition} from '../src/stage-compositions';
+it('round-trips stage layouts and named compositions and leaves legacy backups optional',()=>{
+ const settings={wall:DEFAULT_OPTIONS,chat:DEFAULT_OPTIONS,avatars:DEFAULT_OPTIONS,events:DEFAULT_OPTIONS};
+ const presets={wall:{},chat:{},avatars:{},events:{}};
+ const layout=updateStageRegion(switchStageFormat(restoreStageLayout(null),'portrait'),'chat',{x:0,y:50,width:100,height:50});
+ const stage={layout,compositions:saveStageComposition([],'Vertical',layout)};
+ const backup=createEditorBackup(settings,presets,'chat',stage);
+ expect(parseEditorBackup(JSON.parse(JSON.stringify(backup))).stage).toEqual(stage);
+ expect(parseEditorBackup(createEditorBackup(settings,presets,'chat')).stage).toBeUndefined();
+ expect(()=>parseEditorBackup({...backup,stage:{layout:{version:99},compositions:[]}})).toThrow(/stage/i);
+});

@@ -3,10 +3,10 @@ import {applyWallStylePack} from './wall-style-packs';
 import type {EventStyle,EventEntrance,EventExit} from './event-overrides';
 
 const chatEnter:Partial<Record<EventEntrance,string>>={
- slide:'left','slide-right':'right',drop:'drop',scale:'scale',drift:'drift',unfurl:'unfurl','soft-land':'soft-land',wave:'wave',twist:'twist',
+ slide:'left','slide-right':'right',drop:'drop',scale:'scale',drift:'drift',unfurl:'unfurl','soft-land':'soft-land',wave:'wave',twist:'twist','iris-open':'iris-open','diagonal-reveal':'diagonal-reveal','rubber-stamp':'rubber-stamp',
 };
 const wallEnter:readonly EventEntrance[]=['fade','spin','color-bloom','prism-reveal','pigment-wash'];
-const chatExit:readonly EventExit[]=['slide-left','slide-right','float-away','tuck','wave','twist'];
+const chatExit:readonly EventExit[]=['slide-left','slide-right','float-away','tuck','wave','twist','iris-close','diagonal-wipe','rubber-peel'];
 const wallExit:readonly EventExit[]=['drift','spin','color-drain','prism-dissolve','afterglow','lift','tumble'];
 export function eventEntranceName(effect:EventEntrance):string{
  return effect==='none'?'none':chatEnter[effect]?'chat-in-'+chatEnter[effect]:wallEnter.includes(effect)?'wall-in-'+effect:'event-'+effect;

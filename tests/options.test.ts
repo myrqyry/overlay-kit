@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { OPTION_DEFINITIONS, DEFAULT_OPTIONS, normalizeOptions, readOptions, writeOptions, PRESETS } from '../src/options';
+import {isLiveRangePreview} from '../src/preview-settings';
+import { OPTION_DEFINITIONS, DEFAULT_OPTIONS, normalizeOptions, readOptions, writeOptions, PRESETS, isOptionApplicable, diffFromDefaults } from '../src/options';
 
 describe('Overlay Kit option definitions and versioned preset contract', () => {
   it('has a unique declarative control for every option and safe defaults', () => {
@@ -74,5 +75,39 @@ describe('display admission options',()=>{
     expect(value.wallMaxPerMessage).toBe(20);
     expect(readOptions('?'+writeOptions(value,'chat'),'chat')).toMatchObject({chatHideCommands:true,chatHideEmoteOnly:true,wallMaxPerMessage:0});
     expect(readOptions('?'+writeOptions(value,'wall'),'wall')).toMatchObject({chatHideCommands:false,wallMaxPerMessage:20,wallMaxDuplicates:2});
+  });
+});
+
+describe('manifest metadata',()=>{
+  it('owns every editable default and accounts for only the two retired settings',()=>{
+    expect(OPTION_DEFINITIONS.length).toBe(new Set(OPTION_DEFINITIONS.map(d=>d.query)).size);
+    expect(Object.keys(DEFAULT_OPTIONS).filter(k=>!OPTION_DEFINITIONS.some(d=>d.key===k)).sort()).toEqual(['chatStyle','stripRows']);
+    for(const def of OPTION_DEFINITIONS){
+      expect(def.defaultValue).toBe(DEFAULT_OPTIONS[def.key]);
+      expect(isLiveRangePreview(def.key)).toBe(def.previewMode==='live-range');
+      if(def.previewMode==='live-range')expect(def.kind).toBe('range');
+      expect(isOptionApplicable(def.key,DEFAULT_OPTIONS)).toBe(def.when?.(DEFAULT_OPTIONS)??true);
+    }
+  });
+  it('declares applicability for the entire dependent control families',()=>{
+    const off=normalizeOptions({chatLayout:'spotlight'});
+    const on=normalizeOptions({wallSafeZone:true,wallField:'recursion',edgeFadeUnit:'pixels',edgeFadeStyle:'steps',edgeFadePattern:'dots',nameplateStyle:'inline',messageBackground:'name-paint',letterEnter:'rise',smoothReflow:true});
+    for(const def of OPTION_DEFINITIONS){
+      if(def.key.startsWith('wallSafe')&&def.key!=='wallSafeZone'||def.key.startsWith('wallTrail')){
+        expect(def.when).toBeTypeOf('function');
+        expect(def.when!(off)).toBe(false);expect(def.when!(on)).toBe(true);
+      }
+      if(def.key.startsWith('edgeFade')){expect(def.when).toBeTypeOf('function');expect(def.when!(off)).toBe(false);}
+    }
+    expect(isOptionApplicable('edgeFadePixels',on)).toBe(true);
+    expect(isOptionApplicable('edgeFade',on)).toBe(false);
+    expect(isOptionApplicable('messagePaintBlur',on)).toBe(true);
+    expect(isOptionApplicable('letterEnterMs',on)).toBe(true);
+  });
+  it('reports normalized modified settings by view without discarding hidden values',()=>{
+    const custom=normalizeOptions({...DEFAULT_OPTIONS,font:30,wallSafeZone:false,wallSafeX:40,wallSpeed:1.5,enterMs:500});
+    expect(diffFromDefaults('chat',custom)).toEqual({font:30,enterMs:500});
+    expect(diffFromDefaults('wall',custom)).toEqual({wallSafeX:40,wallSpeed:1.5});
+    expect(diffFromDefaults('events',custom)).toEqual({});
   });
 });

@@ -14,9 +14,9 @@ function setup(options:AvatarSceneOptions={}){
   const ctx=new Proxy({clearRect,measureText},{get:(target,key)=>Reflect.get(target,key)??(()=>{})});
   vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
   const root=document.createElement('div');
-  Object.defineProperties(root,{clientWidth:{value:1200},clientHeight:{value:600}});
+  Object.defineProperties(root,{clientWidth:{value:1200,configurable:true},clientHeight:{value:600,configurable:true}});
   const scene=createAvatarScene(root,options);
-  return {scene,pending,clearRect,measureText,step(time:number){const frames=[...pending.values()];pending.clear();frames.forEach(fn=>fn(time));},
+  return {root,scene,pending,clearRect,measureText,step(time:number){const frames=[...pending.values()];pending.clear();frames.forEach(fn=>fn(time));},
     hide(value:boolean){hidden=value;document.dispatchEvent(new Event('visibilitychange'));}};
 }
 it('sleeps when empty, wakes for viewers, clears the final pixels and sleeps again',()=>{
@@ -73,4 +73,41 @@ it('bounds the text cache and invalidates measurements when fonts finish loading
   fonts.dispatchEvent(new Event('loadingdone'));step(5032);
   expect(measureText.mock.calls).toHaveLength(272);
  }finally{scene.dispose();Reflect.deleteProperty(document,'fonts');}
+});
+
+it('reads avatar viewport geometry only when invalidated, while preserving resize and DPR',()=>{
+ let notify:ResizeObserverCallback|undefined;
+ const observe=vi.fn(),unobserve=vi.fn(),disconnect=vi.fn();
+ vi.stubGlobal('ResizeObserver',class{constructor(cb:ResizeObserverCallback){notify=cb;}observe=observe;unobserve=unobserve;disconnect=disconnect;});
+ const width=vi.fn(()=>1200),height=vi.fn(()=>600);
+ const state=setup();
+ // setup exposes its own root for direct geometry instrumentation.
+ const el=state.root;
+ Object.defineProperties(el,{clientWidth:{configurable:true,get:width},clientHeight:{configurable:true,get:height}});
+ const {scene,step,hide}=state;
+ try{
+  scene.receive(message);step(16);step(32);step(48);
+  expect(width).toHaveBeenCalledTimes(1);expect(height).toHaveBeenCalledTimes(1);
+  width.mockReturnValue(720);height.mockReturnValue(320);
+  notify!([{target:el} as unknown as ResizeObserverEntry],{} as ResizeObserver);
+  step(64);step(80);
+  expect(el.querySelector('canvas')?.width).toBe(720);
+  expect(width).toHaveBeenCalledTimes(2);
+  const dpr=vi.spyOn(window,'devicePixelRatio','get').mockReturnValue(2);
+  step(96);expect(el.querySelector('canvas')?.width).toBe(1440);
+  dpr.mockRestore();
+  hide(true);width.mockReturnValue(400);hide(false);step(112);
+  expect(el.querySelector('canvas')?.width).toBe(400);
+ }finally{scene.dispose();}
+ expect(observe).toHaveBeenCalledWith(el);expect(unobserve).toHaveBeenCalledWith(el);expect(disconnect).toHaveBeenCalled();
+});
+
+it('retains per-frame measurement fallback without ResizeObserver',()=>{
+ vi.stubGlobal('ResizeObserver',undefined);
+ const {root,scene,step}=setup();
+ try{
+  scene.receive(message);step(16);
+  Object.defineProperty(root,'clientWidth',{value:480,configurable:true});
+  step(32);expect(root.querySelector('canvas')?.width).toBe(480);
+ }finally{scene.dispose();}
 });

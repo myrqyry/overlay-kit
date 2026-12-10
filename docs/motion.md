@@ -95,3 +95,75 @@ history. Motion speed and Travel distance control flight and swirl; the
 Recursive trails section exposes feedback controls. The effect is off by
 default, and uses the existing artwork rather than creating new provider
 requests. See [the complete guide](wall-recursion.md).
+
+## Aperture, diagonal and rubber-stamp collection — December 7, 2026
+
+Three matching entrance/exit families are selectable independently for full
+Chat messages, Wall emotes, Events alerts and persistent widgets:
+
+| Entrance | Exit | Character |
+| --- | --- | --- |
+| Iris Open | Iris Close | Centered expanding or contracting circular aperture |
+| Diagonal Reveal | Diagonal Wipe | Angled cut across the complete visual |
+| Rubber Stamp | Rubber Peel | Stretch, squash and settle; compress then spring upward on release |
+
+Chat's letter entrance and exit pickers also offer **Domino** (pivot each
+grapheme in sequence) and **Elastic** (staggered stretch and recoil). The
+existing letter cap, timing, wrapping and last-grapheme exit lifecycle apply.
+
+Wall Motion path adds **Figure Eight**, **Pendulum**, and **Zigzag**. These
+use seeded phase, existing motion speed and distance, and path-aware placement
+margins and safe-zone handling. The looping outer path remains independent of
+the inner one-shot emote animation. No new JavaScript timer, frame loop, DOM
+layer, dependency or setting key is introduced. Existing defaults are unchanged.
+The iris/diagonal animations use transient CSS clipping; like other visual
+filters, these are not a guarantee of hardware composition on every renderer.
+Reduced motion suppresses the new paths and one-shot effects.
+
+Examples:
+
+- `chat.html?enter=rubber-stamp&exit=rubber-peel&letterEnter=domino`
+- `wall.html?motion=figure-eight&wallEnter=iris-open&wallExit=iris-close`
+- `events.html?eventMotion=diagonal-reveal&eventExit=diagonal-wipe&widgetMotion=rubber-stamp`
+
+Verification: 1,214 automated tests across 247 files, typecheck, production,
+Pages and portable builds. Built Chromium source smoke samples actual CSS
+animation timelines, matching natural exits, independent Wall paths, letter
+entrances, Hype Train widget motion and reduced-motion fallback. Native OBS
+CEF and sustained-load performance are not qualified by this pass.
+
+
+## Physical Wall motion
+
+In Wall → Movement → Motion path, choose **Gravity & bounce** to let emotes fall, rebound and settle, or **Fling & stick (toward viewer)** to rush forward in depth toward the camera, squash against the lens, cling briefly and slide down the foreground. Choose **Fling & stick (away from viewer)** to reverse Z: emotes start in the foreground, shoot into the scene, shrink, stick to the distant plane and slide down. These are physical paths for ordinary emotes, not event-triggered spectacles. Motion speed controls their pace; Travel distance applies to looping nonphysical paths. Spawn, lifetime, capacity, artwork styling, entrance/exit and camera exclusion remain independent controls. Reduced motion disables physical movement.
+
+Examples: `wall.html?motion=gravity&spawn=top` or `wall.html?motion=fling-stick&speed=1.5` or `wall.html?motion=fling-away&speed=1.5`.
+
+
+### Custom depth motion
+
+Choose **Wall → Movement → Motion path → Custom depth motion** to combine
+trajectory, depth direction, motion material and impact behavior independently.
+The starting combination is Corkscrew, Toward, Rubber, Stick at the default
+1× motion speed.
+
+- **Trajectory:** Straight travels directly along depth; Corkscrew follows a
+  tapered two-turn helix that converges on the impact point.
+- **Depth direction:** Toward travels to the foreground; Away recedes into the
+  distant plane.
+- **Motion material:** Rigid preserves shape; Rubber adds a small flight stretch
+  and damped squash-and-stretch at impact. Artwork material, color and edge
+  finish remain separate.
+- **Impact behavior:** Stick briefly holds then slides downward. Bounce rebounds
+  along depth with diminishing amplitude and settles at the impact plane.
+
+Changes apply to the existing emotes without replacing their artwork. The
+custom path respects the wall's exclusion region, lifetime, capacity and
+reduced-motion preference. A reserved region or small viewport can constrain
+the apparent trajectory. Constellation and Recursive trails replace ordinary
+individual motion when selected. The travel-distance control is not used by
+this path. Event-triggered spectacles have separate settings.
+
+Examples: `wall.html?motion=custom` for the starting combination;
+`wall.html?motion=custom&wallMotionPath=straight&wallDepthDirection=away&wallMotionMaterial=rigid&wallImpact=bounce`
+for the reverse rigid rebound combination.

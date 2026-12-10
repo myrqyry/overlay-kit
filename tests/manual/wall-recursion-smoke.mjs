@@ -89,6 +89,7 @@ try{
  await studio.locator('#opt-wallField').selectOption('recursion');
  const frame=studio.frameLocator('#wall-preview');
  await frame.locator('.overlay-wall-recursion').waitFor();
+ await studio.locator('#inspector-test').click();
  await studio.locator('#send-burst').evaluate(e=>e.click());
  await frame.locator('.overlay-wall-item').first().waitFor();
  await frame.locator('.overlay-wall-recursion').evaluate(async c=>{
@@ -98,6 +99,7 @@ try{
   }throw Error('No feedback pixels in built preview');
  });
  assert.equal(new URL(await studio.locator('#wall-url').evaluate(e=>e.href)).searchParams.get('wallField'),'recursion');
+ await studio.locator('#inspector-design').click();
  await studio.locator('#search-options').fill('Feedback rotation');await studio.locator('#opt-wallTrailTwist').waitFor();
  await studio.locator('#opt-wallTrailTwist').evaluate(e=>{e.value='25';e.dispatchEvent(new Event('change',{bubbles:true}));});
  assert.equal(new URL(await studio.locator('#wall-url').evaluate(e=>e.href)).searchParams.get('wallTrailTwist'),'25');

@@ -67,6 +67,7 @@
       </div>
       <span id="workspace-actions-hint" class="sr-only">Hover or focus the tab, or tap it on touchscreens, to reveal preview, copy link and HTML download icons. Press Down arrow to focus the preview control.</span>
       <div class="chrome-tools">
+        <a class="icon-button chrome-icon-button" href="./character.html" target="_blank" rel="noopener" aria-label="Portable character player" title="Chat-reactive PSD2Live character player"><span aria-hidden="true">♙</span></a>
         <button id="open-colorway" class="icon-button chrome-icon-button" type="button" aria-label="Colorway theme" title="Colorway theme" aria-haspopup="dialog" aria-controls="colorway-dialog"><span aria-hidden="true">◈</span></button>
         <button id="open-presets" class="header-presets" type="button" aria-label="Manage presets for selected overlay" title="Manage presets" aria-haspopup="dialog" aria-controls="presets-dialog"><span data-mingcute="load" aria-hidden="true"></span><span>Presets</span></button>
         <button id="compare-previews" class="icon-button chrome-icon-button" type="button" aria-pressed="false" aria-label="Compare previews" title="Compare four previews"><span data-mingcute="compare" aria-hidden="true"></span></button>
@@ -125,14 +126,37 @@
             <div id="live-source-menu" class="live-source-menu" role="menu" aria-label="Chat source actions" hidden></div>
             <span id="live-status" class="sr-only" role="status">Checking live source…</span>
           </div>
+        </div>
+        <div class="inspector-navigation">
+          <nav class="inspector-tabs" role="tablist" aria-label="Inspector tools">
+            <button id="inspector-design" data-inspector-tab="design" role="tab" aria-selected="true" aria-controls="inspector-design-panel" type="button"><span data-mingcute="settings" aria-hidden="true"></span>Design</button>
+            <button id="inspector-test" data-inspector-tab="test" role="tab" aria-selected="false" aria-controls="inspector-test-panel" tabindex="-1" type="button"><span data-mingcute="sparkles" aria-hidden="true"></span>Test</button>
+            <button id="inspector-output" data-inspector-tab="output" role="tab" aria-selected="false" aria-controls="inspector-output-panel" tabindex="-1" type="button"><span data-mingcute="export" aria-hidden="true"></span>Output</button>
+          </nav>
+          <small id="inspector-context"></small>
+        </div>
+        <div id="stage-layer-panel" class="stage-layer-panel" hidden aria-label="Stage layers">
+          <div class="stage-layer-heading"><strong>Layers</strong><small>Front → back</small></div>
+          <div id="stage-layer-stack" role="group" aria-label="Stage layer stack"></div>
+          <small id="stage-layer-count" role="status"></small>
+          <small class="stage-layer-note">Visibility affects previews and attached live stage. Locks protect arrangement.</small>
+        </div>
+        <div class="inspector-body">
+        <section id="inspector-design-panel" data-inspector-panel="design" role="tabpanel" aria-labelledby="inspector-design">
           <div class="inspector-search">
             <span class="inspector-search-icon" data-mingcute="search" aria-hidden="true"></span>
             <input id="search-options" type="search" placeholder="Search settings..." aria-label="Search settings">
           </div>
-        </div>
-        <div id="options-root" class="option-groups" aria-label="Overlay configuration"></div>
+          <div id="options-root" class="option-groups" aria-label="Overlay configuration"></div>
+        </section>
 
-        <div class="inspector-footer">
+        <section id="inspector-output-panel" data-inspector-panel="output" role="tabpanel" aria-labelledby="inspector-output" class="inspector-utility" hidden>
+          <h3 class="section-kicker">SELECTED OVERLAY</h3>
+          <p class="inspector-description">Export the selected overlay independently. Source links are fixed snapshots unless you publish a live profile.</p>
+          <div class="inspector-output-actions">
+            <button id="inspector-copy-source" type="button">Copy source URL</button>
+            <button id="inspector-download-source" type="button">Download HTML</button>
+          </div>
           <details id="source-profiles-panel" class="source-profiles-panel" hidden>
             <summary>Live source profile</summary>
             <p id="source-profile-help">Optional local host only. Publish this overlay's settings to a stable OBS URL. Subsequent committed edits sync while attached; the normal Copy link remains a snapshot.</p>
@@ -154,7 +178,13 @@
             <button id="source-profile-copy" type="button" disabled>Copy stable link</button>
             <small id="source-profile-status" role="status">Not attached</small>
           </details>
-          <span class="section-kicker">PREVIEW EVENTS</span>
+          <h3 class="section-kicker">COMPLETE STAGE</h3>
+          <p class="inspector-description">Arrange the enabled layers and export them as a single browser source.</p>
+          <button id="inspector-open-stage" type="button">Open stage workspace</button>
+        </section>
+        <section id="inspector-test-panel" data-inspector-panel="test" role="tabpanel" aria-labelledby="inspector-test" class="inspector-utility" hidden>
+          <h3 class="section-kicker">PREVIEW EVENTS</h3>
+          <p class="inspector-description">Synthetic traffic for the preview only. Nothing is sent to a live broadcast.</p>
           <div class="event-actions">
             <button id="send-sample" type="button" class="primary">Send emote + message <span aria-hidden="true">↗</span></button>
             <button id="send-burst" type="button">Send sample burst</button>
@@ -198,7 +228,10 @@
             <span id="sample-asset-status" role="status">Loading preview cosmetics…</span>
             <button id="clear-sample-assets" type="button" disabled title="Clear locally cached cosmetic asset URLs and styles. Chat messages and usernames are not saved; some public avatar URLs may identify an account.">Clear cached art</button>
           </div>
-          <p id="status" class="status" role="status">Sample buttons send synthetic events. Live Chatbus status appears above.</p>
+        </section>
+        </div>
+        <div class="inspector-footer">
+          <p id="status" class="status" role="status">Choose a workspace to begin.</p>
           <div id="project-attribution" class="project-attribution">
             <a href="https://github.com/myrqyry/overlay-kit" target="_blank" rel="noopener noreferrer">© 2026 myrqyry</a>
             <span aria-hidden="true">·</span>
@@ -212,18 +245,37 @@
       </aside>
 
       <main class="preview-space" id="workspace" role="tabpanel" aria-labelledby="edit-wall">
-        <div id="preview-canvas-tools" class="preview-canvas-tools" role="group" aria-label="Preview canvas settings">
+        <div id="preview-canvas-tools" class="preview-canvas-tools" data-more-tools="false" role="group" aria-label="Preview canvas settings">
+          <div class="studio-command-band">
+          <div class="studio-tool-group studio-mode-tools" role="group" aria-label="Workspace mode"><span class="studio-tool-label">View</span>
           <div class="preview-history" role="group" aria-label="Selected overlay edit history">
             <button id="undo-edit" type="button" disabled title="Undo last overlay edit (Ctrl+Z)" aria-label="Undo last overlay edit">↶ Undo</button>
             <button id="redo-edit" type="button" disabled title="Redo overlay edit (Ctrl+Shift+Z)" aria-label="Redo overlay edit">↷ Redo</button>
-            <span id="history-action" class="history-action" role="status"></span>
           </div>
           <button id="composite-preview" type="button" aria-pressed="false" title="Stack enabled overlays on one 16:9 canvas">Composite</button>
+          </div>
+          <div id="stage-creative-tools" class="studio-tool-group" role="group" aria-label="Stage creative tools" hidden><span class="studio-tool-label">Create</span>
+          <button id="arrange-stage" type="button" aria-pressed="false" hidden title="Move, resize and stack stage layers">Arrange</button>
+          <button id="look-kits-open" type="button" hidden aria-haspopup="dialog">Look Kits…</button>
+          <button id="stage-cues-open" type="button" hidden aria-haspopup="dialog" aria-controls="stage-cues-dialog">Choreography…</button>
+          </div>
+          <div class="studio-tool-group studio-output-tools" role="group" aria-label="Stage output"><span class="studio-tool-label">Output</span>
+          <button id="stage-sync-open" type="button" hidden aria-haspopup="dialog" aria-controls="stage-sync-dialog">Live layout…</button>
+          <button id="download-stage-html" type="button" title="Download a self-contained local stage HTML snapshot">Download Stage HTML</button>
+          <button id="download-fast-stage-html" type="button" title="Self-contained shared-document stage for OBS Local File">Download fast HTML</button>
+          <button id="copy-stage-url" type="button" title="Copy one OBS browser-source URL for enabled layers">Copy Stage URL</button>
+          <button id="copy-fast-stage-url" type="button" hidden title="Shared-document compositor · compatible local or browser-direct sources. Copy Stage URL remains the compatible alternative.">Copy fast URL</button>
+          <button id="studio-more-tools" type="button" aria-expanded="false" aria-controls="studio-viewport-tools stage-sync-open download-stage-html download-fast-stage-html copy-fast-stage-url">Canvas &amp; export…</button>
+          </div>
+          </div>
+          <div class="studio-viewport-band" id="studio-viewport-tools">
+          <div class="studio-tool-group studio-viewport-tools" role="group" aria-label="Canvas and backdrop">
           <label for="preview-size">Canvas</label>
           <select id="preview-size" aria-label="Preview canvas size">
             <option value="responsive">Fit panel (16:9)</option>
             <option value="1920x1080">1080p · 1920 × 1080</option>
             <option value="1280x720">720p · 1280 × 720</option>
+            <option value="720x1280">Portrait · 720 × 1280</option>
             <option value="1080x1920">Portrait · 1080 × 1920</option>
             <option value="420x900">Chat sidebar · 420 × 900</option>
             <option value="1920x180">Chat strip · 1920 × 180</option>
@@ -246,7 +298,30 @@
             <input id="preview-image-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
             <button id="clear-preview-image" type="button" disabled>Remove image</button>
           </span>
+          </div>
+          <span id="history-action" class="history-action" role="status"></span>
           <span id="preview-scale" class="preview-scale" role="status"></span>
+          </div>
+        </div>
+        <div id="stage-arrangement" class="stage-arrangement" hidden role="group" aria-label="Stage layer arrangement">
+          <button id="stage-compositions-open" type="button" aria-haspopup="dialog" aria-controls="stage-compositions-dialog">Compositions…</button>
+          <label>Format <select id="stage-format" aria-label="Stage format"><option value="landscape">16:9 landscape</option><option value="portrait">9:16 portrait</option></select></label>
+          <label title="Snap to stage and layer edges or centers; hold Alt to bypass"><input id="stage-snap" type="checkbox" checked> Snap</label>
+          <label>Layer <select id="stage-layer" aria-label="Stage layer"></select></label>
+          <button id="stage-back" type="button" title="Move selected layer behind the next layer">Back</button>
+          <button id="stage-front" type="button" title="Move selected layer in front of the next layer">Front</button>
+          <button id="stage-areas-open" type="button" aria-haspopup="dialog">Safe areas…</button>
+          <button id="stage-placement-open" type="button" aria-haspopup="dialog">Find space…</button>
+          <button id="stage-precision-open" type="button" aria-haspopup="dialog">Align &amp; space…</button>
+          <label>Units <select id="stage-units" aria-label="Geometry units"><option value="percent">%</option><option value="pixels">px</option></select></label>
+          <label>X <input id="stage-x" type="number" min="0" max="99" step="any" aria-label="Layer X percent"></label>
+          <label>Y <input id="stage-y" type="number" min="0" max="99" step="any" aria-label="Layer Y percent"></label>
+          <label>W <input id="stage-width" type="number" min="1" max="100" step="any" aria-label="Layer width percent"></label>
+          <label>H <input id="stage-height" type="number" min="1" max="100" step="any" aria-label="Layer height percent"></label>
+          <button id="stage-reset-region" type="button">Fill stage</button>
+          <small class="stage-pick-hint">Click canvas to select · Alt-click to cycle</small>
+          <small id="stage-area-warning" role="status" hidden></small>
+          <span id="stage-layer-order" class="stage-order" role="status"></span>
         </div>
         <div class="preview-grid" id="preview-grid" data-focus="wall" data-compare="false" data-composite="false">
           <div id="composite-backdrop" class="composite-backdrop" hidden aria-hidden="true"><div id="composite-stage" class="preview-canvas" data-backdrop="checker"><img id="composite-image" alt="" hidden></div></div>
@@ -266,6 +341,12 @@
             <span class="preview-card-label">Events</span>
             <div class="preview-viewport"><div class="preview-canvas"><iframe id="events-preview" title="Events preview" src="about:blank" hidden></iframe></div><div class="preview-disabled">Events preview is disabled. Enable it from its workspace tab.</div></div>
           </section>
+          <div id="stage-safe-overlay" hidden aria-hidden="true"></div>
+          <div id="stage-guides" aria-hidden="true"><i id="stage-guide-x" hidden></i><i id="stage-guide-y" hidden></i></div>
+          <div id="stage-transform" class="stage-transform" hidden>
+            <button id="stage-move-handle" type="button" aria-label="Move selected layer" title="Drag to move · arrow keys to nudge"></button>
+            <button id="stage-resize-handle" type="button" aria-label="Resize selected layer" title="Drag to resize · arrow keys to adjust size">↘</button>
+          </div>
           <div id="preview-empty" class="preview-disabled" hidden>No previews enabled. Use the switches on the workspace tabs.</div>
         </div>
 
@@ -302,6 +383,159 @@
       </div>
     </section>
     <p id="preset-feedback" role="status"></p>
+  </dialog>
+  <dialog id="stage-compositions-dialog" aria-labelledby="stage-compositions-title" class="editor-dialog">
+    <div class="accounts-heading">
+      <h2 id="stage-compositions-title">Stage compositions</h2>
+      <form method="dialog"><button type="submit">Close</button></form>
+    </div>
+    <p class="accounts-notice">Save placement and stacking for both canvas formats. Appearance, enabled layers and live sources stay independent.</p>
+    <section class="preset-tools" aria-label="Stage compositions">
+      <label for="stage-template-select">Starting layouts</label>
+      <select id="stage-template-select"><option value="">Choose a starting layout</option></select>
+      <p id="stage-template-description" class="accounts-notice"></p>
+      <div id="stage-template-preview" class="stage-template-preview" hidden></div>
+      <div class="stage-template-legend" id="stage-template-legend" hidden></div>
+      <label><input type="checkbox" id="stage-template-both"> Replace both canvas formats</label>
+      <small class="accounts-notice">Templates replace placement and stacking, including locked layers. Enabled layers and appearance are unchanged.</small>
+      <button id="stage-template-apply" type="button" disabled>Apply starting layout</button>
+      <hr class="stage-template-divider">
+      <label for="stage-composition-select">Saved compositions</label>
+      <div class="preset-dialog-row">
+        <select id="stage-composition-select"></select>
+        <button id="stage-composition-load" type="button" disabled>Load</button>
+      </div>
+      <label for="stage-composition-name">Save current arrangement as</label>
+      <div class="preset-dialog-row">
+        <input id="stage-composition-name" maxlength="40" placeholder="Composition name">
+        <button id="stage-composition-save" type="button">Save</button>
+      </div>
+      <div class="preset-secondary-actions"><button id="stage-composition-delete" type="button" disabled>Delete selected composition</button></div>
+    </section>
+    <p id="stage-composition-feedback" role="status"></p>
+  </dialog>
+  <dialog id="look-kits-dialog" aria-labelledby="look-kits-title" class="editor-dialog">
+    <div class="accounts-heading"><h2 id="look-kits-title">Look Kits</h2><form method="dialog"><button type="submit">Close</button></form></div>
+    <p class="accounts-notice">Coordinate the four overlay looks. Layout, live channels, moderation, choreography and audio stay yours.</p>
+    <label for="look-kit-select">Choose a look</label>
+    <select id="look-kit-select"></select>
+    <div id="look-kit-summary" class="look-kit-summary"></div>
+    <p class="accounts-notice">Per-alert overrides and crisp-key settings keep their existing precedence.</p>
+    <div class="preset-secondary-actions"><button id="look-kit-preview" type="button">Preview look</button><button id="look-kit-preview-close" type="button" hidden>Close preview</button></div>
+    <section id="look-kit-preview-panel" hidden aria-label="Isolated look preview">
+      <div id="look-kit-preview-mount"></div>
+      <div class="preset-secondary-actions"><button id="look-kit-preview-sample" type="button">Replay sample</button><small id="look-kit-preview-status" role="status"></small></div>
+    </section>
+    <div class="look-kit-motion"><label for="look-kit-motion">Look change</label><select id="look-kit-motion"><option value="cut">Cut · immediate</option><option value="soft">Soft reveal</option><option value="stagger">Staggered reveal</option></select><label for="look-kit-motion-duration">Duration (ms)</label><input id="look-kit-motion-duration" type="number" min="200" max="1200" step="100" value="600"></div>
+    <small class="accounts-notice">Reveal briefly changes opacity; crisp-key layers always cut.</small>
+    <div class="preset-secondary-actions"><button id="look-kit-apply" type="button">Apply to stage</button><button id="look-kit-delete" type="button">Delete saved look</button></div>
+    <div class="preset-secondary-actions"><button id="look-kit-undo" type="button">Undo last look</button><button id="look-kit-redo" type="button">Redo look</button></div>
+    <small id="look-kit-history-status" role="status"></small>
+    <label for="look-kit-name">Capture current look</label>
+    <div class="preset-dialog-row"><input id="look-kit-name" maxlength="40" placeholder="Look name"><button id="look-kit-save" type="button">Save</button></div>
+    <p id="look-kit-feedback" role="status"></p>
+  </dialog>
+  <dialog id="stage-areas-dialog" class="editor-dialog" aria-labelledby="stage-areas-title">
+    <div class="accounts-heading"><h2 id="stage-areas-title">Safe areas</h2><form method="dialog"><button type="submit">Close</button></form></div>
+    <p class="accounts-notice">Editor-only guides for <span id="stage-areas-format"></span>. Warnings use layer bounds, not rendered pixels. Nothing is cropped or moved.</p>
+    <label for="stage-safe-margin">Canvas inset</label>
+    <select id="stage-safe-margin"><option value="0">None</option><option value="5">5% margin</option><option value="10">10% margin</option></select>
+    <label for="stage-reserved-select">Reserved regions</label>
+    <select id="stage-reserved-select"></select>
+    <label for="stage-reserved-name">Name</label>
+    <input id="stage-reserved-name" maxlength="32" placeholder="Facecam, subtitles…">
+    <div class="stage-reserved-fields">
+      <label>X % <input id="stage-reserved-x" type="number" min="0" max="99" step="any"></label>
+      <label>Y % <input id="stage-reserved-y" type="number" min="0" max="99" step="any"></label>
+      <label>W % <input id="stage-reserved-width" type="number" min="1" max="100" step="any"></label>
+      <label>H % <input id="stage-reserved-height" type="number" min="1" max="100" step="any"></label>
+    </div>
+    <div class="preset-secondary-actions"><button id="stage-reserved-save" type="button">Save region</button><button id="stage-reserved-delete" type="button" disabled>Delete region</button></div>
+    <p id="stage-areas-status" role="status"></p>
+  </dialog>
+  <dialog id="stage-placement-dialog" class="editor-dialog" aria-labelledby="stage-placement-title">
+    <div class="accounts-heading"><h2 id="stage-placement-title">Find space</h2><form method="dialog"><button type="submit">Close</button></form></div>
+    <p id="stage-placement-subject" class="accounts-notice"></p>
+    <label><input type="checkbox" id="stage-placement-peers"> Also avoid other included layer bounds</label>
+    <div id="stage-placement-preview" class="stage-placement-preview" aria-label="Proposed layer position"></div>
+    <div class="stage-placement-legend"><span>Dashed: current</span><span>Solid: proposed</span><span>Amber: reserved</span></div>
+    <p id="stage-placement-status" role="status"></p>
+    <button id="stage-placement-apply" type="button" disabled>Apply position</button>
+    <small class="accounts-notice">Uses rectangular bounds, not pixel content. Keeps size and all other layers unchanged.</small>
+  </dialog>
+  <dialog id="stage-precision-dialog" class="editor-dialog" aria-labelledby="stage-precision-title">
+    <div class="accounts-heading"><h2 id="stage-precision-title">Align &amp; space</h2><form method="dialog"><button type="submit">Close</button></form></div>
+    <p id="stage-precision-subject" class="accounts-notice"></p>
+    <label for="stage-align-target">Align selected layer to</label>
+    <select id="stage-align-target"></select>
+    <div class="stage-align-actions" role="group" aria-label="Alignment">
+      <button type="button" data-stage-align="left">Left</button><button type="button" data-stage-align="center-x">Center X</button><button type="button" data-stage-align="right">Right</button>
+      <button type="button" data-stage-align="top">Top</button><button type="button" data-stage-align="center-y">Center Y</button><button type="button" data-stage-align="bottom">Bottom</button>
+    </div>
+    <fieldset><legend>Equal spacing between layers</legend><p class="accounts-notice">Choose at least three unlocked, included layers. Outer layers stay in place.</p><div id="stage-distribute-layers"></div></fieldset>
+    <div class="preset-secondary-actions"><button id="stage-distribute-x" type="button">Horizontal gaps</button><button id="stage-distribute-y" type="button">Vertical gaps</button></div>
+    <p id="stage-precision-status" role="status"></p>
+    <small class="accounts-notice">Changes apply immediately and can be undone using stage history.</small>
+  </dialog>
+  <dialog id="stage-cues-dialog" aria-labelledby="stage-cues-title" class="editor-dialog">
+    <div class="accounts-heading">
+      <h2 id="stage-cues-title">Stage choreography</h2>
+      <form method="dialog"><button type="submit">Cancel</button></form>
+    </div>
+    <p class="accounts-notice">One Wall authorizes reactions; matching layers follow. Changes apply to current overlay settings and any attached live profiles.</p>
+    <section class="stage-cue-form">
+      <label for="stage-cue-group">Shared group</label>
+      <div class="stage-cue-group-row"><input id="stage-cue-group" type="number" min="1" max="99" step="1"><span id="stage-cue-mixed"></span></div>
+      <fieldset class="stage-cue-participants">
+        <legend>Participating layers</legend>
+        <label><input type="checkbox" id="stage-cue-wall"><span>Wall<small>Rule authority</small></span><small id="stage-cue-wall-state"></small></label>
+        <label><input type="checkbox" id="stage-cue-chat"><span>Chat<small>Spotlight</small></span><small id="stage-cue-chat-state"></small></label>
+        <label><input type="checkbox" id="stage-cue-avatars"><span>Avatars<small>Celebration</small></span><small id="stage-cue-avatars-state"></small></label>
+        <label><input type="checkbox" id="stage-cue-events"><span>Events<small>Pulse and idle chime</small></span><small id="stage-cue-events-state"></small></label>
+      </fieldset>
+      <p id="stage-cue-warning" class="accounts-notice" role="status"></p>
+      <div id="stage-cue-visual"></div>
+      <details id="stage-cue-advanced"><summary>Advanced rule text</summary>
+        <label for="stage-cue-rules">Wall trigger rules</label>
+        <textarea id="stage-cue-rules" rows="6" maxlength="2500" spellcheck="false" placeholder="raid -&gt; spotlight 8s"></textarea>
+      </details>
+      <div class="preset-secondary-actions"><button id="stage-cue-examples" type="button">Load examples</button><button id="stage-cue-all" type="button">Select all</button><button id="stage-cue-none" type="button">Select none</button></div>
+      <p id="stage-cue-report" role="status"></p>
+      <button id="stage-rehearsal-open" type="button">Rehearse draft stage</button>
+      <section id="stage-rehearsal-panel" hidden aria-label="Stage rehearsal">
+        <div class="accounts-heading"><strong>Rehearsal · silent · synthetic</strong><button id="stage-rehearsal-close" type="button">Close rehearsal</button></div>
+        <div id="stage-rehearsal-mount"></div>
+        <div class="visual-rule-fields">
+          <label class="visual-rule-field">Scenario<select id="stage-rehearsal-kind"><option value="sample">Sample chat</option><option value="raid" selected>Raid</option><option value="subscription">Subscription</option><option value="gift-subscription">Gift subscriptions</option><option value="cheer">Bits</option><option value="donation">Kick gifts</option><option value="follow">Follow</option><option value="tiktok-like">TikTok likes</option><option value="tiktok-share">TikTok share</option><option value="tiktok-join">TikTok viewer join</option><option value="reward-redemption">Reward</option><option value="shoutout">Shoutout</option><option value="ad-break">Ad break</option><option value="stream-online">Stream online</option><option value="stream-offline">Stream offline</option><option value="command">Chat command</option><option value="chorus">Emote chorus</option></select></label>
+          <label class="visual-rule-field" id="stage-rehearsal-key-field" hidden>Command or reward ID<input id="stage-rehearsal-key" maxlength="128"></label>
+          <label class="visual-rule-field" id="stage-rehearsal-count-field">Count<input id="stage-rehearsal-count" type="number" value="23" min="1" max="999999999" step="1"></label>
+          <label class="visual-rule-field" id="stage-rehearsal-role-field" hidden>Sender role<select id="stage-rehearsal-role"></select></label>
+        </div>
+        <div class="visual-rule-actions"><button id="stage-rehearsal-run" type="button">Send scenario</button><button id="stage-rehearsal-reset" type="button">Reset / reload draft</button></div>
+        <small id="stage-rehearsal-status" role="status"></small>
+      </section>
+      <button id="stage-cue-apply" type="button">Apply choreography</button>
+    </section>
+  </dialog>
+  <dialog id="stage-sync-dialog" aria-labelledby="stage-sync-title" class="editor-dialog">
+    <div class="accounts-heading">
+      <h2 id="stage-sync-title">Live stage layout</h2>
+      <form method="dialog"><button type="submit">Close</button></form>
+    </div>
+    <p class="accounts-notice">Publish committed placement, stacking, appearance and enabled layers to a named local target for the current format. Existing live stage sources update after each commit. The source URL fixes provider and channel selection.</p>
+    <section class="preset-tools" aria-label="Live layout controls">
+      <label for="stage-sync-name">Target name (lowercase letters, digits and hyphens)</label>
+      <input id="stage-sync-name" value="main" maxlength="48" pattern="[a-z0-9][a-z0-9-]{0,47}">
+      <div class="preset-secondary-actions">
+        <button id="stage-sync-start" type="button" disabled>Publish &amp; sync</button>
+        <button id="stage-sync-stop" type="button" disabled>Stop sync</button>
+      </div>
+      <button id="stage-sync-copy" type="button" disabled>Copy live stage URL</button>
+      <button id="stage-sync-copy-fast" type="button" disabled hidden>Copy fast live URL</button>
+      <p id="stage-fast-notice" class="accounts-notice" hidden>Fast URLs use the shared-document compositor with the local relay. Standard URLs and portable HTML retain the compatible renderer.</p>
+      <p id="stage-sync-status" role="status"></p>
+      <p class="accounts-notice">Static stage URLs remain independent. Stopping sync or closing Studio preserves the last published stage. Disabling a layer stops its renderer; enabling it starts a fresh one.</p>
+    </section>
   </dialog>
   <dialog id="source-link-dialog" aria-labelledby="source-link-title" class="editor-dialog">
     <div class="accounts-heading">

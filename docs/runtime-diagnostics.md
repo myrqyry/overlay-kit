@@ -73,3 +73,31 @@ Inspired by the diagnostic capabilities in ChatYX
 GPL source imported. Native hardware-accelerated OBS, other OSes,
 standalone file runtime verification and loaded-scene comparative
 performance measurements remain separate qualification work.
+
+## Local event inspector
+
+Start the local relay with `OVERLAY_EVENT_INSPECTOR=1 pnpm live` and open
+the printed event inspector URL (default http://127.0.0.1:5219/event-inspector.html).
+The inspector is a separate read-only local tool, not a browser source or
+a cloud dashboard. It uses the existing relay and does not open another
+WebSocket or request provider subscriptions.
+
+Source health shows connection state, emote/badge readiness and confirmed
+Twitch EventSub types where the adapter reports them. The recent-signal
+table shows the last 100 normalized social signals (not raw provider
+packets), their source and explicit live/replay/test/unspecified origin.
+Queued, filtered and failed refer to the existing WebSocket send path:
+accepted into the send path, excluded by topic, or refused respectively.
+Initial replay on new connections is excluded. These are not client
+rendering or downstream automation acknowledgements. Quiet sources need
+not be unhealthy, and unreported subscription evidence is not a failure.
+
+The opt-in GET /api/live/inspector returns an in-memory metadata-only
+snapshot with no viewer names, message text, actor IDs, raw event payloads
+or provider error strings. It is loopback Host/origin restricted, not
+available in hosted/portable builds, and resets with the local server.
+Pause freezes the display, not the underlying observations; filtering is
+local. No synthetic-event injection or live automation mutation is exposed.
+
+Tests: `pnpm exec vitest run tests/event-inspector.test.ts` and, after a
+local build, `pnpm exec tsx tests/manual/event-inspector-smoke.mjs`.

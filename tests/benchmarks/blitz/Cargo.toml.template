@@ -1,0 +1,30 @@
+[package]
+name = "overlay-blitz-probe"
+version = "0.1.0"
+edition = "2024"
+[features]
+default = []
+gpu = ["dep:anyrender_vello", "dep:tracing-subscriber"]
+interop = ["gpu", "dep:wgpu", "dep:vello", "dep:ash", "dep:pollster"]
+[dependencies]
+blitz-dom = { path = "../blitz/packages/blitz-dom", default-features = false, features = ["system-fonts", "svg"] }
+blitz-html = { path = "../blitz/packages/blitz-html" }
+blitz-paint = { path = "../blitz/packages/blitz-paint" }
+blitz-traits = { path = "../blitz/packages/blitz-traits" }
+anyrender = "=0.15.0"
+anyrender_vello_cpu = "=0.19.0"
+png = "0.18"
+image-webp = "=0.2.5"
+data-url = "=0.3.2"
+anyrender_vello = { version = "=0.16.0", optional = true }
+tracing-subscriber = { version = "0.3", features = ["env-filter"], optional = true }
+wgpu = { version = "=30.0.2", optional = true }
+vello = { version = "=0.12.0", optional = true }
+ash = { version = "=0.38.0", optional = true }
+pollster = { version = "=1.0.3", optional = true }
+[profile.dev]
+debug = 0
+incremental = false
+
+[lib]
+crate-type = ["cdylib"]

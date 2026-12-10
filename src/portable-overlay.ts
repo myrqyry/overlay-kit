@@ -5,7 +5,7 @@ import {normalizeViewerChannel,withViewerSources,type ViewerSource} from './chan
 
 export function createPortableQuery(view:OverlayEditorView,search:string,sources:readonly ViewerSource[],pairing?:{provider:ChatProviderPreference;grants:readonly {channel:string;endpoint:string}[]}):string{
  for(const source of sources){
-  if(source.platform!=='twitch'&&source.platform!=='kick')throw Error('Local HTML does not yet support '+source.platform+'; use the browser-source link instead.');
+  if(source.platform!=='twitch'&&source.platform!=='kick'&&!pairing?.grants.some(grant=>grant.channel===source.platform+':'+normalizeViewerChannel(source.channel,source.platform)))throw Error('Pair the native '+source.platform+' channel before downloading local HTML.');
   if(!normalizeViewerChannel(source.channel,source.platform))throw Error('Invalid '+source.platform+' channel');
  }
  const params=new URLSearchParams(withViewerSources('?'+writeOptions(readOptions(search,view),view),sources).slice(1));

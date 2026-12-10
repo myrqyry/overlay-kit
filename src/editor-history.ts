@@ -1,5 +1,5 @@
-interface EditAction<T>{label?:string;group?:keyof T}
-interface Entry<T>{before:T;after:T;label:string}
+interface EditAction<T>{label?:string;group?:keyof T;transaction?:symbol}
+interface Entry<T>{before:T;after:T;label:string;transaction?:symbol}
 /** Bounded session-local history of normalized flat editor settings.
  * Only consecutive single-option commits may share a sliding time window. */
 export function createEditorHistory<T extends object>(initial:T,limit=50,options:{now?:()=>number}={}){
@@ -17,7 +17,7 @@ export function createEditorHistory<T extends object>(initial:T,limit=50,options
         if(action.group===undefined||open?.key!==action.group)seal();
         return false;
       }
-      const group=keys.length===1&&keys[0]===action.group?action.group:undefined;
+      const group=!action.transaction&&keys.length===1&&keys[0]===action.group?action.group:undefined;
       const at=now();
       const merge=group!==undefined&&open?.key===group&&Number.isFinite(at)&&at>=open.at&&at-open.at<=400&&past.length>0;
       const after={...next},label=action.label||'Edit settings';
@@ -27,7 +27,7 @@ export function createEditorHistory<T extends object>(initial:T,limit=50,options
         if(!changed(entry.before,after).length){past.pop();seal();}
         else open={key:group,at};
       }else{
-        past.push({before:current,after,label});
+        past.push({before:current,after,label,transaction:action.transaction});
         if(past.length>Math.max(1,limit))past.shift();
         open=group!==undefined&&Number.isFinite(at)?{key:group,at}:undefined;
       }
@@ -44,6 +44,8 @@ export function createEditorHistory<T extends object>(initial:T,limit=50,options
     },
     canUndo:()=>past.length>0,
     canRedo:()=>future.length>0,
+    undoTransaction:()=>past.at(-1)?.transaction,
+    redoTransaction:()=>future.at(-1)?.transaction,
     undoLabel:()=>past.at(-1)?.label,
     redoLabel:()=>future.at(-1)?.label,
   };

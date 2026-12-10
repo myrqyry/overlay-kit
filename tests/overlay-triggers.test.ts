@@ -31,7 +31,10 @@ describe('channel event and command overlay trigger rules',()=>{
      expect(director.receiveMessage(message('c','!hype',[]))).toBe(false);
      expect(director.receiveMessage(message('d','!hype yep',['moderator']))).toBe(true);
      expect(director.active()?.effect).toBe('confetti');
-     expect(director.receiveMessage(message('e','!dance',[]))).toBe(true);
+     expect(director.receiveMessage(message('e','!dance',[]))).toBe(false);
+     expect(director.active()?.effect).toBe('confetti');
+     vi.advanceTimersByTime(5000);
+     expect(director.receiveMessage(message('e2','!dance',[]))).toBe(true);
      expect(director.active()?.effect).toBe('pulse');
      vi.advanceTimersByTime(4000);
      expect(director.active()).toBeNull();
@@ -90,4 +93,25 @@ describe('channel event and command overlay trigger rules',()=>{
      expect(vi.getTimerCount()).toBe(0);
    }finally{vi.useRealTimers();}
  });
+});
+
+it('matches typed TikTok activity without confusing totals, replay or other providers, and protects raids',()=>{
+ vi.useFakeTimers();
+ const director=createTriggerDirector('wall','tiktok-like >= 10 -> rain 4s\ntiktok-share -> confetti 4s\ntiktok-join -> pulse 4s\nraid -> spotlight 8s');
+ const like={...signal('like','system'),source:{platform:'tiktok' as const,channelName:'room',origin:'live' as const},tiktokAudience:{kind:'like' as const,count:3,totalLikes:'99999999999'}};
+ try{
+  expect(parseTriggerRules('tiktok-share >= 10 -> rain','wall').errors).toHaveLength(1);
+  expect(director.receiveSignal(like)).toBe(false);
+  expect(director.receiveSignal({...like,tiktokAudience:{...like.tiktokAudience,count:10},source:{...like.source,platform:'twitch'}})).toBe(false);
+  expect(director.receiveSignal({...like,tiktokAudience:{...like.tiktokAudience,count:10},source:{...like.source,origin:'replay'}})).toBe(false);
+  const admitted={...like,tiktokAudience:{...like.tiktokAudience,count:10}};
+  expect(director.receiveSignal(admitted)).toBe(true);
+  expect(director.active()).toMatchObject({key:'tiktok-like',priority:2});
+  expect(director.receiveSignal(admitted)).toBe(false);
+  expect(director.receiveSignal(signal('raid','raid'))).toBe(true);
+  expect(director.receiveSignal({...like,event:{...like.event,id:'share'},tiktokAudience:{kind:'share'}})).toBe(false);
+  expect(director.active()?.key).toBe('raid');
+  vi.advanceTimersByTime(8000);
+  expect(director.receiveSignal({...like,event:{...like.event,id:'join'},tiktokAudience:{kind:'join'}})).toBe(true);
+ }finally{director.dispose();vi.useRealTimers();}
 });

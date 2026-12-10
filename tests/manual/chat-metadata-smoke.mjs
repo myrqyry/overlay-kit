@@ -16,6 +16,7 @@ try{
  const base=server.resolvedUrls.local[0];
  await source.goto(base+'chat.html?live=0&replies=1&messageTraits=1&cheerBits=1&ttl=120');
  await page.goto(base+'?letterEnter=typewriter&letterEnterMs=1200&ttl=120&enter=none&nameplate=floating');
+ await page.locator('#inspector-test').click();
  await page.locator('#edit-wall').click();assert.ok(await page.locator('#send-metadata').isHidden());
  await page.locator('#edit-chat').click();
  await page.locator('#chat-preview[data-preview-ready=true]').waitFor();
@@ -29,6 +30,7 @@ try{
   ['Message traits','showMessageTraits','[data-trait=first]'],
   ['Cheermote bit counts','showCheerBits','.overlay-cheer-bits']
  ]){
+ await page.locator('#inspector-design').click();
   await page.locator('#search-options').fill(search);
   await page.locator('#opt-'+key).check();
   await row.locator(selector).waitFor();

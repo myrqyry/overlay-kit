@@ -7,6 +7,8 @@ coverage/
 .live-channel.json
 .source-profiles.json
 .source-profiles.json.tmp
+.stage-layouts.json
+.stage-layouts.json.tmp
 
 # meristem:local-ignore:start
 .meristem/local/

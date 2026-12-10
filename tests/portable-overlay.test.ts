@@ -4,6 +4,15 @@ import {readOptions} from '../src/options';
 import {readViewerSources} from '../src/channel-choice';
 const template='<!doctype html><html><body data-view="__OVERLAY_VIEW__" data-portable-query="__OVERLAY_QUERY__"><main></main><script>/* built runtime */</script></body></html>';
 describe('portable overlay snapshots',()=>{
+ it('allows public providers only with an explicit native grant',()=>{
+  const endpoint='http://127.0.0.1:5220/events?token='+'a'.repeat(64);
+  const sources=[{platform:'youtube' as const,channel:'@creator'},{platform:'tiktok' as const,channel:'room.name'}];
+  const grants=sources.map(s=>({channel:s.platform+':'+s.channel,endpoint}));
+  const params=new URLSearchParams(createPortableQuery('chat','',sources,{provider:'auto',grants}));
+  expect(params.getAll('source')).toEqual(['youtube:@creator','tiktok:room.name']);
+  expect(params.getAll('nativeLocal')).toHaveLength(2);
+  expect(()=>createPortableQuery('chat','',sources,{provider:'auto',grants:grants.slice(0,1)})).toThrow(/tiktok/i);
+ });
  it('embeds normalized view settings and public sources without a URL or preview dependency',()=>{
   const q=createPortableQuery('chat','?font=32&preview=1&profile=private&key=secret',[{platform:'twitch',channel:'EXAMPLE'},{platform:'kick',channel:'Garden'}]);
   expect(readOptions(q,'chat').font).toBe(32);

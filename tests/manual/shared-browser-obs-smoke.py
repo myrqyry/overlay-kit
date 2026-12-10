@@ -6,7 +6,7 @@ Only the loopback copy of the built files is instrumented.
 import argparse, html, urllib.request, urllib.parse, atexit
 import http.server, json, os, pathlib, subprocess, tempfile, threading, time, uuid, signal, resource
 parser=argparse.ArgumentParser(description=__doc__)
-parser.add_argument('--mode',choices=['shared','fallback','direct','portable','youtube','twitch-auth','recursion','native-discovery'],default='shared')
+parser.add_argument('--mode',choices=['shared','fallback','direct','portable','youtube','twitch-auth','recursion','danmaku','native-discovery'],default='shared')
 parser.add_argument('--diagnostics',action='store_true',help='Require the runtime diagnostics HUD during recursion mode')
 parser.add_argument('--hardware',action='store_true',help='Do not disable CEF hardware acceleration in the temporary profile')
 parser.add_argument('--channel',default='xqc')
@@ -124,6 +124,53 @@ if(original)window.SharedWorker=class extends original{constructor(...args){supe
 const ws=window.WebSocket;window.WebSocket=class extends ws{constructor(...args){super(...args);report('page-socket',{provider:String(args[0]).includes('twitch')?'twitch':'other'});}};
 const seen=new Set();setInterval(()=>{for(const el of document.querySelectorAll('.overlay-chat-message[data-message-id]')){const id=el.getAttribute('data-message-id');if(!seen.has(id)){seen.add(id);report('chat',{id});}}},300);
 </script>"""
+   if args.mode=='danmaku':
+    inject+=r"""
+<script>
+const startDanmakuProbe=setInterval(()=>{
+ const root=document.querySelector('#overlay-root[data-chat-layout="danmaku"]');
+ if(!root)return;
+ clearInterval(startDanmakuProbe);
+ const art={id:'smile',code:'Smile',url:location.origin+'/overlay-kit/assets/smile.svg',overlays:[],modifiers:[]};
+ for(let i=0;i<16;i++)window.postMessage({type:'overlay-kit-simulated-chat',message:{
+  id:'native-flight-'+i,sourceId:'preview:simulator',platform:'twitch',timestamp:Date.now(),
+  user:{id:'fixture-'+i,name:'Fox '+i,color:'#ee6622',badges:[]},
+  parts:[{type:'text',text:i%3===0?'longer wrapped message '+i:'Hello '+i},{type:'emote',emote:art}]
+ }},location.origin);
+ let samples=0,moves=0,visible=0,queued=0,collisions=0,escaped=0,departed=false,artwork=false,switched=false;
+ const previous=new Map(),seen=new Set();
+ const timer=setInterval(()=>{
+  if(switched){
+   if(root.dataset.chatLayout==='stack'&&!root.querySelector('[data-danmaku-state]')){
+    clearInterval(timer);report('danmaku-finished',{samples,moves,visible,queued,collisions,escaped,departed,artwork,rows:root.querySelectorAll('[data-message-id^="native-flight-"]').length});
+   }
+   return;
+  }
+  const bounds=root.getBoundingClientRect(),rows=[...root.querySelectorAll('[data-message-id^="native-flight-"]')];
+  if(!rows.length)return;
+  samples++;
+  const active=rows.filter(e=>e.dataset.danmakuState==='flying');
+  queued=Math.max(queued,rows.length-active.length);
+  for(const e of active){
+   const id=e.dataset.messageId,rect=e.getBoundingClientRect();
+   if(previous.has(id)&&previous.get(id)>rect.left+.5)moves++;
+   previous.set(id,rect.left);seen.add(id);
+   if(e.querySelector('img')?.naturalWidth>0)artwork=true;
+  }
+  const rectangles=active.map(e=>e.getBoundingClientRect()).filter(r=>r.right>bounds.left&&r.left<bounds.right);
+  visible=Math.max(visible,rectangles.length);
+  for(const [i,a] of rectangles.entries()){
+   if(a.top<bounds.top-1||a.bottom>bounds.bottom+1)escaped++;
+   for(const b of rectangles.slice(i+1))if(a.right>b.left+.5&&b.right>a.left+.5&&a.bottom>b.top+.5&&b.bottom>a.top+.5)collisions++;
+  }
+  departed=seen.has('native-flight-0')&&!root.querySelector('[data-message-id="native-flight-0"]');
+  if(samples>=15&&moves>5&&departed&&rows.length){
+   switched=true;
+   window.postMessage({type:'overlay-kit-preview-settings',settings:{chatLayout:'stack',ttl:120}},location.origin);
+  }
+ },100);
+},100);
+</script>"""
    if args.mode=='recursion':
     inject+=r"""
 <script>
@@ -240,6 +287,9 @@ with tempfile.TemporaryDirectory(prefix='overlay-obs-',dir='/dev/shm' if pathlib
  def src(name,id,settings):
   return dict(name=name,id=id,versioned_id=id,uuid=str(uuid.uuid4()),prev_ver=537001984,settings=settings,enabled=True,volume=1.0,balance=.5,mixers=0,muted=True)
  sources=[src(n,'browser_source',dict(url=f"http://127.0.0.1:{port}/overlay-kit/chat.html?{'sharedChat=0&' if args.mode=='direct' else ''}source=twitch:{args.channel}&probe={n}",width=320,height=240,shutdown=False,shutdown_when_not_visible=False)) for n in ['A','B']]
+ if args.mode=='danmaku':
+  for source in sources:
+   source['settings']['url']=app_origin+'/overlay-kit/chat.html?preview=1&live=0&layout=danmaku&danmakuSpeed=4&ttl=120&padding=6&font=18&size=24&max=40&messageOutline=2&messageBg=user-color&nameplate='+('floating' if source['name']=='B' else 'inline')+'&probe='+source['name']
  if args.mode=='recursion':
   for source in sources:
    source['settings']['url']=app_origin+'/overlay-kit/wall.html?preview=1&wallField=recursion&distance=70&wallTrailResolution=100&wallTrailHalfLife=0.5&wallTtl=60&probe='+source['name']+('&debug=1&live=0' if args.diagnostics else '')
@@ -299,6 +349,8 @@ const seen=new Set();setInterval(()=>{for(const el of document.querySelectorAll(
     a={e['id'] for e in events if e.get('kind')=='chat' and e.get('source')=='A'};b={e['id'] for e in events if e.get('kind')=='chat' and e.get('source')=='B'}
     if args.mode in ('youtube','twitch-auth'):
      if {e.get('source') for e in events if e.get('kind')=='poll'}=={'A','B'}:break
+    elif args.mode=='danmaku':
+     if {e.get('source') for e in events if e.get('kind')=='danmaku-finished'}=={'A','B'}:break
     elif args.mode=='recursion':
      if {e.get('source') for e in events if e.get('kind')=='recursion-disabled'}=={'A','B'}:break
     elif a&b:break
@@ -307,7 +359,13 @@ const seen=new Set();setInterval(()=>{for(const el of document.querySelectorAll(
    print('RESULT',json.dumps(dict(common=len(a&b),kinds=counts,exit=p.poll(),mode=args.mode,hardware=args.hardware)),flush=True)
    try:
     assert p.poll() is None,'OBS exited before verification'
-    if args.mode=='recursion':
+    if args.mode=='danmaku':
+     results=[e for e in events if e.get('kind')=='danmaku-finished']
+     assert {e.get('source') for e in results}=={'A','B'},results
+     assert all(e['moves']>5 and e['visible']>0 and e['queued']>0 and e['collisions']==0 and e['escaped']==0 and e['departed'] and e['artwork'] and e['rows']>0 for e in results),results
+     assert counts.get('page-error',0)==0 and counts.get('page-socket',0)==0
+     print('PASS: native OBS CEF Danmaku movement, lane isolation, emotes, departure and live layout switch',flush=True)
+    elif args.mode=='recursion':
      assert {e.get('source') for e in events if e.get('kind')=='recursion'}=={'A','B'}
      assert {e.get('source') for e in events if e.get('kind')=='recursion-disabled' and e.get('heads')==3}=={'A','B'}
      assert counts.get('page-error',0)==0
@@ -361,7 +419,7 @@ const seen=new Set();setInterval(()=>{for(const el of document.querySelectorAll(
      print('PASS: native OBS sign-out clears both widgets and closes authenticated socket, revocation fixture accepted, one anonymous fallback socket',flush=True)
     else:
      assert a&b,'No common real chat message rendered'
-    if args.mode not in ('youtube','twitch-auth','recursion'):
+    if args.mode not in ('youtube','twitch-auth','recursion','danmaku'):
      assert counts.get('page')==2,'Expected two independent browser sources'
      assert counts.get('page-error',0)==0,'Uncaught browser source error'
      if args.mode=='shared':

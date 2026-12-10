@@ -7,11 +7,11 @@ import { LETTER_STAGGER_MS } from './letter-motion';
 export type ChatEntrance =
   | 'none' | 'rise' | 'slide' | 'scale' | 'slide-right'
   | 'drop' | 'pop' | 'flip' | 'drift' | 'unfurl' | 'soft-land' | 'wave' | 'twist'
-  | 'blur-focus' | 'curtain-wipe' | 'glitch-split' | 'dissolve' | 'split-flap' | 'fold-collapse';
+  | 'blur-focus' | 'curtain-wipe' | 'glitch-split' | 'dissolve' | 'split-flap' | 'fold-collapse' | 'iris-open' | 'diagonal-reveal' | 'rubber-stamp';
 export type ChatExit =
   | 'none' | 'fade' | 'slide-left' | 'slide-right'
   | 'sink' | 'shrink' | 'flip' | 'float-away' | 'tuck' | 'wave' | 'twist' | 'spring'
-  | 'blur-out' | 'curtain-close' | 'glitch-split' | 'dissolve' | 'split-flap' | 'fold-collapse';
+  | 'blur-out' | 'curtain-close' | 'glitch-split' | 'dissolve' | 'split-flap' | 'fold-collapse' | 'iris-close' | 'diagonal-wipe' | 'rubber-peel';
 
 /** Keep the expired row in flow during its composited exit. No geometry reads.
  * Animationend is authoritative, with a deadline for missed CEF events.

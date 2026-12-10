@@ -26,7 +26,7 @@
   background:linear-gradient(120deg,rgba(23,37,40,.88),rgba(12,25,33,.82));
   box-shadow:0 2px 12px rgba(4,14,21,.24),inset 0 1px 0 rgba(246,244,224,.09);
   color:#f2efdf;
-  font:710 clamp(11px,1.35vw,18px)/1.32 system-ui,sans-serif;
+  font:710 clamp(11px,var(--source-trigger-font,1.35vw),18px)/1.32 system-ui,sans-serif;
   letter-spacing:.095em;text-transform:uppercase;text-align:center;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   text-shadow:0 1px 5px rgba(4,15,22,.62);
@@ -64,6 +64,7 @@
     rgba(216,144,179,.11) 48%,rgba(165,221,216,.12) 52%,transparent 69%);
   animation:trigger-sweep var(--trigger-pulse-ms,874ms) cubic-bezier(.19,1,.22,1) 1 both;
 }
+.overlay-trigger-scene[data-effect="morph"]::before,
 .overlay-trigger-scene[data-effect="paper"]::before,
 .overlay-trigger-scene[data-effect="phosphor"]::before,
 .overlay-trigger-scene[data-effect="holo-foil"]::before,
@@ -88,7 +89,7 @@
     var(--particle-iterations,3) both;
 }
 .overlay-trigger-scene[data-effect="rain"] .overlay-trigger-particle{
-  width:2px;height:clamp(10px,2vw,20px);border-radius:99px;
+  width:2px;height:clamp(10px,var(--source-trigger-rain-width,2vw),20px);border-radius:99px;
   background:linear-gradient(180deg,rgba(171,225,235,0),rgba(156,216,229,.66));
   box-shadow:none;
   animation-name:trigger-rain;
@@ -96,17 +97,17 @@
 }
 /* The source's chosen materials and existing shadows remain untouched.
    Temporary emphasis is additive rather than replacing their style packs. */
-#overlay-root[data-trigger-effect="pulse"] > .overlay-chat-message{
+:is(#overlay-root,.stage-layer-root)[data-trigger-effect="pulse"] > .overlay-chat-message{
   outline:1px solid rgba(148,230,193,.42);outline-offset:2px;
 }
-#overlay-root[data-trigger-effect="spotlight"] > .overlay-chat-message{filter:brightness(1.07)}
-#overlay-root[data-trigger-effect="glitch"] > .overlay-chat-message{
+:is(#overlay-root,.stage-layer-root)[data-trigger-effect="spotlight"] > .overlay-chat-message{filter:brightness(1.07)}
+:is(#overlay-root,.stage-layer-root)[data-trigger-effect="glitch"] > .overlay-chat-message{
   text-shadow:1px 0 rgba(219,132,161,.27),-1px 0 rgba(138,217,223,.34);
 }
-#overlay-root[data-trigger-effect="pulse"] .overlay-wall-visual{
+:is(#overlay-root,.stage-layer-root)[data-trigger-effect="pulse"] .overlay-wall-visual{
   filter:drop-shadow(0 0 8px rgba(155,232,200,.43));
 }
-#overlay-root[data-trigger-effect="glitch"] .overlay-wall-visual{
+:is(#overlay-root,.stage-layer-root)[data-trigger-effect="glitch"] .overlay-wall-visual{
   filter:drop-shadow(2px 0 rgba(226,142,171,.32));
 }
 @keyframes trigger-stage-in{
@@ -147,14 +148,14 @@
   0%{opacity:0;transform:translate3d(0,-24px,0) rotate(0deg)}
   12%{opacity:.85}
   61.8%{opacity:.91}
-  100%{opacity:0;transform:translate3d(var(--particle-drift,0px),105vh,0)
+  100%{opacity:0;transform:translate3d(var(--particle-drift,0px),var(--source-trigger-fall,105vh),0)
     rotate(var(--particle-rotation,360deg))}
 }
 @keyframes trigger-rain{
   0%{opacity:0;transform:translate3d(0,-28px,0) rotate(12deg)}
   12%{opacity:.62}
   61.8%{opacity:.68}
-  100%{opacity:0;transform:translate3d(var(--particle-drift,8px),106vh,0) rotate(12deg)}
+  100%{opacity:0;transform:translate3d(var(--particle-drift,8px),var(--source-trigger-rain-fall,106vh),0) rotate(12deg)}
 }
 @media (prefers-reduced-motion:reduce){
   .overlay-trigger-scene{animation:none!important;opacity:1}
@@ -174,14 +175,48 @@
 }
 
 /* An opted-in Colorway theme paints the cue, never the viewer artwork. */
-body[data-colorway] .overlay-trigger-label{background:var(--cw-dock);color:var(--cw-surface-text);border-color:var(--cw-border);text-shadow:none;}
-body[data-colorway] .overlay-trigger-particle[data-palette-role="primary"]{--particle-color:var(--cw-primary)!important;}
-body[data-colorway] .overlay-trigger-particle[data-palette-role="primary-light"]{--particle-color:var(--cw-primary-light)!important;}
-body[data-colorway] .overlay-trigger-particle[data-palette-role="success"]{--particle-color:var(--cw-success)!important;}
-body[data-colorway] .overlay-trigger-particle[data-palette-role="warning"]{--particle-color:var(--cw-warning)!important;}
-body[data-colorway] .overlay-trigger-particle[data-palette-role="danger"]{--particle-color:var(--cw-danger)!important;}
-body[data-colorway] .overlay-trigger-scene[data-effect="rain"] .overlay-trigger-particle{background:linear-gradient(180deg,transparent,var(--particle-color));}
-body[data-colorway] .overlay-trigger-scene[data-effect="pulse"]::before{border-color:color-mix(in srgb,var(--cw-primary) 65%,transparent);box-shadow:0 0 36px color-mix(in srgb,var(--cw-primary) 22%,transparent);}
-body[data-colorway] .overlay-trigger-scene[data-effect="pulse"]::after{border-color:color-mix(in srgb,var(--cw-primary-light) 50%,transparent);}
-body[data-colorway] #overlay-root[data-trigger-effect="pulse"] .overlay-wall-visual{filter:drop-shadow(0 0 8px color-mix(in srgb,var(--cw-primary) 48%,transparent));}
-body[data-colorway] #overlay-root[data-trigger-effect="pulse"] > .overlay-chat-message{outline-color:color-mix(in srgb,var(--cw-primary) 55%,transparent);}
+:is(body,:where(.stage-layer-surface))[data-colorway] .overlay-trigger-label{background:var(--cw-dock);color:var(--cw-surface-text);border-color:var(--cw-border);text-shadow:none;}
+:is(body,:where(.stage-layer-surface))[data-colorway] .overlay-trigger-particle[data-palette-role="primary"]{--particle-color:var(--cw-primary)!important;}
+:is(body,:where(.stage-layer-surface))[data-colorway] .overlay-trigger-particle[data-palette-role="primary-light"]{--particle-color:var(--cw-primary-light)!important;}
+:is(body,:where(.stage-layer-surface))[data-colorway] .overlay-trigger-particle[data-palette-role="success"]{--particle-color:var(--cw-success)!important;}
+:is(body,:where(.stage-layer-surface))[data-colorway] .overlay-trigger-particle[data-palette-role="warning"]{--particle-color:var(--cw-warning)!important;}
+:is(body,:where(.stage-layer-surface))[data-colorway] .overlay-trigger-particle[data-palette-role="danger"]{--particle-color:var(--cw-danger)!important;}
+:is(body,:where(.stage-layer-surface))[data-colorway] .overlay-trigger-scene[data-effect="rain"] .overlay-trigger-particle{background:linear-gradient(180deg,transparent,var(--particle-color));}
+:is(body,:where(.stage-layer-surface))[data-colorway] .overlay-trigger-scene[data-effect="pulse"]::before{border-color:color-mix(in srgb,var(--cw-primary) 65%,transparent);box-shadow:0 0 36px color-mix(in srgb,var(--cw-primary) 22%,transparent);}
+:is(body,:where(.stage-layer-surface))[data-colorway] .overlay-trigger-scene[data-effect="pulse"]::after{border-color:color-mix(in srgb,var(--cw-primary-light) 50%,transparent);}
+:is(body,:where(.stage-layer-surface))[data-colorway] :is(#overlay-root,.stage-layer-root)[data-trigger-effect="pulse"] .overlay-wall-visual{filter:drop-shadow(0 0 8px color-mix(in srgb,var(--cw-primary) 48%,transparent));}
+:is(body,:where(.stage-layer-surface))[data-colorway] :is(#overlay-root,.stage-layer-root)[data-trigger-effect="pulse"] > .overlay-chat-message{outline-color:color-mix(in srgb,var(--cw-primary) 55%,transparent);}
+
+/* Retain the abstract particle until its image is decoded; the cue owns at
+   most its existing 22/18 particle nodes, with one base image per particle. */
+.overlay-trigger-particle>img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;visibility:hidden;pointer-events:none;}
+.overlay-trigger-scene .overlay-trigger-particle[data-artwork=ready]{
+ width:calc(28px * var(--particle-scale,1));height:calc(28px * var(--particle-scale,1));
+ background:none!important;box-shadow:none;border-radius:0;
+}
+.overlay-trigger-particle[data-artwork=ready]>img{visibility:visible;}
+
+/* Paths use their own stage container, including managed and portrait stages.
+   Only transform/opacity animate. The existing cue lifetime removes everything. */
+.overlay-spectacle-scene{container-type:size}
+.overlay-spectacle-path{
+ position:absolute;left:0;top:0;width:clamp(16px,5cqmin,48px);aspect-ratio:1;
+ translate:-50% -50%;opacity:0;pointer-events:none;
+ animation:overlay-spectacle-flight var(--sp-duration) var(--sp-delay) linear both;
+}
+.overlay-spectacle-glyph{
+ position:absolute;inset:20%;border-radius:35%;background:var(--sp-color);
+ box-shadow:inset 0 0 0 1px #ffffff40;
+}
+.overlay-spectacle-glyph>img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;visibility:hidden;}
+.overlay-spectacle-path[data-artwork=ready] .overlay-spectacle-glyph{inset:0;background:none;box-shadow:none}
+.overlay-spectacle-path[data-artwork=ready] img{visibility:visible}
+@keyframes overlay-spectacle-flight{
+ 0%{opacity:0;transform:translate3d(calc(var(--sp-x0)*1cqw),calc(var(--sp-y0)*1cqh),0) rotate(calc(var(--sp-r0)*1deg)) scale(var(--sp-s0))}
+ 5%{opacity:1}
+ 25%{opacity:1;transform:translate3d(calc(var(--sp-x1)*1cqw),calc(var(--sp-y1)*1cqh),0) rotate(calc(var(--sp-r1)*1deg)) scale(var(--sp-s1))}
+ 50%{opacity:1;transform:translate3d(calc(var(--sp-x2)*1cqw),calc(var(--sp-y2)*1cqh),0) rotate(calc(var(--sp-r2)*1deg)) scale(var(--sp-s2))}
+ 75%{opacity:1;transform:translate3d(calc(var(--sp-x3)*1cqw),calc(var(--sp-y3)*1cqh),0) rotate(calc(var(--sp-r3)*1deg)) scale(var(--sp-s3))}
+ 100%{opacity:0;transform:translate3d(calc(var(--sp-x4)*1cqw),calc(var(--sp-y4)*1cqh),0) rotate(calc(var(--sp-r4)*1deg)) scale(var(--sp-s4))}
+}
+@media(prefers-reduced-motion:reduce){.overlay-spectacle-path{display:none;animation:none}}

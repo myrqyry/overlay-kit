@@ -9,10 +9,10 @@ describe('chat layout modes',()=>{
  it('offers a real chat-layout setting, normalizes invalid choices and roundtrips into OBS URLs',()=>{
    expect(DEFAULT_OPTIONS.chatLayout).toBe('stack');
    const options=optionsForEditor('chat',false).find(item=>item.key==='chatLayout');
-   expect(options?.choices?.map(choice=>choice.value)).toEqual(['stack','strip','spotlight']);
+   expect(options?.choices?.map(choice=>choice.value)).toEqual(['stack','strip','spotlight','danmaku']);
    expect(options?.section).toMatch(/^Chat/);
    expect(normalizeOptions({chatLayout:'invalid'}).chatLayout).toBe('stack');
-   for(const mode of ['strip','spotlight'] as const){
+   for(const mode of ['strip','spotlight','danmaku'] as const){
      const url=writeOptions(normalizeOptions({chatLayout:mode}),'chat');
      expect(url).toContain('layout='+mode);
      expect(readOptions('?'+url,'chat').chatLayout).toBe(mode);
@@ -186,7 +186,7 @@ describe('chat layout modes',()=>{
  });
 
  it('keeps moderation deletion immediate in either new mode',()=>{
-   for(const layout of ['strip','spotlight'] as const){
+   for(const layout of ['strip','spotlight','danmaku'] as const){
      const root=document.createElement('div');
      const feed=createChatFeed(root,{layout,maxActive:5,ttlMs:120000,deleteEffect:'none'});
      feed.receive(message('ban-me'));

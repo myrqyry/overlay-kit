@@ -39,6 +39,7 @@ try{
  });
  const card=frame.locator('.overlay-event-alert');
  await card.getByText('raid raided with 42 viewers!',{exact:true}).waitFor();
+ await page.locator('#inspector-test').click();
  await page.locator('#event-playback-status').getByText('Playing · 4 waiting',{exact:true}).waitFor();
  await page.locator('#event-skip').click();
  await card.getByText('fox sent 11 gift notifications · largest reported batch: 10 subscriptions',{exact:true}).waitFor();

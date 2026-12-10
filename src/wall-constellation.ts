@@ -1,3 +1,4 @@
+import {observeSurfaceVisibility} from './obs-visibility';
 import {prefersReducedMotion,subscribeReducedMotion} from './reduced-motion';
 import {outsideWallZone,projectWallSafeZone,type WallRect} from './wall-exclusion';
 import {createResizePool, type ResizePool} from './resize-pool';
@@ -86,7 +87,7 @@ export function createConstellationField(root: HTMLElement, pool: ResizePool = c
     canvas.height = Math.max(1, Math.round(height * pixelRatio));
   };
   const draw = (points: FieldPoint[]) => {
-    if (!context) return;
+    if (!context || !visibility.visible()) return;
     context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     context.clearRect(0, 0, width, height);
     if (!enabled) return;
@@ -143,7 +144,7 @@ export function createConstellationField(root: HTMLElement, pool: ResizePool = c
     draw(current);
   };
   const ticker = (_time: number, deltaTime: number) => {
-    if (!enabled || reducedMotion() || tracked.size === 0) {stop();return;}
+    if (!enabled || !visibility.visible() || reducedMotion() || tracked.size === 0) {stop();return;}
     elapsed += Math.min(70, deltaTime);
     if (elapsed < FRAME_MS) return;
     const interval = elapsed;
@@ -156,7 +157,7 @@ export function createConstellationField(root: HTMLElement, pool: ResizePool = c
     gsap.ticker.remove(ticker);
   };
   const start = () => {
-    if (ticking || !enabled || reducedMotion() || tracked.size === 0) return;
+    if (ticking || !enabled || !visibility.visible() || reducedMotion() || tracked.size === 0) return;
     ticking = true;
     gsap.ticker.add(ticker);
   };
@@ -173,6 +174,10 @@ export function createConstellationField(root: HTMLElement, pool: ResizePool = c
     else start();
   };
 
+  const visibility = observeSurfaceVisibility(root.ownerDocument, () => {
+    if (!visibility.visible()) stop();
+    else if (enabled) { draw(points()); start(); }
+  });
   const setEnabled = (value: boolean) => {
     if (enabled === value) return;
     enabled = value;
@@ -245,6 +250,7 @@ export function createConstellationField(root: HTMLElement, pool: ResizePool = c
     step,
     dispose() {
       setEnabled(false);
+      visibility.dispose();
       tracked.clear();
     },
   };

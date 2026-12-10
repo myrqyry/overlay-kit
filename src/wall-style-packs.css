@@ -6,7 +6,7 @@
 [data-wall-style] .overlay-wall-visual > .overlay-emote,
 [data-wall-style] .overlay-wall-fragment > .overlay-emote,
 [data-wall-style] .overlay-wall-echo > .overlay-emote {
-  filter: var(--wall-color-filter, ) var(--wall-material-filter, ) var(--wall-edge-filter, );
+  filter: var(--wall-color-filter, ) var(--wall-material-filter, ) var(--wall-edge-filter, ) var(--wall-audience-filter, );
 }
 
 /* Materials */
@@ -51,7 +51,7 @@
 }
 
 /* Colorway supplies the optional halo hue, without recoloring source pixels. */
-body[data-colorway] [data-wall-finish="halo"] {
+:is(body,:where(.stage-layer-surface))[data-colorway] [data-wall-finish="halo"] {
  --wall-edge-filter:drop-shadow(0 0 3px color-mix(in srgb,var(--cw-primary) 80%,transparent))
  drop-shadow(0 0 9px color-mix(in srgb,var(--cw-primary-light) 45%,transparent));
 }

@@ -1,3 +1,4 @@
+import {observeSurfaceVisibility} from '../src/obs-visibility';
 // Independent, opt-in browser diagnostics. No transport, telemetry, or renderer ownership.
 const SAMPLE_CAP=250;
 const REPORT_MS=1000;
@@ -39,7 +40,7 @@ export function createRuntimeDiagnostics(host:HTMLElement,view:string,activeCoun
   request=undefined;observer?.disconnect();observer=undefined;reset();
  }
  function start(){
-  if(disposed||doc.hidden||request!==undefined)return;
+  if(disposed||!surfaceVisibility.visible()||request!==undefined)return;
   reset();waiting();
   if(typeof PerformanceObserver!=='undefined'&&PerformanceObserver.supportedEntryTypes?.includes('longtask')){
    try{observer=new PerformanceObserver(list=>consume(list.getEntries()));observer.observe({entryTypes:['longtask']});}
@@ -49,7 +50,7 @@ export function createRuntimeDiagnostics(host:HTMLElement,view:string,activeCoun
  }
  function tick(now:number){
   request=undefined;
-  if(disposed||doc.hidden)return;
+  if(disposed||!surfaceVisibility.visible())return;
   started??=now;
   if(previous!==undefined&&now>previous){
    samples[cursor]=now-previous;cursor=(cursor+1)%SAMPLE_CAP;length=Math.min(length+1,SAMPLE_CAP);frames++;
@@ -78,8 +79,8 @@ export function createRuntimeDiagnostics(host:HTMLElement,view:string,activeCoun
   }
   request=win.requestAnimationFrame(tick);
  }
- const visibility=()=>{if(doc.hidden){stop();panel.textContent='DEBUG · paused (hidden)';}else start();};
- doc.addEventListener('visibilitychange',visibility);
+ const visibility=()=>{if(!surfaceVisibility.visible()){stop();panel.textContent='DEBUG · paused (hidden)';}else start();};
+ const surfaceVisibility=observeSurfaceVisibility(doc,visibility);
  waiting();start();
- return {snapshot:()=>state,dispose(){if(disposed)return;disposed=true;stop();doc.removeEventListener('visibilitychange',visibility);panel.remove();}};
+ return {snapshot:()=>state,dispose(){if(disposed)return;disposed=true;stop();surfaceVisibility.dispose();panel.remove();}};
 }

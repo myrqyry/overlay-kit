@@ -22,7 +22,7 @@ try{
   const msg=i=>({id:'test'+i,timestamp:1,user:{name:'Viewer '+i,id:String(i),badges:[]},parts:[{type:'text',text:'hello'}]});
   try{
    if(reference){
-    const capture=factory=>{
+    const capture=async factory=>{
      let next,id=0;
      window.requestAnimationFrame=fn=>{next=fn;return ++id;};window.cancelAnimationFrame=()=>{next=undefined;};
      const host=document.createElement('div');host.style.cssText='position:fixed;width:720px;height:320px';document.body.append(host);
@@ -33,7 +33,7 @@ try{
       scene.receive({...msg(2),id:'emote',parts:[{type:'emote',emote:{id:'heart',code:'Viewer 2',url:'/heart.svg',overlays:[],modifiers:[]}}]});
       for(let i=0;i<120;i++){
        if(i===20)scene.receive({...msg(3),id:'rename',user:{...msg(3).user,name:'Changed name'}});
-       if(i===40){host.style.width='240px';host.style.height='96px';scene.configure({size:100});}
+       if(i===40){host.style.width='240px';host.style.height='96px';scene.configure({size:100});await new Promise(done=>originalRAF.call(window,()=>originalRAF.call(window,done)));}
        if(i===60)scene.configure({palette:null});
        if(i===80)scene.configure({palette:{background:'#303030',foreground:'#fc0',accent:'#abc'}});
        if(i===100)scene.removeMessage('emote');
@@ -45,7 +45,7 @@ try{
      }finally{scene.dispose();host.remove();}
      return frames;
     };
-    const a=capture(reference),b=capture(createAvatarScene);
+    const a=await capture(reference),b=await capture(createAvatarScene);
     let compared=0;
     for(let i=0;i<a.length;i++){
      if(a[i].width!==b[i].width||a[i].height!==b[i].height)throw Error('Canvas size parity failed');
@@ -63,6 +63,11 @@ try{
      let next,id=0;
      window.requestAnimationFrame=fn=>{next=fn;return ++id;};window.cancelAnimationFrame=()=>{next=undefined;};
      const host=document.createElement('div');host.style.cssText='position:fixed;width:1200px;height:600px;';document.body.append(host);
+     let viewportReads=0;
+     for(const key of ['clientWidth','clientHeight']){
+      const getter=Object.getOwnPropertyDescriptor(Element.prototype,key).get;
+      Object.defineProperty(host,key,{get(){viewportReads++;return getter.call(this);}});
+     }
      const scene=factory(host,{maxActive:n,activity:'playful',showNames:mode!=='no-names',palette:mode==='palette-names'?{background:'#192d38',foreground:'#fff',accent:'#abc'}:null});
      for(let i=0;i<n;i++)scene.receive(msg(i));
      const ctx=host.querySelector('canvas').getContext('2d');let measures=0,texts=0,rects=0,images=0;
@@ -71,9 +76,9 @@ try{
      }
      let time=0;const step=()=>{const cb=next;if(!cb)throw Error('Missing RAF');next=undefined;cb(time+=16.667);};
      for(let i=0;i<180;i++)step();
-     measures=texts=rects=images=0;const times=[];
+     measures=texts=rects=images=viewportReads=0;const times=[];
      for(let i=0;i<30;i++){const t=performance.now();for(let j=0;j<12;j++)step();times.push((performance.now()-t)/12);}
-     rows.push({n,mode,variant,...stats(times),measures,texts,rects,images});
+     rows.push({n,mode,variant,...stats(times),measures,texts,rects,images,viewportReads});
      scene.dispose();host.remove();
     }
    }

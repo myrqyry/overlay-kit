@@ -1,3 +1,4 @@
+import {parseLiveTopics,eventTopic,signalTopic,acceptsTopic,type LiveTopic} from '../src/live-topics';
 import {startRelayHeartbeat} from './relay-heartbeat';
 import {sendRelayPacket} from './relay-send';
 import {createKickBadgeCatalog,type KickBadgeCatalog} from '@myrqyry/chatbus';
@@ -51,6 +52,7 @@ export function createHostedLiveServer(options:HostedLiveOptions={}) {
  const defaultPlatform=platforms.includes(requestedDefault)?requestedDefault:'twitch';
  const defaultChannel=normalizeHostedChannel(options.channel,defaultPlatform);
  const rooms=new Map<string,Room>();
+ const socketTopics=new WeakMap<WebSocket,readonly LiveTopic[]>();
  const wss=new WebSocketServer({noServer:true,maxPayload:1024,clientTracking:false});
  const http=createServer((_req,res)=>{
    res.writeHead(426,{'content-type':'application/json','cache-control':'no-store'});
@@ -68,9 +70,10 @@ export function createHostedLiveServer(options:HostedLiveOptions={}) {
    if(existing)return existing;
    const sockets=new Set<WebSocket>();
    const emit=(packet:ServerPacket)=>{
-     const bytes=JSON.stringify(packet);
+     const topic=packet.type==='event'?eventTopic(packet.event):packet.type==='signal'?signalTopic(packet.signal):null;
+     let bytes:string|undefined;
      for(const socket of sockets){
-       sendRelayPacket(socket,bytes);
+       if(!topic||acceptsTopic(socketTopics.get(socket),topic))sendRelayPacket(socket,bytes??=JSON.stringify(packet));
      }
    };
    const hub=createLiveMixer(
@@ -80,6 +83,7 @@ export function createHostedLiveServer(options:HostedLiveOptions={}) {
      options.cosmetics??createUserCosmeticsResolver,
      options.kickBadgeCatalog??(()=>createKickBadgeCatalog(undefined,options.source?null:undefined)),
      loadTwitchSourcePortrait,fetchKickUserAvatar,fetchTwitchUserAvatar,
+     ()=>[...sockets].some(ws=>ws.readyState===WebSocket.OPEN&&acceptsTopic(socketTopics.get(ws),'cosmetics')),
    );
    const room={hub,sockets};
    rooms.set(key,room);
@@ -110,10 +114,11 @@ export function createHostedLiveServer(options:HostedLiveOptions={}) {
    startRelayHeartbeat(ws);
  };
  http.on('upgrade',(req,socket,head)=>{
-   let pathname='',channel:string|null=null,platform:LivePlatform|null=null;
+   let pathname='',channel:string|null=null,platform:LivePlatform|null=null,topics:readonly LiveTopic[]|null=null;
    try {
      const url=new URL(req.url??'/', 'http://localhost');
      pathname=url.pathname;
+     topics=url.searchParams.getAll('topics').length>1?null:parseLiveTopics(url.searchParams.get('topics'));
      platform=url.searchParams.has('platform')
        ? normalizeHostedPlatform(url.searchParams.get('platform'))
        : defaultPlatform;
@@ -122,12 +127,12 @@ export function createHostedLiveServer(options:HostedLiveOptions={}) {
        : defaultChannel;
    }catch{}
    const key=platform&&channel?roomKey(platform,channel):null;
-   if(pathname!=='/api/live'||!sameOrigin(req)||!platform||!platforms.includes(platform)||!channel||
+   if(!topics||pathname!=='/api/live'||!sameOrigin(req)||!platform||!platforms.includes(platform)||!channel||
       totalClients()>=(options.maxClients??12)||
       (key&&!rooms.has(key)&&rooms.size>=(options.maxRooms??3))){
      reject(socket);return;
    }
-   wss.handleUpgrade(req,socket,head,ws=>accept(ws,platform!,channel!));
+   wss.handleUpgrade(req,socket,head,ws=>{socketTopics.set(ws,topics!);accept(ws,platform!,channel!);});
  });
  http.on('close',()=>{
    for(const room of rooms.values()){

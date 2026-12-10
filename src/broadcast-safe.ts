@@ -22,6 +22,6 @@ export function applyBroadcastInsets(host:HTMLElement,insets:BroadcastInsets){
     const key='--broadcast-safe-'+side;
     if(active)host.style.setProperty(key,insets[side]+'%');else host.style.removeProperty(key);
   }
-  if(active)host.style.setProperty('--broadcast-safe-height',(100-insets.top-insets.bottom)+'dvh');
+  if(active)host.style.setProperty('--broadcast-safe-height',(100-insets.top-insets.bottom)+(host.classList.contains('stage-layer-surface')?'cqh':'dvh'));
   else host.style.removeProperty('--broadcast-safe-height');
 }

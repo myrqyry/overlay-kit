@@ -1,0 +1,20 @@
+import {expect,it,vi} from 'vitest';
+import {createVisualTriggerEditor} from '../demo/visual-trigger-editor';
+import {DEFAULT_OPTIONS} from '../src/options';
+it('reuses the visual builder for chat with scoped IDs and saved style actions',()=>{
+ const raw=document.createElement('textarea');
+ const save=vi.fn();
+ const editor=createVisualTriggerEditor(raw,()=>{},()=>DEFAULT_OPTIONS,{view:'chat',prefix:'chat-rule-',onApply:save});
+ const field=<T extends HTMLInputElement|HTMLSelectElement>(name:string)=>editor.element.querySelector<T>('#chat-rule-'+name)!;
+ const set=(name:string,value:string)=>{const el=field(name);el.value=value;el.dispatchEvent(new Event('input'));};
+ expect(Array.from(field<HTMLSelectElement>('effect').options).map(o=>o.value)).toContain('style:paper');
+ expect(Array.from(field<HTMLSelectElement>('effect').options).map(o=>o.value)).not.toContain('bounce');
+ set('event','command');set('identifier','paper');set('effect','style:paper');set('access','subs');set('cooldown','600');set('sound','bell');
+ editor.element.querySelector<HTMLButtonElement>('#chat-rule-save')!.click();
+ expect(raw.value).toBe('!paper -> style:paper @subs cd:600s sound:bell 6s');
+ expect(save).toHaveBeenCalledOnce();expect(editor.dirty()).toBe(false);
+ raw.value='raid -> pulse 4s';editor.syncIfChanged();
+ expect(field('select').value).toBe('');
+ expect(field<HTMLInputElement>('cooldown').max).toBe('600');
+ editor.stopPreview();
+});

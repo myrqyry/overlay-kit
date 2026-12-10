@@ -12,10 +12,18 @@ const out=resolve(destination);
 if(out===resolve(root)||out.startsWith(resolve(root)+sep))throw Error('Choose an output path outside the development repository');
 if(!out.endsWith('.zip'))throw Error('Destination must end in .zip');
 if(git(['status','--porcelain','--untracked-files=normal']).trim())throw Error('Commit reviewed changes before exporting');
-const roots=['.github/workflows/pages.yml','.gitignore','AGENTS.md','LICENSE','NOTICE','README.md','TECHNICAL.md','THIRD_PARTY_NOTICES.txt',
- 'api','avatars.html','chat.html','demo','docs','events.html','index.html','licenses','package.json','pnpm-lock.yaml',
- 'pnpm-workspace.yaml','public','scripts','server','src','tests','tsconfig.json','vendor','vercel.json','vite.config.ts','wall.html','youtube-setup.html','twitch-setup.html'];
-const paths=git(['ls-tree','-r','--name-only','-z','HEAD','--',...roots]).split('\0').filter(Boolean);
+const roots=['.github/workflows/pages.yml','.gitignore','LICENSE','NOTICE','README.md','TECHNICAL.md','THIRD_PARTY_NOTICES.txt',
+ 'api','avatars.html','character.html','chat.html','demo','events.html','flat-stage.html','index.html','now-playing.html','event-inspector.html','licenses','package.json','pnpm-lock.yaml',
+ 'pnpm-workspace.yaml','public','scripts','server','src','stage.html','tests','tsconfig.json','vendor','vercel.json','vite.config.ts','wall.html','youtube-setup.html','twitch-setup.html'];
+// Documentation is default-deny; every tracked public doc needs review.
+const reviewed=git(['show','HEAD:scripts/public-documents.txt']).split(/\r?\n/).map(line=>line.trim()).filter(line=>line&&!line.startsWith('#'));
+const docs=git(['ls-tree','-r','--name-only','-z','HEAD','--','docs']).split('\0').filter(Boolean);
+const approved=new Set(reviewed);
+if(approved.size!==reviewed.length||reviewed.some(p=>!p.startsWith('docs/')||!docs.includes(p)))throw Error('Invalid public documentation manifest');
+const unknown=docs.filter(p=>!approved.has(p));
+if(unknown.length)throw Error('Unreviewed documentation paths: '+unknown.join(', '));
+const paths=git(['ls-tree','-r','--name-only','-z','HEAD','--',...roots,...reviewed]).split('\0').filter(Boolean)
+ .filter(p=>p!=='server/AGENTS.md');
 for(const p of paths){
  if(/(?:^|\/)(?:\.git|\.meristem|node_modules|local-art|\.oauth-accounts\.json|\.live-channel\.json)(?:\/|$)/i.test(p)||
     /(?:^|\/)\.env(?:\.|$)/i.test(p)&&!p.endsWith('.env.example')||
@@ -23,6 +31,6 @@ for(const p of paths){
     /^public\/assets\/kick-(?:moderator|verified|gift-1|gift-25)\.svg$/i.test(p))
   throw Error('Forbidden release path: '+p);
 }
-const archive=git(['archive','--format=zip','--prefix=overlay-kit/','HEAD','--',...roots],null);
+const archive=git(['archive','--format=zip','--prefix=overlay-kit/','HEAD','--',...paths],null);
 writeFileSync(out,archive,{flag:'wx'});
 console.log('Exported '+paths.length+' tracked files from '+git(['rev-parse','HEAD']).trim()+' to '+out);

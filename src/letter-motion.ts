@@ -4,8 +4,8 @@ import {getGraphemeSegmenter} from './grapheme-segmenter';
 /** Text-only grapheme animation; emote artwork, badges and media stay untouched.
  * Bounded to avoid hundreds of compositor layers during spam/bursts.
  */
-export type LetterEnter = 'none' | 'fade' | 'rise' | 'pop' | 'scramble' | 'slide' | 'drop' | 'flip' | 'twist' | 'wave' | 'spring' | 'drift' | 'soft-land' | 'typewriter' | 'split-flap' | 'stagger-fade' | 'blur-focus' | 'curtain-wipe' | 'glitch-split' | 'dissolve' | 'fold-collapse' | 'gravity-drop';
-export type LetterExit = 'none' | 'fade' | 'sink' | 'scatter' | 'slide' | 'flip' | 'shrink' | 'twist';
+export type LetterEnter = 'none' | 'fade' | 'rise' | 'pop' | 'scramble' | 'slide' | 'drop' | 'flip' | 'twist' | 'wave' | 'spring' | 'drift' | 'soft-land' | 'typewriter' | 'split-flap' | 'stagger-fade' | 'blur-focus' | 'curtain-wipe' | 'glitch-split' | 'dissolve' | 'fold-collapse' | 'gravity-drop' | 'domino' | 'elastic';
+export type LetterExit = 'none' | 'fade' | 'sink' | 'scatter' | 'slide' | 'flip' | 'shrink' | 'twist' | 'domino' | 'elastic';
 export const MAX_ANIMATED_LETTERS=120;
 export const LETTER_STAGGER_MS=14;
 

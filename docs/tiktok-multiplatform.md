@@ -95,3 +95,15 @@ corrected before the final gate.
 The default-enabled follow-up corrects the previous opt-in gate. The
 production status handler and WebSocket admission use the same default;
 explicit host opt-out and room/client bounds are retained.
+
+
+### Audience activity and moderation (2026-12-07)
+
+The published Chatbus snapshot df59c7907f8443625d46626e8aaad8155c52781a
+adds typed like/share/join evidence and exact scoped removal targets.
+The visual trigger editor and rehearsal expose those selectors;
+see [trigger rules](overlay-triggers.md). Controlled local mixer
+verification exercised all four managed layers and preserved matching
+Twitch messages during TikTok moderation. No separate bridge or SDK
+upgrade was needed. Viewer counts, live-provider qualification and
+browser-direct/portable TikTok remain outside this checkpoint.

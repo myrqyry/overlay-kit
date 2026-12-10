@@ -50,3 +50,17 @@ it('keeps previews silent and scopes options to Events',()=>{
  expect(readOptions(writeOptions(v,'events'),'events')).toMatchObject({eventSpeechEnabled:true,eventSpeechVoice:'local-en',eventSpeechRate:1.2,eventSpeechMinBits:750});
  expect(readOptions(writeOptions(v,'chat'),'chat').eventSpeechEnabled).toBe(false);
 });
+it('runtime mute survives profile changes without altering saved volume or restarting speech',()=>{
+ const {player,synth}=engine();
+ const audio={play:vi.fn(()=> 'played' as const),audition:vi.fn(async()=> 'played' as const),unlock:vi.fn(async()=>true),stop:vi.fn(),dispose:vi.fn()};
+ const o=createEventOverlay(document.createElement('div'),{speechEnabled:true,speech:player,audio,sound:'bell',volume:40});
+ try{
+  o.receive(sampleSocialSignal(1,'donation'));expect(synth.speak).toHaveBeenCalledTimes(1);
+  o.setMuted(true);expect(synth.cancel).toHaveBeenCalledTimes(1);
+  o.configure({volume:55,sound:'marimba'});
+  o.receive(sampleSocialSignal(2,'raid'));o.skip();expect(audio.play).not.toHaveBeenCalled();
+  o.clear();expect(o.playCueChime('arcade')).toBe(false);
+  o.setMuted(false);expect(o.playCueChime('arcade')).toBe(true);
+  expect(audio.play).toHaveBeenCalledWith('arcade',55);
+ }finally{o.dispose();}
+});

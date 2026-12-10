@@ -4,8 +4,8 @@ import type {ViewerSource} from './channel-choice';
 import {normalizeBrowserYouTubeApiKey,fingerprintBrowserYouTubeKey,YOUTUBE_KEY_REVOCATION_CHANNEL} from './youtube-browser-key';
 import {TWITCH_REVOCATION_CHANNEL} from './twitch-browser-account';
 const revokedTwitch=new Map<string,number>();
-const transport=createSharedBrowserTransport((source,emit,youtubeApiKey,twitch,onAuthorizationLost)=>connectBrowserLiveSource(
- value=>emit({type:'event',value}),value=>emit({type:'status',value}),value=>emit({type:'signal',value}),source,undefined,youtubeApiKey,twitch,onAuthorizationLost,
+const transport=createSharedBrowserTransport((source,emit,youtubeApiKey,twitch,onAuthorizationLost,needsCosmetics)=>connectBrowserLiveSource(
+ value=>emit({type:'event',value}),value=>emit({type:'status',value}),value=>emit({type:'signal',value}),source,undefined,youtubeApiKey,twitch,onAuthorizationLost,needsCosmetics,
 ));
 function revokeTwitch(fingerprint:string){
  const now=Date.now();for(const [key,until] of revokedTwitch)if(until<=now)revokedTwitch.delete(key);
@@ -59,7 +59,7 @@ scope.onconnect=event=>{
     try{port.postMessage({type:'expired'});}finally{close();}
    },twitch??(apiKey&&fingerprint?{apiKey,fingerprint}:undefined),()=>{
     try{port.postMessage({type:'revoked'});}finally{close();}
-   },data.recentChat===true);
+   },data.recentChat===true,data.topics);
    if(closed){subscription.dispose();return;}
    port.postMessage({type:'ready'});
   }catch{if(!closed)try{port.postMessage({type:'error'});}finally{close();}}

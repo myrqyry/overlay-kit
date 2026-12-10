@@ -1,6 +1,6 @@
 # Settings and browser-source URL reference
 
-Snapshot generated from `src/options.ts` (December 4, 2026). The source manifest is authoritative. All 214 definitions are grouped by overlay and inspector section. Defaults are raw canonical settings; copied URLs omit default values, encode booleans as 1/0, resolve inherited palettes and include only the selected view. Older link aliases are handled by `readOptions`.
+Snapshot generated from `src/options.ts` (December 4, 2026), updated December 5. The source manifest is authoritative. All 216 definitions are grouped by overlay and inspector section. Defaults are raw canonical settings; copied URLs omit default values, encode booleans as 1/0, resolve inherited palettes and include only the selected view. Older link aliases are handled by `readOptions`. Each editable definition now owns its canonical default, optional editor applicability predicate, and optional preview policy. Untagged controls commit normally; only explicitly tagged live-range controls send transient slider updates. Hidden controls remain serializable. The retired `stripRows` and `chatStyle` compatibility defaults are intentionally outside the editable manifest. `diffFromDefaults(view, settings)` provides normalized per-view changes without discarding hidden values; URL-specific legacy disambiguation stays in `writeOptions`.
 
 Use the control room to generate a complete source URL; the tables describe appearance/behavior parameters, not provider credentials or connection configuration. A setting may be hidden when incompatible with the selected layout. Examples: `avatars.html?avatarSpecies=mixed&avatarCommands=1`, `events.html?widgetCompact=1&widgetDimAfter=15`.
 
@@ -38,7 +38,7 @@ Use the control room to generate a complete source URL; the tables describe appe
 | Setting | URL parameter | Default | Values / range | Behavior |
 | --- | --- | --- | --- | --- |
 | Choreography group | `wallCueGroup` | `0` | 0–99; step 1 | 0 is off. Match group, profile name and live room across sources. Publish authorized Wall rules and enabled emote chorus to matching live sources. Use one publishing Wall per group. |
-| Commands and channel events | `wallTriggers` | empty | trigger-rules | One rule per line: !hype -> confetti @mods 6s or subscription -> holo-foil 8s. Stream transitions: stream-online -> pulse 5s. Reward-specific syntax: reward-redemption:REWARD-ID -> pulse 5s. Click Load examples for ready-made recipes. Commands require moderator/broadcaster by default; @any explicitly allows everyone. |
+| Commands and channel events | `wallTriggers` | empty | trigger-rules | One rule per line: !hype -> confetti @mods 6s or subscription -> holo-foil 8s. Stream transitions: stream-online -> pulse 5s. Reward-specific syntax: reward-redemption:REWARD-ID -> pulse 5s. Click Load examples for ready-made recipes. Optional clauses: cheer >= 500 -> confetti cd:20s sound:arcade 8s; commands accept @vip, @subs, @mods, @broadcaster or @any. Use chorus:5 for five distinct viewers sharing an emote. Use art:emotes with confetti/rain for actual message emote particles. Sound is opt-in; preview is silent. Temporary palette:Synthwave84 restores the latest base. |
 
 ### Capacity
 
@@ -60,12 +60,16 @@ Use the control room to generate a complete source URL; the tables describe appe
 
 | Setting | URL parameter | Default | Values / range | Behavior |
 | --- | --- | --- | --- | --- |
-| Motion path | `motion` | `float` | `still`, `float`, `bounce`, `burst`, `orbit`, `sway`, `flutter`, `collide` | Movement path independent of entrance and exit. Collision makes emotes rebound from each other and the canvas edges; Burst is a one-shot motion. |
+| Motion path | `motion` | `float` | `still`, `float`, `bounce`, `burst`, `orbit`, `sway`, `flutter`, `collide`, `figure-eight`, `pendulum`, `zigzag`, `gravity`, `fling-stick`, `fling-away`, `custom` | Physical paths rebound, fall or fly toward or away from the camera; Burst is a one-shot motion. |
 | Motion speed | `speed` | `1` | 0.25–4 ×; step 0.05 | Multiplier for the selected path. |
-| Travel distance | `distance` | `24` | 0–160 px; step 1 | Travel range for the looping paths; Collision uses speed instead. |
-| Emote entrance | `wallEnter` | `none` | `none`, `fade`, `pop`, `drop`, `slide`, `spin`, `unfurl`, `spring`, `echo-print`, `impact`, `assemble`, `comet`, `color-bloom`, `prism-reveal`, `pigment-wash`, `blur-focus`, `curtain-wipe`, `glitch-split`, `dissolve`, `split-flap`, `fold-collapse` | How artwork appears, independently of ongoing movement. |
+| Travel distance | `distance` | `24` | 0–160 px; step 1 | Travel range for the looping paths; physical paths use speed instead. Hidden in Custom depth motion. |
+| Trajectory | `wallMotionPath` | `corkscrew` | `straight`, `corkscrew` | Custom depth motion only. Straight travel or a tapered two-turn helix. |
+| Depth direction | `wallDepthDirection` | `toward` | `toward`, `away` | Custom depth motion only. Choose foreground or distant impact plane. |
+| Motion material | `wallMotionMaterial` | `rubber` | `rigid`, `rubber` | Custom depth motion only. Rubber adds elastic deformation independently of artwork style. |
+| Impact behavior | `wallImpact` | `stick` | `stick`, `bounce` | Custom depth motion only. Hold and slide, or damped depth rebounds and settle. |
+| Emote entrance | `wallEnter` | `none` | `none`, `fade`, `pop`, `drop`, `slide`, `spin`, `unfurl`, `spring`, `echo-print`, `impact`, `assemble`, `comet`, `color-bloom`, `prism-reveal`, `pigment-wash`, `blur-focus`, `curtain-wipe`, `glitch-split`, `dissolve`, `split-flap`, `fold-collapse`, `iris-open`, `diagonal-reveal`, `rubber-stamp` | How artwork appears, independently of ongoing movement. |
 | Entrance duration | `wallEnterMs` | `340` | 100–1500 ms; step 20 | Time for each emote to appear. |
-| Emote exit | `wallExit` | `none` | `none`, `fade`, `shrink`, `drift`, `sink`, `spin`, `lift`, `tumble`, `flip`, `spring`, `shatter`, `vortex`, `fold-away`, `color-drain`, `prism-dissolve`, `afterglow`, `blur-out`, `curtain-close`, `glitch-split`, `dissolve`, `split-flap`, `fold-collapse` | How emotes disappear on natural expiry; moderation remains immediate. |
+| Emote exit | `wallExit` | `none` | `none`, `fade`, `shrink`, `drift`, `sink`, `spin`, `lift`, `tumble`, `flip`, `spring`, `shatter`, `vortex`, `fold-away`, `color-drain`, `prism-dissolve`, `afterglow`, `blur-out`, `curtain-close`, `glitch-split`, `dissolve`, `split-flap`, `fold-collapse`, `iris-close`, `diagonal-wipe`, `rubber-peel` | How emotes disappear on natural expiry; moderation remains immediate. |
 | Exit duration | `wallExitMs` | `260` | 100–1500 ms; step 20 | Time before expired artwork is detached. |
 | Interactive field | `wallField` | `none` | `none`, `constellation`, `recursion` | Constellation connects emotes; Recursive trails creates flying, spinning emotes with image feedback. Either replaces the individual looping motion. |
 | Emote chorus reactions | `chorus` | `0` | 0 / 1 | Opt-in: when 3 different chatters send the same emote within 8 seconds, add up to 6 extra copies. Cooldown and moderation apply. |
@@ -139,7 +143,8 @@ Use the control room to generate a complete source URL; the tables describe appe
 | Extra bottom clearance | `chatBottomClearance` | `0` | 0–30 %; step 1 | Additional percentage of the source height reserved for captions or player controls. Adjust to your actual scene; does not detect player chrome. |
 | Username location | `nameplate` | `inline` | `inline`, `floating` | Inline keeps badges and username inside each bubble. Floating label places the same identity group across the bubble’s top border, like a field label; message text stays beneath it. |
 | New line after username | `newLine` | `1` | 0 / 1 | On: badges and username above the message. Off: show badges, username and message together on the same flowing line. Only applies to Inline username location. |
-| Chat layout | `layout` | `stack` | `stack`, `strip`, `spotlight` | Stack is classic vertical chat; Horizontal Strip lines up messages across the bottom; Latest Only is a single-message lower third. |
+| Chat layout | `layout` | `stack` | `stack`, `strip`, `spotlight`, `danmaku` | Stack is classic vertical chat; Horizontal Strip lines up messages across the bottom; Latest Only is a single-message lower third; Danmaku travels right to left in measured lanes. |
+| Danmaku speed | `danmakuSpeed` | `1` | 0.5–4×; step 0.25 | Shared travel velocity. Only applies in Danmaku. |
 | Message alignment | `align` | `left` | `left`, `center`, `right` | Place the whole message bubble at the left, center, or right edge of the chat canvas. Independent of the text inside it. |
 | Max message width | `maxMessageWidth` | `0` | 0–1920 px; step 10 | Cap the width of each message bubble in pixels. Zero uses the existing layout limit. Longer chat wraps instead of reducing text size; Horizontal Strip wraps when a cap is set. |
 | Uniform message width | `uniformMessageWidth` | `0` | 0 / 1 | Give every bubble the same width, using Max message width within the available canvas and layout limits. Set a positive maximum to activate; zero keeps natural sizing. |
@@ -153,7 +158,7 @@ Use the control room to generate a complete source URL; the tables describe appe
 | Setting | URL parameter | Default | Values / range | Behavior |
 | --- | --- | --- | --- | --- |
 | Choreography group | `chatCueGroup` | `0` | 0–99; step 1 | 0 is off. Match group, profile name and live room across sources. Receive synchronized spotlight cues instead of local live trigger rules. |
-| Commands and channel events | `chatTriggers` | empty | trigger-rules | One rule per line: !hype -> confetti @mods 6s or raid -> spotlight 8s. Stream transitions: stream-online -> pulse 5s. Reward-specific syntax: reward-redemption:REWARD-ID -> pulse 5s. Click Load examples for ready-made recipes. Commands require moderator/broadcaster by default; @any explicitly allows everyone. |
+| Commands and channel events | `chatTriggers` | empty | trigger-rules | One rule per line: !hype -> confetti @mods 6s or raid -> spotlight 8s. Stream transitions: stream-online -> pulse 5s. Reward-specific syntax: reward-redemption:REWARD-ID -> pulse 5s. Click Load examples for ready-made recipes. Optional clauses: cheer >= 500 -> confetti cd:20s sound:arcade 8s; commands accept @vip, @subs, @mods, @broadcaster or @any. Use chorus:5 for five distinct viewers sharing an emote. Use art:emotes with confetti/rain for actual message emote particles. Sound is opt-in; preview is silent. Temporary style:paper, style:phosphor or palette:Synthwave84 restore the latest base. |
 
 ### Capacity
 
@@ -207,15 +212,15 @@ Use the control room to generate a complete source URL; the tables describe appe
 
 | Setting | URL parameter | Default | Values / range | Behavior |
 | --- | --- | --- | --- | --- |
-| Message entrance | `enter` | `rise` | `none`, `rise`, `slide`, `slide-right`, `drop`, `scale`, `pop`, `flip`, `drift`, `unfurl`, `soft-land`, `wave`, `twist`, `blur-focus`, `curtain-wipe`, `glitch-split`, `dissolve`, `split-flap`, `fold-collapse` | Compositor-only transforms and opacity; never animates row size. |
+| Message entrance | `enter` | `rise` | `none`, `rise`, `slide`, `slide-right`, `drop`, `scale`, `pop`, `flip`, `drift`, `unfurl`, `soft-land`, `wave`, `twist`, `blur-focus`, `curtain-wipe`, `glitch-split`, `dissolve`, `split-flap`, `fold-collapse`, `iris-open`, `diagonal-reveal`, `rubber-stamp` | Compositor-only transforms and opacity; never animates row size. |
 | Entrance duration | `enterMs` | `320` | 120–1200 ms; step 20 | How long each new message animates. |
-| Message exit | `exit` | `fade` | `none`, `fade`, `slide-left`, `slide-right`, `sink`, `shrink`, `flip`, `float-away`, `tuck`, `wave`, `twist`, `spring`, `blur-out`, `curtain-close`, `glitch-split`, `dissolve`, `split-flap`, `fold-collapse` | Natural lifetime expiry only; deleted chat is removed immediately. |
+| Message exit | `exit` | `fade` | `none`, `fade`, `slide-left`, `slide-right`, `sink`, `shrink`, `flip`, `float-away`, `tuck`, `wave`, `twist`, `spring`, `blur-out`, `curtain-close`, `glitch-split`, `dissolve`, `split-flap`, `fold-collapse`, `iris-close`, `diagonal-wipe`, `rubber-peel` | Natural lifetime expiry only; deleted chat is removed immediately. |
 | Exit duration | `exitMs` | `260` | 100–1000 ms; step 20 | Keeps its normal layout slot during the exit; releases it afterward. |
 | Deleted message effect | `deleteEffect` | `mixed` | `mixed`, `scribble`, `crumple`, `none` | Scribble or crumple the empty afterimage; original content is removed immediately. |
 | Deletion duration | `deleteMs` | `350` | 120–700 ms; step 10 | Short animation on the content-free afterimage only. |
-| Letter entrance | `letterEnter` | `none` | `none`, `fade`, `rise`, `pop`, `scramble`, `slide`, `drop`, `flip`, `twist`, `wave`, `spring`, `drift`, `soft-land`, `typewriter`, `split-flap`, `stagger-fade`, `blur-focus`, `curtain-wipe`, `glitch-split`, `dissolve`, `fold-collapse`, `gravity-drop` | Optional staggered grapheme entrance within the message bubble. Both letter and message entrances can animate together. |
+| Letter entrance | `letterEnter` | `none` | `none`, `fade`, `rise`, `pop`, `scramble`, `slide`, `drop`, `flip`, `twist`, `wave`, `spring`, `drift`, `soft-land`, `typewriter`, `split-flap`, `stagger-fade`, `blur-focus`, `curtain-wipe`, `glitch-split`, `dissolve`, `fold-collapse`, `gravity-drop`, `domino`, `elastic` | Optional staggered grapheme entrance within the message bubble. Both letter and message entrances can animate together. |
 | Letter entrance duration | `letterEnterMs` | `320` | 120–1200 ms; step 20 | Duration per animated letter, independent of the whole-message entrance. Letters still stagger after one another. |
-| Letter exit | `letterExit` | `none` | `none`, `fade`, `sink`, `scatter`, `slide`, `flip`, `shrink`, `twist` | Optional staggered grapheme exit for natural expiry, not moderation deletion. |
+| Letter exit | `letterExit` | `none` | `none`, `fade`, `sink`, `scatter`, `slide`, `flip`, `shrink`, `twist`, `domino`, `elastic` | Optional staggered grapheme exit for natural expiry, not moderation deletion. |
 | Smooth message movement | `smoothReflow` | `0` | 0 / 1 | Glide existing rows after insertions or removals. Batched once per frame, not layout animation. |
 | Movement duration | `reflowMs` | `240` | 100–1000 ms; step 20 | Duration of existing-row movement when smooth movement is enabled. |
 
@@ -256,7 +261,7 @@ Use the control room to generate a complete source URL; the tables describe appe
 | Emote artwork filter | `avatarEmoteSafety` | `off` | `off`, `flagged`, `static-only` | Hide provider-tagged sexual, edgy or flashing emotes; Known static also hides animated or unknown-animation emotes, animated modifiers and inline media. Changing mode clears this view. Not a guarantee of safe imagery. |
 | Ignored usernames | `avatarIgnore` | empty | user-list | Comma-separated usernames that should never create an avatar. |
 
-## Events (65 settings)
+## Events (66 settings)
 
 ### Presentation
 
@@ -274,9 +279,9 @@ Use the control room to generate a complete source URL; the tables describe appe
 | Appearance | `eventStyle` | `soft` | `soft`, `paper`, `minimal`, `chat-paper`, `phosphor`, `cut-paper`, `ink-wash`, `holo-foil` | Background and typography treatment. |
 | Accent | `eventAccent` | `theme` | `theme`, `mint`, `amber`, `rose`, `violet`, `monochrome` | Heading, rim and glow color, independent of the appearance and event type. |
 | Typeface | `eventFamily` | `system` | `system`, `rounded`, `mono`, `serif` | Font family for both the heading and message, independent of text size. |
-| Entrance | `eventMotion` | `rise` | 27 manifest choices; use Studio picker | Optional one-shot arrival; no continuous animation loops. |
+| Entrance | `eventMotion` | `rise` | 30 manifest choices; use Studio picker | Optional one-shot arrival; no continuous animation loops. |
 | Entrance duration | `eventMotionMs` | `340` | 100–1500 ms; step 20 | How long each alert takes to arrive. None skips the entrance. |
-| Exit | `eventExit` | `fade` | 25 manifest choices; use Studio picker | Animate out after each alert expires, even with nothing queued. |
+| Exit | `eventExit` | `fade` | 28 manifest choices; use Studio picker | Animate out after each alert expires, even with nothing queued. |
 | Exit duration | `eventExitMs` | `300` | 100–1500 ms; step 20 | Time to animate away before the next alert. |
 | Alert text templates | `eventTemplates` | empty | event-templates | One rule per line: raid title = Welcome, {viewer}! or raid message = {viewer} brought {count} viewers. Fields: viewer, channel, platform, count, bits, amount, currency, tier, reward, cost, target, direction, duration, months, streak, kicks, gift, notifications (merged alerts). Missing values fall back to the original wording. |
 | Session milestone counters | `sessionMilestones` | `0` | 0 / 1 | Observed live subscription notices, reported gifts, Bits, raids and reported raid viewers since enabled. Session-local; excludes replay and ambiguous batches. |
@@ -284,12 +289,13 @@ Use the control room to generate a complete source URL; the tables describe appe
 | Dim persistent banners after | `widgetDimAfter` | `0` | 0–120 s; step 5 | Zero disables dimming. Quiet goals, charity, stream status and pins fade to 65% opacity after 5–120 seconds; substantive updates restore full visibility. Crisp-key mode suppresses dimming. |
 | Widget countdowns | `widgetCountdown` | `0` | 0 / 1 | Show remaining time for polls, open predictions and Hype Trains when expiry is known, and display lease time for pinned messages. |
 | Persistent widget appearance | `widgetStyle` | `soft` | `soft`, `paper`, `minimal`, `chat-paper`, `phosphor`, `cut-paper`, `ink-wash`, `holo-foil` | Apply the same local Chat and Wall material packs to Hype Train, poll, prediction and goal cards, independently of alerts. |
-| Persistent widget entrance | `widgetMotion` | `none` | 27 manifest choices; use Studio picker | One-shot animation for newly displayed widgets. |
+| Persistent widget entrance | `widgetMotion` | `none` | 30 manifest choices; use Studio picker | One-shot animation for newly displayed widgets. |
 | Widget entrance duration | `widgetMotionMs` | `340` | 100–1500 ms; step 20 | Time for the selected entrance. |
-| Persistent widget completion exit | `widgetExit` | `none` | 25 manifest choices; use Studio picker | One-shot exit at the end of the five-second completion hold. |
+| Persistent widget completion exit | `widgetExit` | `none` | 28 manifest choices; use Studio picker | One-shot exit at the end of the five-second completion hold. |
 | Widget exit duration | `widgetExitMs` | `300` | 100–1500 ms; step 20 | Time for the selected completion exit. |
 | Stream status widget | `streamStatus` | `0` | 0 / 1 | Show the last reported live/offline state for connected Kick and Twitch sources. |
 | Pinned message widget | `pinnedMessage` | `0` | 0 / 1 | Show native Kick pins and authorized Twitch pin observations in the persistent widget lane. Twitch requires broadcaster sign-in with pin-read permission. |
+| Local moderator pin commands | `localPins` | `0` | 0 / 1 | With the pinned message widget enabled, accept live staff !pin text / !unpin commands. Local five-minute pins never replace native pins. |
 | Poll widget | `poll` | `0` | 0 / 1 | Display Twitch, Kick and official YouTube poll choices and reported vote totals. |
 | Prediction widget | `prediction` | `0` | 0 / 1 | Display Channel Points stakes, participants, lock and result. |
 | Charity campaign widget | `charity` | `0` | 0 / 1 | Show campaign progress in the original currency; stays visible until the campaign stops. |

@@ -141,3 +141,68 @@ describe('overlay scene lifecycle', () => {
     expect(root.firstChild).toBe(existing);
   });
 });
+
+describe('single scene expiry scheduler', () => {
+  it('shares one expiry handle across 300 admissions and drains simultaneous deadlines', () => {
+    const { clock, pending, advance } = fakeClock();
+    const root = document.createElement('div');
+    const scene = createScene({ root, clock, maxActive: 300, ttlMs: 100,
+      render: () => ({ element: document.createElement('span') }),
+    });
+    scene.emit({ id: '0', value: 0 });
+    const firstHandle = [...pending.keys()][0];
+    for (let i = 1; i < 300; i++) {
+      scene.emit({ id: String(i), value: i });
+      expect([...pending.keys()]).toEqual([firstHandle]);
+    }
+    advance(99);
+    expect(scene.snapshot()).toHaveLength(300);
+    advance(1);
+    expect(scene.snapshot()).toHaveLength(0);
+    expect(root.childElementCount).toBe(0);
+    expect(pending.size).toBe(0);
+    scene.dispose();
+  });
+
+  it('keeps refresh-only eviction order and existing deadlines across TTL changes', () => {
+    const { clock, pending, advance } = fakeClock();
+    const scene = createScene({ root: document.createElement('div'), clock, maxActive: 3, ttlMs: 100,
+      render: () => ({ element: document.createElement('span') }),
+    });
+    scene.emit({ id: 'a', value: 1 });
+    advance(10);
+    scene.emit({ id: 'b', value: 2 });
+    scene.touch('a', { refresh: true });
+    expect(scene.snapshot().map(x => x.id)).toEqual(['a', 'b']);
+    scene.configure({ ttlMs: 20 });
+    scene.emit({ id: 'c', value: 3 });
+    expect(pending.size).toBe(1);
+    advance(20);
+    expect(scene.snapshot().map(x => x.id)).toEqual(['a', 'b']);
+    advance(80);
+    expect(scene.snapshot()).toEqual([]);
+    expect(pending.size).toBe(0);
+  });
+
+  it('handles synchronous exit completion and reentrant admission without leaking a timer', () => {
+    const { clock, pending, advance } = fakeClock();
+    const root = document.createElement('div');
+    const scene = createScene<number>({ root, clock, ttlMs: 100,
+      render(value) {
+        return { element: document.createElement('span'), exit(done: () => void) {
+          done();
+          if (value === 1) scene.emit({ id: 'new', value: 3 });
+        } };
+      },
+    });
+    scene.emit({ id: 'a', value: 1 });
+    scene.emit({ id: 'b', value: 2 });
+    advance(100);
+    expect(scene.snapshot().map(x => x.id)).toEqual(['new']);
+    expect(pending.size).toBe(1);
+    scene.removeMatching(() => true);
+    expect(pending.size).toBe(0);
+    expect(root.childElementCount).toBe(0);
+    scene.dispose();
+  });
+});

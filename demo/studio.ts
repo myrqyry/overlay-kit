@@ -1,5 +1,24 @@
+import {suggestStagePlacement} from '../src/stage-placement';
+import {restoreStageSafeAreas,saveReservedRegion,removeReservedRegion,stageAreaWarnings,type StageSafeAreas,type SafeMargin} from '../src/stage-safe-areas';
+import {STAGE_TEMPLATES,applyStageTemplate,templateLayout} from '../src/stage-templates';
+import {alignStageLayer,distributeStageLayers,stagePixelRegion,stagePercentRegion,type Alignment} from '../src/stage-precision';
+import {restoreStageLocks,canReorderStageLayer,moveStageLayerTo,stageHit} from '../src/stage-edit-guards';
+import {mountStageLayerStack} from '../src/stage-layer-stack';
+import {mountInspectorNavigation} from '../src/inspector-navigation';
+import {normalizeLookReveal,type LookReveal} from '../src/look-reveal';
+import {createCoordinatedHistory} from '../src/coordinated-history';
+import {BUILTIN_LOOK_KITS,lookPreviewSettings,applyLookKit,restoreLookKits,saveLookKit,type LookKit} from '../src/look-kits';
+import {createPortableStage,renderPortableStage} from '../src/portable-stage';
+import {rehearsalStageURL,normalizeRehearsalAction,REHEARSAL_ROLES} from '../src/stage-rehearsal';
+import {createVisualTriggerEditor} from './visual-trigger-editor';
+import {CUE_VIEWS,CUE_GROUP_KEYS,readCueEditorDraft,planCueEditorChange} from '../src/stage-cue-editor';
 import {createEventSpeech,localSpeechVoices} from '../src/event-speech';
 import {compositePreviewCanvas,createLocalBackdrop} from '../src/preview-canvas';
+import {createStageSnapshot,stageSnapshotURL,fastStageURL,normalizeStageRegion,type StageRegion} from '../src/stage-source';
+import {restoreStageLayout,moveStageRegion,resizeStageRegion,reorderStageLayer,stageRegionSize,fullStageRegion,stageCanvasDimensions,snapStageRegion,updateStageRegion,switchStageFormat,type StageLayout,type StageFormat} from '../src/stage-layout';
+import {restoreStageCompositions,saveStageComposition,removeStageComposition} from '../src/stage-compositions';
+import {createStageSyncSession,createRelayStageSyncAdapter} from '../src/editor-stage-sync';
+import {stageTarget,stageLiveURL,type StageTarget,type StagePresentation} from '../src/stage-live-layout';
 import {BROWSER_PROFILE_PREFIX} from '../src/browser-source-profiles';
 import {createEditorProfileSession,createBrowserProfileAdapter,createRelayProfileAdapter,type EditorProfileState} from '../src/editor-profile-session';
 import {createPortableQuery,renderPortableOverlay} from '../src/portable-overlay';
@@ -212,7 +231,7 @@ function renderLive(status:WireLiveStatus) {
           +(detail?.eventSub?' · EventSub: '+detail.eventSub.reason+' ('+detail.eventSub.active.join(', ')+')':'')
           +(detail?.error?' · '+detail.error:'');
       }).join('; ')
-    : directBrowserLive?'Browser-direct Twitch and Kick. YouTube: optional API key in Accounts. TikTok: local relay.':'Twitch and Kick connect directly; YouTube and TikTok use the hosted relay.';
+    : directBrowserLive?'Browser-direct Twitch and Kick. Shared Chatterino12 rooms support all four platforms; direct YouTube requires an API key.':'Twitch and Kick connect directly; YouTube and TikTok use the hosted relay.';
 }
 async function commandLive(action: 'connect'|SourceAction,target?:ViewerSource) {
   const platform=target?.platform??normalizeViewerPlatform(livePlatform.value)??'twitch';
@@ -220,7 +239,7 @@ async function commandLive(action: 'connect'|SourceAction,target?:ViewerSource) 
   const requested=target?.channel??normalizeViewerChannel(liveChannel.value,platform);
   if(!requested){
     liveStatus.textContent=platform==='youtube'
-      ? 'Enter a YouTube live video URL or 11-character video ID.'
+      ? 'Enter a YouTube live video URL, video ID, or shared native @handle/channel ID.'
       : platform==='kick'?'Enter a valid Kick channel slug.'
       : platform==='tiktok'?'Enter a TikTok @username or LIVE URL.'
       : 'Enter a Twitch channel (letters, numbers, underscores only).';
@@ -314,7 +333,7 @@ async function refreshNativeCatalog(){
  nativeCatalog.replaceChildren(new Option('Choose a shared channel',''));
  for(const source of result?.channels??[]){
   const key=sourceKey(source);
-  const option=new Option((source.platform==='twitch'?'Twitch':'Kick')+' · '+source.channel,key);
+  const option=new Option(({twitch:'Twitch',kick:'Kick',youtube:'YouTube',tiktok:'TikTok'}[source.platform])+' · '+source.channel,key);
   nativeCatalog.add(option);
  }
  if(Array.from(nativeCatalog.options).some(o=>o.value===previous))nativeCatalog.value=previous;
@@ -328,7 +347,7 @@ async function refreshNativeCatalog(){
 nativeCatalog.addEventListener('change',()=>{nativeAdd.disabled=!nativeCatalog.value;});
 nativeAdd.addEventListener('click',()=>{
  const [platform,channel]=nativeCatalog.value.split(':');
- if((platform==='twitch'||platform==='kick')&&channel)void commandLive('connect',{platform,channel});
+ if((platform==='twitch'||platform==='kick'||platform==='youtube'||platform==='tiktok')&&channel)void commandLive('connect',{platform,channel});
 });
 window.addEventListener('focus',()=>{void refreshNativeCatalog();});
 const nativePreference=input<HTMLSelectElement>('chat-provider');
@@ -382,7 +401,7 @@ void getPreferredLiveCapability().then(async capability=>{
     input('live-preview-control').hidden=!directBrowserLive;
     // Source membership is a configuration choice; preview is a separate opt-in.
     void refreshNativeCatalog();
-    liveStatus.textContent=capability.mode==='browser'&&capability.nativeBridge?'Native Chatterino: select matching Twitch/Kick channels. Waiting for OBS events.':directBrowserLive?'Browser-direct Twitch and Kick. YouTube: optional API key in Accounts. TikTok: local relay.':'Twitch and Kick connect directly; YouTube and TikTok use the hosted relay.';
+    liveStatus.textContent=capability.mode==='browser'&&capability.nativeBridge?'Native Chatterino: select matching shared channels. Waiting for OBS events.':directBrowserLive?'Browser-direct Twitch and Kick. Shared Chatterino12 rooms support all four platforms; direct YouTube requires an API key.':'Twitch and Kick connect directly; YouTube and TikTok use the hosted relay.';
 
     const defaultChannel=normalizeViewerChannel(capability.channel,capability.platform);
     selectedHostedSources=restoreHostedViewerSources(
@@ -463,6 +482,7 @@ const previewCards = {
 };
 const workspace = input<HTMLElement>('workspace');
 const studio = input<HTMLElement>('studio');
+const inspectorNavigation=mountInspectorNavigation(input('overlay-inspector'));
 const showSettings = input<HTMLButtonElement>('show-settings');
 const showPreview = input<HTMLButtonElement>('show-preview');
 const previewGrid = input<HTMLElement>('preview-grid');
@@ -502,7 +522,8 @@ for(const link of [linkWall,linkChat,linkAvatars,linkEvents]){
       if(!navigator.clipboard?.writeText)throw Error('Clipboard unavailable');
       await navigator.clipboard.writeText(url);
       label.textContent='Copied';link.dataset.copied='true';
-      input('source-copy-feedback').textContent=viewNames[link.dataset.view as OverlayEditorView]+' browser-source link copied.';
+      const feedback=viewNames[link.dataset.view as OverlayEditorView]+' browser-source link copied.';
+      input('source-copy-feedback').textContent=feedback;notify(feedback);
       clearTimeout(copyTimers.get(link));
       copyTimers.set(link,setTimeout(()=>{label.textContent=original;delete link.dataset.copied;copyTimers.delete(link);},1400));
     }catch{
@@ -512,40 +533,110 @@ for(const link of [linkWall,linkChat,linkAvatars,linkEvents]){
     }
   });
 }
-// Download the current settings as a single portable snapshot, not a link
-// to the editor or a local service. Never copy account credentials.
+const stageLinks={wall:linkWall,chat:linkChat,avatars:linkAvatars,events:linkEvents};
+function makeStageURL(target?:StageTarget){
+ const snapshot=createStageSnapshot(location.href,stageLayout.order.filter(view=>target||enabledPreviews[view]).map(view=>({view,url:stageLinks[view].href,region:stageLayout.regions[view],...(target?{enabled:enabledPreviews[view]}:{})})));
+ const url=stageSnapshotURL(location.href,snapshot);
+ return target?stageLiveURL(url,target,true):url;
+}
+function compatibleFastURL(target?:StageTarget){
+ if(!localProfileCapability&&(!browserProfileCapability||target))return null;
+ try{return fastStageURL(makeStageURL(target),localProfileCapability||'browser');}catch{return null;}
+}
+function syncFastStageOutput(){
+ const button=input<HTMLButtonElement>('copy-fast-stage-url');
+ button.hidden=!localProfileCapability&&!browserProfileCapability;
+ button.disabled=!compatibleFastURL();
+ button.title=button.disabled?'Fast output requires compatible relay or matching browser-direct rooms. Use Copy Stage URL.':'Copy the faster shared-document stage URL';
+}
+async function copyStageURL(target?:StageTarget,fast=false){
+ let url:string;
+ try{
+  const standard=makeStageURL(target);
+  if(fast){
+   const candidate=fastStageURL(standard,localProfileCapability||(!target&&browserProfileCapability?'browser':false));
+   if(!candidate)throw Error('Fast stage is unavailable for these sources. Use the standard stage URL.');
+   url=candidate;
+  }else url=standard;
+ }catch(error){notify(error instanceof Error?error.message:'Could not create stage URL');return;}
+ try{
+  if(!navigator.clipboard?.writeText)throw Error('Clipboard unavailable');
+  await navigator.clipboard.writeText(url);
+  const {width,height}=stageCanvasDimensions(stageLayout.format);
+  notify((fast?'Fast stage URL copied':target?'Live layout URL copied':'Stage URL copied')+' · OBS size '+width+' × '+height+'.');
+  input('source-copy-feedback').textContent='Stage browser-source link copied.';
+ }catch{
+  manualSourceLink.value=url;
+  if(stageSyncDialog.open)stageSyncDialog.close();
+  if(!sourceLinkDialog.open)sourceLinkDialog.showModal();
+  manualSourceLink.focus();manualSourceLink.select();
+ }
+}
+input<HTMLButtonElement>('copy-stage-url').addEventListener('click',()=>void copyStageURL());
+input<HTMLButtonElement>('copy-fast-stage-url').addEventListener('click',()=>void copyStageURL(undefined,true));
+// Both portable exporters use the same provider selection and explicit pairing policy.
+async function portableSelection(){
+ if(!liveCapabilityKnown)throw Error('Wait for the live-source check before downloading.');
+ const sources=[...(hostedLive?selectedHostedSources:activeLiveSources)];
+ const preference=providerPreference(nativePreference.value);
+ const grants:{channel:string;endpoint:string}[]=[];
+ if(nativeDetected&&pairNativeHtml.checked&&preference!=='chatbus'){
+  const explicit=readChatterinoEndpoint(location.hash);
+  const port=explicit?Number(new URL(explicit).port):5220;
+  for(const source of sources){
+   const endpoint=await discoverChatterino(source,true,fetch,port);
+   if(endpoint)grants.push({channel:sourceKey(source),endpoint});
+  }
+  if(!grants.length)throw Error('No shared channels paired. Enable automatic discovery in Chatterino, or uncheck Pair downloaded HTML.');
+ }
+ return {sources,pairing:{provider:preference,grants}};
+}
+async function portableTemplate(name:string){
+ const response=await fetch(new URL(name,location.href));
+ if(!response.ok)throw Error('HTML export is unavailable in this build.');
+ return response.text();
+}
+function downloadPortable(html:string,filename:string){
+ const blob=new Blob([html],{type:'text/html;charset=utf-8'}),url=URL.createObjectURL(blob);
+ const link=document.createElement('a');link.href=url;link.download=filename;
+ document.body.append(link);link.click();link.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
 for(const button of Array.from(document.querySelectorAll<HTMLButtonElement>('[data-download-view]'))){
  button.addEventListener('click',async()=>{
   const view=button.dataset.downloadView as OverlayEditorView;
   button.disabled=true;
+  input<HTMLButtonElement>('inspector-download-source').disabled=selectedView===view;
   try{
-   if(!liveCapabilityKnown)throw Error('Wait for the live-source check before downloading.');
-   const sources=hostedLive?selectedHostedSources:activeLiveSources;
-   const preference=providerPreference(nativePreference.value);
-   const grants:{channel:string;endpoint:string}[]=[];
-   if(nativeDetected&&pairNativeHtml.checked&&preference!=='chatbus'){
-    const explicit=readChatterinoEndpoint(location.hash);
-    const port=explicit?Number(new URL(explicit).port):5220;
-    for(const source of sources){
-     const endpoint=await discoverChatterino(source,true,fetch,port);
-     if(endpoint)grants.push({channel:sourceKey(source),endpoint});
-    }
-    if(!grants.length)throw Error('No shared channels paired. Enable automatic discovery in Chatterino, or uncheck Pair downloaded HTML.');
-   }
-   const query=createPortableQuery(view,writeOptions(resolvedPalette(current[view],view),view),sources,{provider:preference,grants});
-   const response=await fetch(new URL('portable-overlay.html',location.href));
-   if(!response.ok)throw Error('HTML export is unavailable in this build.');
-   const html=renderPortableOverlay(await response.text(),view,query);
-   const blob=new Blob([html],{type:'text/html;charset=utf-8'});
-   const url=URL.createObjectURL(blob);
-   const link=document.createElement('a');link.href=url;link.download='overlay-kit-'+view+'.html';
-   document.body.append(link);link.click();link.remove();
-   setTimeout(()=>URL.revokeObjectURL(url),1000);
-   notify('Downloaded '+viewNames[view]+' HTML snapshot. Select it using OBS Browser Source → Local File.'+(grants.length?' Paired file: keep it private.':''));
+   const {sources,pairing}=await portableSelection();
+   const query=createPortableQuery(view,writeOptions(resolvedPalette(current[view],view),view),sources,pairing);
+   const html=renderPortableOverlay(await portableTemplate('portable-overlay.html'),view,query);
+   downloadPortable(html,'overlay-kit-'+view+'.html');
+   notify('Downloaded '+viewNames[view]+' HTML snapshot. Select it using OBS Browser Source → Local File.'+(pairing.grants.length?' Paired file: keep it private.':''));
   }catch(error){notify(error instanceof Error?error.message:'HTML download failed.');}
-  finally{button.disabled=false;}
+  finally{button.disabled=false;syncInspectorOutput();}
  });
 }
+const downloadStageButton=input<HTMLButtonElement>('download-stage-html');
+const downloadFastStageButton=input<HTMLButtonElement>('download-fast-stage-html');
+let downloadingStage=false;
+async function downloadStage(fast=false){
+ if(downloadingStage)return;
+ downloadingStage=true;downloadStageButton.disabled=downloadFastStageButton.disabled=true;
+ try{
+  const layout=stageLayout,enabled=layout.order.filter(view=>enabledPreviews[view]);
+  const appearance=Object.fromEntries(TAB_VIEWS.map(view=>[view,resolvedPalette(current[view],view)])) as Record<OverlayEditorView,OverlayOptions>;
+  const {sources,pairing}=await portableSelection();
+  const snapshot=createPortableStage(appearance,layout,enabled,sources,pairing);
+  const html=renderPortableStage(await portableTemplate(fast?'portable-flat-stage.html':'portable-stage.html'),snapshot);
+  downloadPortable(html,'overlay-kit-'+(fast?'fast-':'')+'stage-'+layout.format+'.html');
+  const {width,height}=stageCanvasDimensions(layout.format);
+  notify('Downloaded stage HTML snapshot. OBS Browser Source → Local File · '+width+' × '+height+'.'+(pairing.grants.length?' Paired file: keep it private.':''));
+ }catch(error){notify(error instanceof Error?error.message:'Stage HTML download failed.');}
+ finally{downloadingStage=false;downloadStageButton.disabled=downloadFastStageButton.disabled=!TAB_VIEWS.some(view=>enabledPreviews[view]);}
+}
+downloadStageButton.addEventListener('click',()=>void downloadStage());
+downloadFastStageButton.addEventListener('click',()=>void downloadStage(true));
 input<HTMLButtonElement>('open-presets').addEventListener('click',()=>{
   input('presets-title').textContent=viewNames[selectedView]+' presets';
   input('preset-feedback').textContent='';
@@ -616,15 +707,17 @@ const current = {chat: restored.chat, wall: restored.wall, avatars: restored.ava
 if (restored.importedView) selectedView = restored.importedView;
 let settings = current[selectedView];
 const editHistories=Object.fromEntries(TAB_VIEWS.map(view=>[view,createEditorHistory(current[view])])) as Record<OverlayEditorView,ReturnType<typeof createEditorHistory<OverlayOptions>>>;
+const lookHistory=createCoordinatedHistory(editHistories);
 const undoEdit=input<HTMLButtonElement>('undo-edit'),redoEdit=input<HTMLButtonElement>('redo-edit');
 function syncHistory(){
-  const history=editHistories[selectedView];
+  const stageMode=composite&&arranging;
+  const history=stageMode?stageHistory:editHistories[selectedView];
   for(const [button,direction,action,shortcut] of [
     [undoEdit,'Undo',history.undoLabel(),'Ctrl+Z'],
     [redoEdit,'Redo',history.redoLabel(),'Ctrl+Shift+Z'],
   ] as const){
     button.disabled=action===undefined;
-    const label=action?direction+': '+action:direction+' last overlay edit';
+    const label=action?direction+': '+action:direction+(stageMode?' last stage edit':' last overlay edit');
     button.title=label+' ('+shortcut+')';
     button.setAttribute('aria-label',label);
   }
@@ -635,6 +728,10 @@ function recordEdit(label:string,group?:keyof OverlayOptions){
   syncHistory();
 }
 function navigateHistory(direction:'undo'|'redo'){
+  if(composite&&arranging){
+    cancelStageGesture();const layout=stageHistory[direction]();if(!layout)return false;
+    stageLayout=layout;persistStage();applyStageFormat();renderStageArrangement();return true;
+  }
   const next=editHistories[selectedView][direction]();
   if(!next)return false;
   cancelRangePreview(false);
@@ -729,6 +826,7 @@ window.addEventListener('storage',event=>{
  if(browserProfileCapability&&(event.key===null||event.key.startsWith(BROWSER_PROFILE_PREFIX)))syncProfilePanel();
 });
 function syncProfilePanel(){
+  syncStageSyncPanel();
   profilePanel.hidden=!localProfileCapability&&!browserProfileCapability;
   input('source-profile-help').textContent=browserProfileCapability?'Sync committed appearance edits within this browser profile. The copied URL includes a snapshot for other browsers (including a separate OBS profile), but those do not receive live edits.':'Publish a named profile to the local host. Committed appearance edits update its sources without a reload.';
   const entry=profileSession.state(selectedView);
@@ -787,6 +885,7 @@ const sections = new Map<string, HTMLDetailsElement>();
 const labels = new Map<string, HTMLElement>();
 const cueRows=new Map<keyof OverlayOptions,HTMLElement>();
 const ruleDiagnostics=new Map<keyof OverlayOptions,()=>void>();
+const rulePreviewStops=new Map<keyof OverlayOptions,()=>void>();
 
 function format(def: OptionDefinition, value: string | boolean | number) {
   if(def.key==='usernameSize' && Number(value)===0)return 'Match';
@@ -939,6 +1038,7 @@ for (const def of OPTION_DEFINITIONS) {
     cancelRangePreview(false);
     const raw = control instanceof HTMLInputElement && control.type === 'checkbox'
       ? control.checked : control.value;
+    if(def.kind==='trigger-rules'&&parseTriggerRules(raw,def.key==='chatTriggerRules'?'chat':'wall').errors.length){ruleDiagnostics.get(def.key)?.();return;}
     settings = normalizeOptions({ ...settings, [def.key]: raw });
     presetSelect.value='custom-current';
     syncPresetActions();
@@ -951,9 +1051,16 @@ for (const def of OPTION_DEFINITIONS) {
     const rulesField=control as HTMLTextAreaElement;
     const actions=document.createElement('div');actions.className='trigger-rules-actions';
     const report=document.createElement('small');report.className='trigger-rules-report';
+    const builder=document.createElement('details');builder.className='inspector-rule-builder';
+    const summary=document.createElement('summary');summary.textContent='Visual rule builder';builder.append(summary);
+    const visual=createVisualTriggerEditor(rulesField,()=>{},()=>resolvedPalette(current[target],target),{view:target,prefix:target+'-rule-',onApply:()=>rulesField.dispatchEvent(new Event('change',{bubbles:true}))});
+    builder.append(visual.element);builder.addEventListener('toggle',()=>{if(!builder.open)visual.stopPreview();});
+    rulePreviewStops.set(def.key,visual.stopPreview);
+    section.addEventListener('toggle',()=>{if(!section!.open)visual.stopPreview();});
     const updateReport=()=>{
       const parsed=parseTriggerRules(rulesField.value,target);
-      report.textContent=parsed.rules.length+' active rules'+(parsed.errors.length?' · '+parsed.errors.length+' invalid (ignored)':'');
+      visual.syncIfChanged();
+      report.textContent=parsed.errors.length?'Draft not saved · '+parsed.errors.join(' · '):parsed.rules.length+' active rules';
       report.dataset.invalid=String(parsed.errors.length>0);
     };
     const load=document.createElement('button');load.type='button';load.textContent='Load examples';
@@ -970,7 +1077,7 @@ for (const def of OPTION_DEFINITIONS) {
         const rule=parseTriggerRules(String(settings[def.key]),target).rules.find(rule=>rule.kind===kind);
         if(!rule){notify('Add or load a '+kind+' trigger rule first.');return;}
         if(!enabledPreviews[target]){notify('Enable the '+target+' preview to test its rules.');return;}
-        previewFrames[target].contentWindow?.postMessage({type:'overlay-kit-trigger-preview',kind,key:rule.key},location.origin);
+        previewFrames[target].contentWindow?.postMessage({type:'overlay-kit-trigger-preview',kind,key:rule.key==='chorus'?'chorus:'+rule.minCount:rule.key},location.origin);
         notify('Synthetic '+kind+' sent only to the '+target+' preview.');
       });
       actions.append(button);
@@ -1007,7 +1114,7 @@ for (const def of OPTION_DEFINITIONS) {
       rulesField.value=next;rulesField.dispatchEvent(new Event('change',{bubbles:true}));feedback.textContent='Reward trigger added. Use Test channel event to preview the first event rule.';
     });
     picker.append(reload,rewards,effect,add,feedback);
-    row.append(actions,picker,report);
+    row.append(actions,picker,report,builder);
     rulesField.addEventListener('input',updateReport);
     rulesField.addEventListener('change',updateReport);
     ruleDiagnostics.set(def.key,updateReport);
@@ -1147,6 +1254,687 @@ const compositeImage=input<HTMLImageElement>('composite-image');
 const compositeFile=input<HTMLInputElement>('preview-image-file');
 const clearPreviewImage=input<HTMLButtonElement>('clear-preview-image');
 let compositeCanvas=compositePreviewCanvas('checker');
+const STAGE_LAYOUT_KEY='myrqyry-overlay-kit-stage-layout-v1';
+let stageLayout=restoreStageLayout(loadObject(STAGE_LAYOUT_KEY));
+let stageHistory=createEditorHistory(stageLayout);
+const stageSyncDialog=input<HTMLDialogElement>('stage-sync-dialog');
+const stageSyncOpen=input<HTMLButtonElement>('stage-sync-open');
+const stageSyncName=input<HTMLInputElement>('stage-sync-name');
+const stageSyncStart=input<HTMLButtonElement>('stage-sync-start');
+const stageSyncStop=input<HTMLButtonElement>('stage-sync-stop');
+const stageSyncCopy=input<HTMLButtonElement>('stage-sync-copy');
+const stageSyncFast=input<HTMLButtonElement>('stage-sync-copy-fast');
+const stageSyncStatus=input('stage-sync-status');
+const stageSyncSession=createStageSyncSession(createRelayStageSyncAdapter(),syncStageSyncPanel);
+function stagePresentation(reveal?:LookReveal):StagePresentation{
+ return {enabled:stageLayout.order.filter(view=>enabledPreviews[view]).sort((a,b)=>['wall','avatars','chat','events'].indexOf(a)-['wall','avatars','chat','events'].indexOf(b)),appearance:{
+  wall:writeOptions(resolvedPalette(current.wall,'wall'),'wall'),
+  avatars:writeOptions(resolvedPalette(current.avatars,'avatars'),'avatars'),
+  chat:writeOptions(resolvedPalette(current.chat,'chat'),'chat'),
+  events:writeOptions(resolvedPalette(current.events,'events'),'events'),
+ },...(reveal?{reveal}:{})};
+}
+function queueStageSync(reveal?:LookReveal){if(stageSyncSession.state().attached)stageSyncSession.commit(stageLayout,stagePresentation(reveal));}
+
+function syncStageSyncPanel(){
+ const state=stageSyncSession.state(),target=state.target;
+ const paused=state.attached&&target?.format!==stageLayout.format;
+ stageSyncOpen.hidden=!localProfileCapability;
+ stageSyncOpen.textContent=state.attached?(paused?'Live layout paused…':'Live layout active…'):'Live layout…';
+ stageSyncOpen.setAttribute('aria-label',stageSyncOpen.textContent);
+ stageSyncName.disabled=state.attached||state.busy;
+ stageSyncStart.disabled=!localProfileCapability||state.attached||state.busy||!stageTarget(stageSyncName.value,stageLayout.format);
+ stageSyncStop.disabled=!state.attached;
+ stageSyncCopy.disabled=!state.attached||state.busy||!state.saved||paused;
+ stageSyncFast.hidden=!localProfileCapability;
+ stageSyncFast.disabled=stageSyncCopy.disabled||!target||!compatibleFastURL(target);
+ input('stage-fast-notice').hidden=!localProfileCapability;
+ stageSyncStatus.textContent=state.error|| (state.busy?'Saving committed stage…':state.attached&&target?paused?'Paused while editing '+stageLayout.format+'; target is '+target.format+'.':'Syncing '+target.name+' · '+target.format:state.saved?'Stopped · relay retains last layout.':'Not attached · '+stageLayout.format);
+}
+stageSyncOpen.addEventListener('click',()=>{
+ if(!localProfileCapability)return;
+ cancelStageGesture();syncStageSyncPanel();stageSyncDialog.showModal();
+});
+stageSyncName.addEventListener('input',syncStageSyncPanel);
+stageSyncStart.addEventListener('click',()=>{
+ const target=stageTarget(stageSyncName.value,stageLayout.format);
+ if(target&&localProfileCapability)void stageSyncSession.start(target,stageLayout,stagePresentation());
+});
+stageSyncStop.addEventListener('click',()=>stageSyncSession.stop());
+stageSyncCopy.addEventListener('click',()=>{
+ const state=stageSyncSession.state();
+ if(!stageSyncCopy.disabled&&state.target)void copyStageURL(state.target);
+});
+stageSyncFast.addEventListener('click',()=>{const state=stageSyncSession.state();if(!stageSyncFast.disabled&&state.target)void copyStageURL(state.target,true);});
+const stageCuesOpen=input<HTMLButtonElement>('stage-cues-open');
+const stageCuesDialog=input<HTMLDialogElement>('stage-cues-dialog');
+const stageCueGroup=input<HTMLInputElement>('stage-cue-group');
+const stageCueRules=input<HTMLTextAreaElement>('stage-cue-rules');
+const stageCueApply=input<HTMLButtonElement>('stage-cue-apply');
+const stageCueChecks=Object.fromEntries(CUE_VIEWS.map(view=>[view,input<HTMLInputElement>('stage-cue-'+view)])) as Record<OverlayEditorView,HTMLInputElement>;
+const visualTriggers=createVisualTriggerEditor(stageCueRules,syncCueEditor,()=>resolvedPalette(current.wall,'wall'));
+input('stage-cue-visual').append(visualTriggers.element);
+const rehearsalOpen=input<HTMLButtonElement>('stage-rehearsal-open'),rehearsalPanel=input('stage-rehearsal-panel');
+const rehearsalMount=input('stage-rehearsal-mount'),rehearsalKind=input<HTMLSelectElement>('stage-rehearsal-kind'),rehearsalKey=input<HTMLInputElement>('stage-rehearsal-key'),rehearsalCount=input<HTMLInputElement>('stage-rehearsal-count'),rehearsalRole=input<HTMLSelectElement>('stage-rehearsal-role');
+const rehearsalRun=input<HTMLButtonElement>('stage-rehearsal-run'),rehearsalStatus=input('stage-rehearsal-status');
+let rehearsalFrame:HTMLIFrameElement|undefined,rehearsalResize:ResizeObserver|undefined;
+for(const role of REHEARSAL_ROLES)rehearsalRole.add(new Option(role,role));
+function closeRehearsal(){rehearsalResize?.disconnect();rehearsalResize=undefined;rehearsalFrame=undefined;rehearsalMount.replaceChildren();rehearsalPanel.hidden=true;}
+function rehearsalAction(){
+ const kind=rehearsalKind.value;
+ return normalizeRehearsalAction(kind==='command'?{kind,key:rehearsalKey.value,role:rehearsalRole.value}:kind==='chorus'?{kind,count:rehearsalCount.valueAsNumber}:kind==='sample'?{kind}:{kind:'event',key:kind==='reward-redemption'?rehearsalKey.value?'reward-redemption:'+rehearsalKey.value:kind:kind,count:(kind==='tiktok-share'||kind==='tiktok-join')?1:rehearsalCount.valueAsNumber});
+}
+function syncRehearsalControls(){
+ const kind=rehearsalKind.value;
+ input('stage-rehearsal-key-field').hidden=kind!=='command'&&kind!=='reward-redemption';
+ input('stage-rehearsal-role-field').hidden=kind!=='command';
+ input('stage-rehearsal-count-field').hidden=kind==='command'||kind==='sample'||kind==='tiktok-share'||kind==='tiktok-join';
+ rehearsalCount.min=kind==='chorus'?'2':'1';rehearsalCount.max=kind==='chorus'?'20':'999999999';
+ rehearsalRun.disabled=!rehearsalFrame||!rehearsalAction();
+}
+function startRehearsal(){
+ const plan=planCueEditorChange(current,cueEditorDraft());if(plan.errors.length||visualTriggers.dirty())return;
+ closeRehearsal();visualTriggers.stopPreview();
+ try{
+  const appearance=Object.fromEntries(CUE_VIEWS.map(v=>[v,resolvedPalette(plan.next[v],v)])) as Record<OverlayEditorView,OverlayOptions>;
+  const url=rehearsalStageURL(location.href,appearance,stageLayout,activeStageViews());
+  const frame=document.createElement('iframe');frame.id='stage-rehearsal-frame';frame.title='Silent synthetic stage rehearsal';frame.referrerPolicy='no-referrer';
+  const size=stageCanvasDimensions(stageLayout.format);
+  rehearsalMount.style.aspectRatio=size.width+' / '+size.height;
+  rehearsalMount.style.maxWidth=(320*size.width/size.height)+'px';
+  frame.style.width=size.width+'px';frame.style.height=size.height+'px';
+  frame.style.transformOrigin='top left';
+  const resize=()=>{if(rehearsalFrame===frame)frame.style.transform='scale('+Math.min(rehearsalMount.clientWidth/size.width,rehearsalMount.clientHeight/size.height)+')';};
+  frame.src=url;rehearsalFrame=frame;rehearsalMount.append(frame);rehearsalPanel.hidden=false;
+  resize();rehearsalResize=new ResizeObserver(resize);rehearsalResize.observe(rehearsalMount);
+  rehearsalStatus.textContent='Draft captured. Send a synthetic event, or reset to reload your current draft.';syncRehearsalControls();
+ }catch(error){notify(error instanceof Error?error.message:'Could not start rehearsal.');}
+}
+rehearsalOpen.addEventListener('click',startRehearsal);
+input('stage-rehearsal-reset').addEventListener('click',startRehearsal);
+input('stage-rehearsal-close').addEventListener('click',closeRehearsal);
+rehearsalKind.addEventListener('change',()=>{
+ rehearsalKey.value=rehearsalKind.value==='command'?'!hype':'';
+ rehearsalCount.value=rehearsalKind.value==='chorus'?'5':'23';syncRehearsalControls();
+});
+for(const el of [rehearsalKey,rehearsalRole,rehearsalCount])el.addEventListener('input',syncRehearsalControls);
+rehearsalRun.addEventListener('click',()=>{
+ const action=rehearsalAction(),frame=rehearsalFrame;if(!frame||!action)return;
+ const children=Array.from(frame.contentDocument?.querySelectorAll('iframe')??[]);
+ if(!children.length||!children.every(f=>f.contentDocument?.querySelector('[data-rehearsal-ready]'))){rehearsalStatus.textContent='Stage is not ready yet.';return;}
+ frame.contentWindow?.postMessage({type:'overlay-kit-rehearsal-action',action},location.origin);
+ rehearsalStatus.textContent='Sent synthetic '+(action.kind==='event'||action.kind==='command'?action.key:action.kind)+'. Effects depend on the draft rules, permissions and cooldowns.';
+});
+function cueEditorDraft(){
+ return {group:stageCueGroup.valueAsNumber,rules:stageCueRules.value,mixed:false,participants:Object.fromEntries(CUE_VIEWS.map(view=>[view,stageCueChecks[view].checked])) as Record<OverlayEditorView,boolean>};
+}
+function syncCueEditor(){
+ const draft=cueEditorDraft(),result=planCueEditorChange(current,draft);
+ const followers=CUE_VIEWS.filter(view=>view!=='wall'&&draft.participants[view]&&enabledPreviews[view]);
+ input('stage-cue-warning').textContent=followers.length&&(!draft.participants.wall||!enabledPreviews.wall)?'Enabled followers have no participating Wall. They will not receive coordinated cues.':draft.participants.wall&&!parseTriggerRules(draft.rules,'wall').rules.length&&!current.wall.wallChorus?'No Wall rules or emote chorus enabled. Add a rule to produce cues.':'';
+ const report=input('stage-cue-report');
+ report.textContent=result.errors.length?result.errors.join(' · '):parseTriggerRules(draft.rules,'wall').rules.length+' valid rules · '+CUE_VIEWS.filter(view=>draft.participants[view]).length+' participating layers';
+ report.dataset.invalid=String(!!result.errors.length);stageCueApply.disabled=!!result.errors.length||visualTriggers.dirty();
+ rehearsalOpen.disabled=stageCueApply.disabled||!activeStageViews().length;
+ input<HTMLButtonElement>('stage-rehearsal-reset').disabled=rehearsalOpen.disabled;
+ if(visualTriggers.dirty())report.textContent+=' · Add/replace or discard field edits before applying.';
+ for(const view of CUE_VIEWS)input('stage-cue-'+view+'-state').textContent=(enabledPreviews[view]?'Enabled':'Disabled')+(current[view][CUE_GROUP_KEYS[view]]?' · Group '+current[view][CUE_GROUP_KEYS[view]]:' · Off');
+}
+stageCuesOpen.addEventListener('click',()=>{
+ cancelStageGesture();cancelRangePreview();
+ const draft=readCueEditorDraft(current);
+ stageCueGroup.value=String(draft.group);stageCueRules.value=draft.rules;visualTriggers.sync();
+ input('stage-cue-mixed').textContent=draft.mixed?'Mixed groups — Apply unifies selected layers.':'';
+ for(const view of CUE_VIEWS)stageCueChecks[view].checked=draft.participants[view];
+ syncCueEditor();stageCuesDialog.showModal();
+});
+for(const control of [stageCueGroup,...Object.values(stageCueChecks)])control.addEventListener('input',syncCueEditor);
+stageCueRules.addEventListener('input',()=>{visualTriggers.sync();syncCueEditor();});
+stageCuesDialog.addEventListener('close',()=>{visualTriggers.stopPreview();closeRehearsal();});
+input('stage-cue-examples').addEventListener('click',()=>{stageCueRules.value=starterTriggerRules('wall');visualTriggers.sync();syncCueEditor();});
+for(const [id,checked] of [['stage-cue-all',true],['stage-cue-none',false]] as const)input(id).addEventListener('click',()=>{for(const view of CUE_VIEWS)stageCueChecks[view].checked=checked;syncCueEditor();});
+stageCueApply.addEventListener('click',()=>{
+ const result=planCueEditorChange(current,cueEditorDraft());if(result.errors.length||visualTriggers.dirty()){syncCueEditor();return;}
+ const changed=CUE_VIEWS.filter(view=>result.next[view]!==current[view]);
+ if(!changed.length){stageCuesDialog.close();return;}
+ for(const view of changed){current[view]=result.next[view];editHistories[view].record(current[view],{label:'Stage choreography'});}
+ settings=current[selectedView];presetSelect.value='custom-current';syncPresetActions();
+ const saved=saveObject(CURRENT_SEPARATE_KEY,{version:OPTIONS_VERSION,paletteInheritance:1,...current});
+ for(const view of changed)queueProfile(view,current[view]);
+ syncControls();syncHistory();refresh();stageCuesDialog.close();
+ notify(saved?'Stage choreography applied.':'Stage choreography applied, but local storage failed.');
+});
+const LOOK_KITS_KEY='myrqyry-overlay-kit-look-kits-v1';
+let lookKits=restoreLookKits(loadObject(LOOK_KITS_KEY));
+const lookOpen=input<HTMLButtonElement>('look-kits-open'),lookDialog=input<HTMLDialogElement>('look-kits-dialog');
+const lookSelect=input<HTMLSelectElement>('look-kit-select'),lookName=input<HTMLInputElement>('look-kit-name');
+const lookApply=input<HTMLButtonElement>('look-kit-apply'),lookDelete=input<HTMLButtonElement>('look-kit-delete'),lookFeedback=input('look-kit-feedback');
+const lookPreview=input<HTMLButtonElement>('look-kit-preview'),lookPreviewClose=input<HTMLButtonElement>('look-kit-preview-close');
+const lookPreviewPanel=input('look-kit-preview-panel'),lookPreviewMount=input('look-kit-preview-mount'),lookPreviewStatus=input('look-kit-preview-status');
+const lookPreviewSample=input<HTMLButtonElement>('look-kit-preview-sample');
+let lookFrame:HTMLIFrameElement|undefined,lookResize:ResizeObserver|undefined,lookReadyTimer:number|undefined;
+function closeLookPreview(){
+ if(lookReadyTimer!==undefined)window.clearTimeout(lookReadyTimer);lookReadyTimer=undefined;
+ lookResize?.disconnect();lookResize=undefined;lookFrame=undefined;lookPreviewMount.replaceChildren();
+ lookPreviewPanel.hidden=lookPreviewClose.hidden=true;lookPreviewSample.disabled=true;
+}
+function sendLookSamples(){
+ if(!lookFrame||lookPreviewSample.disabled)return;
+ for(const action of [{kind:'sample'},{kind:'event',key:'raid',count:23}])lookFrame.contentWindow?.postMessage({type:'overlay-kit-rehearsal-action',action},location.origin);
+ lookPreviewStatus.textContent='Synthetic sample · silent · no live traffic';
+}
+function startLookPreview(){
+ const kit=chosenLook();if(!kit||!activeStageViews().length)return;
+ closeLookPreview();
+ try{
+  const appearance=lookPreviewSettings(applyLookKit(current,kit),studioColorway.value);
+  const frame=document.createElement('iframe');frame.id='look-kit-preview-frame';frame.title='Isolated stage look preview';frame.referrerPolicy='no-referrer';
+  const size=stageCanvasDimensions(stageLayout.format);
+  lookPreviewMount.style.aspectRatio=size.width+' / '+size.height;lookPreviewMount.style.maxWidth=(280*size.width/size.height)+'px';
+  frame.style.width=size.width+'px';frame.style.height=size.height+'px';frame.style.transformOrigin='top left';
+  const resize=()=>{if(lookFrame===frame)frame.style.transform='scale('+Math.min(lookPreviewMount.clientWidth/size.width,lookPreviewMount.clientHeight/size.height)+')';};
+  frame.src=rehearsalStageURL(location.href,appearance,stageLayout,activeStageViews());
+  lookFrame=frame;lookPreviewMount.append(frame);lookPreviewPanel.hidden=lookPreviewClose.hidden=false;
+  resize();lookResize=new ResizeObserver(resize);lookResize.observe(lookPreviewMount);
+  lookPreviewStatus.textContent='Loading sample stage…';
+  const started=performance.now();
+  const ready=()=>{
+   lookReadyTimer=undefined;if(lookFrame!==frame)return;
+   const children=Array.from(frame.contentDocument?.querySelectorAll('iframe')??[]);
+   if(children.length&&children.every(f=>f.contentDocument?.querySelector('[data-rehearsal-ready]'))){lookPreviewSample.disabled=false;sendLookSamples();}
+   else if(performance.now()-started<10000)lookReadyTimer=window.setTimeout(ready,100);
+   else lookPreviewStatus.textContent='Preview did not become ready. Try Preview look again.';
+  };
+  ready();
+ }catch(error){closeLookPreview();lookFeedback.textContent=error instanceof Error?error.message:'Could not preview look.';}
+}
+lookPreview.addEventListener('click',startLookPreview);lookPreviewClose.addEventListener('click',closeLookPreview);
+lookPreviewSample.addEventListener('click',startLookPreview);
+lookDialog.addEventListener('close',closeLookPreview);
+function syncLookHistory(){
+ const messages:string[]=[];
+ for(const direction of ['undo','redo'] as const){
+  const status=lookHistory.status(direction),button=input<HTMLButtonElement>('look-kit-'+direction);
+  button.disabled=!status.available;button.title=status.label??'No look history';
+  if(status.blocked.length)messages.push((direction==='undo'?'Undo':'Redo')+' blocked by individual history in '+status.blocked.map(view=>viewNames[view]).join(', ')+'.');
+ }
+ input('look-kit-history-status').textContent=messages.join(' ');
+}
+const lookMotion=input<HTMLSelectElement>('look-kit-motion'),lookMotionDuration=input<HTMLInputElement>('look-kit-motion-duration');
+function selectedLookReveal(){return normalizeLookReveal({mode:lookMotion.value,duration:lookMotionDuration.valueAsNumber})??undefined;}
+const restoredMotion=normalizeLookReveal(loadObject('myrqyry-overlay-kit-look-motion-v1'));
+if(restoredMotion){lookMotion.value=restoredMotion.mode;lookMotionDuration.value=String(restoredMotion.duration);}
+function syncLookMotion(){
+ lookMotionDuration.disabled=lookMotion.value==='cut';
+ saveObject('myrqyry-overlay-kit-look-motion-v1',selectedLookReveal()??{mode:'cut'});
+}
+lookMotion.addEventListener('change',syncLookMotion);lookMotionDuration.addEventListener('change',()=>{if(!lookMotionDuration.checkValidity())lookMotionDuration.value='600';syncLookMotion();});
+lookMotionDuration.disabled=lookMotion.value==='cut';
+function commitLookChange(next:Partial<Record<OverlayEditorView,OverlayOptions>>,label:string){
+ const changed=TAB_VIEWS.filter(view=>next[view]!==undefined&&next[view]!==current[view]);
+ for(const view of changed)current[view]=next[view]!;
+ settings=current[selectedView];presetSelect.value='custom-current';syncPresetActions();
+ const saved=saveObject(CURRENT_SEPARATE_KEY,{version:OPTIONS_VERSION,paletteInheritance:1,...current});
+ for(const view of changed)queueProfile(view,current[view]);
+ syncControls();syncHistory();refresh(undefined,false,selectedLookReveal(),changed);syncLookHistory();closeLookPreview();
+ notify(saved?label:label+' (local storage failed).');
+}
+for(const direction of ['undo','redo'] as const)input('look-kit-'+direction).addEventListener('click',()=>{
+ cancelRangePreview();const status=lookHistory.status(direction),next=lookHistory.navigate(direction);
+ if(!next){syncLookHistory();return;}
+ commitLookChange(next,(direction==='undo'?'Undid ':'Redid ')+status.label);lookFeedback.textContent=(direction==='undo'?'Undid ':'Redid ')+status.label;
+});
+const chosenLook=():LookKit|undefined=>lookSelect.value.startsWith('builtin:')?BUILTIN_LOOK_KITS[Number(lookSelect.value.slice(8))]:lookKits.find(kit=>'saved:'+kit.name===lookSelect.value);
+function showLook(){
+ closeLookPreview();syncLookHistory();
+ const kit=chosenLook(),summary=input('look-kit-summary');summary.replaceChildren();
+ lookPreview.disabled=!kit||!activeStageViews().length;
+ lookApply.disabled=!kit;lookDelete.disabled=!kit||!lookSelect.value.startsWith('saved:');
+ if(!kit)return;
+ for(const view of TAB_VIEWS){
+  const value=kit.look[view],theme=findColorway(value[overlayPaletteKey(view)]),card=document.createElement('div');card.className='look-kit-layer';
+  const title=document.createElement('strong');title.textContent=viewNames[view];card.append(title);
+  const colors=document.createElement('span');colors.className='look-kit-swatches';
+  if(theme)for(const color of [theme.palette.window,theme.palette.primary,theme.palette.text,theme.palette.selected]){const dot=document.createElement('span');dot.style.backgroundColor=color;colors.append(dot);}
+  card.append(colors);
+  const style=document.createElement('span');style.textContent=(view==='wall'?value.wallStyle+' · '+value.wallColor+' · '+value.motion:view==='chat'?value.fontFamily+' · '+value.font+'px':view==='avatars'?value.avatarSpecies+' · '+value.avatarActivity:value.eventStyle+' · '+value.eventMotion).replaceAll('-',' ');card.append(style);
+  const palette=document.createElement('small');palette.textContent=theme?.name??'Original palette';card.append(palette);summary.append(card);
+ }
+}
+function rebuildLooks(preferred=lookSelect.value){
+ lookSelect.replaceChildren(new Option('Choose a look',''));
+ const builtin=document.createElement('optgroup');builtin.label='Studio looks';
+ BUILTIN_LOOK_KITS.forEach((kit,i)=>builtin.append(new Option(kit.name,'builtin:'+i)));lookSelect.append(builtin);
+ if(lookKits.length){const custom=document.createElement('optgroup');custom.label='Your looks';for(const kit of lookKits)custom.append(new Option(kit.name,'saved:'+kit.name));lookSelect.append(custom);}
+ lookSelect.value=Array.from(lookSelect.options).some(o=>o.value===preferred)?preferred:'';showLook();
+}
+lookOpen.addEventListener('click',()=>{cancelStageGesture();cancelRangePreview();rebuildLooks();lookFeedback.textContent='';lookDialog.showModal();});
+lookSelect.addEventListener('change',showLook);
+function persistLookKits(next:LookKit[]){
+ if(!saveObject(LOOK_KITS_KEY,next))throw Error('Could not save look library.');
+ lookKits=next;
+}
+input('look-kit-save').addEventListener('click',()=>{
+ try{const next=saveLookKit(lookKits,lookName.value,current,studioColorway.value);persistLookKits(next);const kit=next.at(-1)!;rebuildLooks('saved:'+kit.name);lookName.value='';lookFeedback.textContent='Saved '+kit.name+'.';}
+ catch(error){lookFeedback.textContent=error instanceof Error?error.message:'Could not save look.';}
+});
+lookDelete.addEventListener('click',()=>{
+ const kit=chosenLook();if(!kit||!lookSelect.value.startsWith('saved:'))return;
+ try{persistLookKits(lookKits.filter(item=>item.name!==kit.name));rebuildLooks('');lookFeedback.textContent='Removed '+kit.name+'. Current appearance unchanged.';}
+ catch(error){lookFeedback.textContent=error instanceof Error?error.message:'Could not remove look.';}
+});
+lookApply.addEventListener('click',()=>{
+ const kit=chosenLook();if(!kit)return;
+ cancelRangePreview();const next=applyLookKit(current,kit),changed=TAB_VIEWS.filter(view=>next[view]!==current[view]);
+ if(!changed.length){lookFeedback.textContent='Already using this look.';return;}
+ lookHistory.record(next,'Look: '+kit.name);
+ commitLookChange(next,'Applied look: '+kit.name);lookDialog.close();
+});
+const STAGE_COMPOSITIONS_KEY='myrqyry-overlay-kit-stage-compositions-v1';
+let stageCompositions=restoreStageCompositions(loadObject(STAGE_COMPOSITIONS_KEY));
+const compositionsDialog=input<HTMLDialogElement>('stage-compositions-dialog');
+const compositionSelect=input<HTMLSelectElement>('stage-composition-select');
+const compositionName=input<HTMLInputElement>('stage-composition-name');
+const compositionLoad=input<HTMLButtonElement>('stage-composition-load');
+const compositionDelete=input<HTMLButtonElement>('stage-composition-delete');
+const compositionFeedback=input('stage-composition-feedback');
+const templateSelect=input<HTMLSelectElement>('stage-template-select'),templateBoth=input<HTMLInputElement>('stage-template-both');
+const templateApply=input<HTMLButtonElement>('stage-template-apply'),templatePreview=input('stage-template-preview'),templateLegend=input('stage-template-legend');
+for(const template of STAGE_TEMPLATES)templateSelect.add(new Option(template.name,template.id));
+function chosenStageTemplate(){return STAGE_TEMPLATES.find(template=>template.id===templateSelect.value);}
+function syncTemplatePreview(){
+ const template=chosenStageTemplate();
+ templateApply.disabled=!template;templateBoth.disabled=!template;
+ templatePreview.replaceChildren();templateLegend.replaceChildren();
+ templatePreview.hidden=templateLegend.hidden=!template;
+ input('stage-template-description').textContent=template?.description??'';
+ if(!template)return;
+ for(const format of ['landscape','portrait'] as const){
+  const layout=templateLayout(template,format),figure=document.createElement('figure'),canvas=document.createElement('div'),caption=document.createElement('figcaption');
+  figure.dataset.active=String(format===stageLayout.format||templateBoth.checked);
+  canvas.className='stage-template-canvas';canvas.dataset.format=format;
+  for(const view of layout.order){
+   const region=layout.regions[view],layer=document.createElement('span');
+   layer.dataset.view=view;layer.dataset.enabled=String(enabledPreviews[view]);
+   Object.assign(layer.style,{left:region.x+'%',top:region.y+'%',width:region.width+'%',height:region.height+'%'});
+   layer.title=viewNames[view]+(enabledPreviews[view]?'':' (disabled)');canvas.append(layer);
+  }
+  caption.textContent=(format==='landscape'?'16:9':'9:16')+' · '+(figure.dataset.active==='true'?'Apply':'Reference');
+  figure.append(canvas,caption);templatePreview.append(figure);
+ }
+ for(const view of TAB_VIEWS){
+  const label=document.createElement('span');label.dataset.view=view;label.dataset.enabled=String(enabledPreviews[view]);label.textContent=viewNames[view]+(enabledPreviews[view]?'':' (off)');templateLegend.append(label);
+ }
+}
+templateSelect.addEventListener('change',syncTemplatePreview);
+templateBoth.addEventListener('change',syncTemplatePreview);
+templateApply.addEventListener('click',()=>{
+ const template=chosenStageTemplate();if(!template)return;
+ cancelStageGesture();const next=applyStageTemplate(stageLayout,template,templateBoth.checked);
+ commitStageLayout(next,'Template: '+template.name);
+ compositionsDialog.close();notify('Applied layout: '+template.name);
+});
+
+function rebuildCompositions(preferred=compositionSelect.value){
+ compositionSelect.replaceChildren(new Option(stageCompositions.length?'Choose composition':'No saved compositions',''));
+ for(const item of stageCompositions)compositionSelect.add(new Option(item.name,item.name));
+ compositionSelect.value=stageCompositions.some(item=>item.name===preferred)?preferred:'';
+ compositionLoad.disabled=compositionDelete.disabled=!compositionSelect.value;
+}
+function persistCompositions(next:typeof stageCompositions){
+ if(!saveObject(STAGE_COMPOSITIONS_KEY,next))throw Error('Could not save the composition library.');
+ stageCompositions=next;
+}
+const stageFormat=input<HTMLSelectElement>('stage-format');
+const stageSnap=input<HTMLInputElement>('stage-snap');
+const stageGuideX=input('stage-guide-x'),stageGuideY=input('stage-guide-y');
+const STAGE_AREAS_KEY='myrqyry-overlay-kit-stage-areas-v1';
+let stageAreas=restoreStageSafeAreas(loadObject(STAGE_AREAS_KEY));
+const areasDialog=input<HTMLDialogElement>('stage-areas-dialog'),safeOverlay=input('stage-safe-overlay'),areaWarning=input('stage-area-warning');
+const marginSelect=input<HTMLSelectElement>('stage-safe-margin'),reservedSelect=input<HTMLSelectElement>('stage-reserved-select'),reservedName=input<HTMLInputElement>('stage-reserved-name');
+const reservedFields={x:input<HTMLInputElement>('stage-reserved-x'),y:input<HTMLInputElement>('stage-reserved-y'),width:input<HTMLInputElement>('stage-reserved-width'),height:input<HTMLInputElement>('stage-reserved-height')};
+const areasStatus=input('stage-areas-status');
+const activeAreas=()=>stageAreas[stageLayout.format];
+function persistAreas(next:StageSafeAreas){
+ const state={...stageAreas,[stageLayout.format]:next};
+ if(!saveObject(STAGE_AREAS_KEY,state))throw Error('Could not save safe areas.');
+ stageAreas=state;renderSafeAreas();
+}
+function rebuildReserved(preferred=''){
+ reservedSelect.replaceChildren(new Option('New region',''),...activeAreas().regions.map(r=>new Option(r.name,r.name)));
+ reservedSelect.value=preferred;
+ const selected=activeAreas().regions.find(r=>r.name===reservedSelect.value);
+ reservedName.value=selected?.name??'';
+ const r=selected?.region??{x:5,y:5,width:25,height:25};
+ for(const key of Object.keys(reservedFields) as (keyof StageRegion)[])reservedFields[key].value=String(r[key]);
+ input<HTMLButtonElement>('stage-reserved-delete').disabled=!selected;
+}
+function renderSafeAreas(){
+ const areas=activeAreas(),show=composite&&arranging;
+ safeOverlay.hidden=!show||(!areas.margin&&!areas.regions.length);
+ // Keep static guide nodes stable during pointer transforms.
+ const signature=JSON.stringify(areas);
+ if(safeOverlay.dataset.signature!==signature){
+  safeOverlay.dataset.signature=signature;safeOverlay.replaceChildren();
+  if(areas.margin){const border=document.createElement('div');border.className='stage-safe-margin';border.style.inset=areas.margin+'%';safeOverlay.append(border);}
+  for(const item of areas.regions){
+   const el=document.createElement('div');el.className='stage-reserved-region';
+   Object.assign(el.style,{left:item.region.x+'%',top:item.region.y+'%',width:item.region.width+'%',height:item.region.height+'%'});
+   const label=document.createElement('span');label.textContent=item.name;el.append(label);safeOverlay.append(el);
+  }
+ }
+ const warnings=show?activeStageViews().flatMap(view=>{const hits=stageAreaWarnings(stageRegion(view),areas);return hits.length?[{view,hits}]:[]}):[];
+ const selected=warnings.find(w=>w.view===stageSelected),others=warnings.length-(selected?1:0);
+ const message=[selected?viewNames[selected.view]+': '+selected.hits.slice(0,2).join(', ')+(selected.hits.length>2?' +'+(selected.hits.length-2):''):'',others?others+' other layer'+(others===1?'':'s')+' intersect guides':''].filter(Boolean).join(' · ');
+ areaWarning.hidden=!message;if(areaWarning.textContent!==message)areaWarning.textContent=message;
+ areaWarning.title=warnings.map(w=>viewNames[w.view]+': '+w.hits.join(', ')).join(' · ');
+}
+input('stage-areas-open').addEventListener('click',()=>{
+ cancelStageGesture();input('stage-areas-format').textContent=stageLayout.format;
+ marginSelect.value=String(activeAreas().margin);areasStatus.textContent='';rebuildReserved();areasDialog.showModal();
+});
+marginSelect.addEventListener('change',()=>{
+ try{const margin=Number(marginSelect.value);if(margin!==0&&margin!==5&&margin!==10)return;persistAreas({...activeAreas(),margin:margin as SafeMargin});areasStatus.textContent='Saved margin.';}
+ catch(error){marginSelect.value=String(activeAreas().margin);areasStatus.textContent=String(error);}
+});
+reservedSelect.addEventListener('change',()=>{rebuildReserved(reservedSelect.value);areasStatus.textContent='';});
+input('stage-reserved-save').addEventListener('click',()=>{
+ try{
+  if(!Object.values(reservedFields).every(f=>f.value!==''&&f.checkValidity()))throw Error('Enter valid coordinates.');
+  const region=Object.fromEntries(Object.entries(reservedFields).map(([key,f])=>[key,f.valueAsNumber])) as unknown as StageRegion;
+  persistAreas(saveReservedRegion(activeAreas(),reservedName.value,region,reservedSelect.value||undefined));rebuildReserved(reservedName.value.trim());areasStatus.textContent='Saved region.';
+ }catch(error){areasStatus.textContent=error instanceof Error?error.message:String(error);}
+});
+input('stage-reserved-delete').addEventListener('click',()=>{
+ if(!reservedSelect.value)return;
+ try{persistAreas(removeReservedRegion(activeAreas(),reservedSelect.value));rebuildReserved();areasStatus.textContent='Removed region.';}
+ catch(error){areasStatus.textContent=String(error);}
+});
+
+let arranging=false,stageSelected:OverlayEditorView=selectedView;
+let stageDraft:StageRegion|null=null;
+const arrangeButton=input<HTMLButtonElement>('arrange-stage'),arrangePanel=input('stage-arrangement');
+const stageSelect=input<HTMLSelectElement>('stage-layer'),stageTransform=input('stage-transform');
+const stageMove=input<HTMLButtonElement>('stage-move-handle'),stageResize=input<HTMLButtonElement>('stage-resize-handle');
+const stageFields={x:input<HTMLInputElement>('stage-x'),y:input<HTMLInputElement>('stage-y'),width:input<HTMLInputElement>('stage-width'),height:input<HTMLInputElement>('stage-height')};
+const stageUnits=input<HTMLSelectElement>('stage-units');
+const STAGE_UNITS_KEY='myrqyry-overlay-kit-stage-units-v1';
+stageUnits.value=loadObject(STAGE_UNITS_KEY)==='pixels'?'pixels':'percent';
+const precisionDialog=input<HTMLDialogElement>('stage-precision-dialog'),precisionOpen=input<HTMLButtonElement>('stage-precision-open');
+const placementDialog=input<HTMLDialogElement>('stage-placement-dialog'),placementOpen=input<HTMLButtonElement>('stage-placement-open');
+const placementPeers=input<HTMLInputElement>('stage-placement-peers'),placementApply=input<HTMLButtonElement>('stage-placement-apply');
+const placementPreview=input('stage-placement-preview'),placementStatus=input('stage-placement-status');
+function placementResult(){return suggestStagePlacement(stageLayout,stageSelected,activeAreas(),enabledPreviews,stageLocks,placementPeers.checked);}
+function renderPlacement(){
+ const result=placementResult(),areas=activeAreas();
+ placementApply.disabled=result.status!=='suggested';
+ placementPreview.replaceChildren();placementPreview.dataset.format=stageLayout.format;
+ function rect(region:StageRegion,kind:string,label:string){
+  const el=document.createElement('div');el.className='stage-placement-rect';el.dataset.kind=kind;
+  Object.assign(el.style,{left:region.x+'%',top:region.y+'%',width:region.width+'%',height:region.height+'%'});
+  el.title=label;placementPreview.append(el);
+ }
+ if(areas.margin)rect({x:areas.margin,y:areas.margin,width:100-areas.margin*2,height:100-areas.margin*2},'margin','Safe margin');
+ for(const item of areas.regions)rect(item.region,'reserved',item.name);
+ if(placementPeers.checked)for(const view of activeStageViews())if(view!==stageSelected)rect(stageLayout.regions[view],'peer',viewNames[view]);
+ rect(stageLayout.regions[stageSelected],'current','Current '+viewNames[stageSelected]);
+ if(result.status==='suggested'){
+  rect(result.region,'proposed','Suggested '+viewNames[stageSelected]);
+  const pixel=stagePixelRegion(result.region,stageLayout.format);
+  placementStatus.textContent='Nearest clear position: X '+Number(pixel.x.toFixed(2))+' px, Y '+Number(pixel.y.toFixed(2))+' px.';
+ }else placementStatus.textContent=result.status==='clear'?'Current position is already clear.':result.status==='unavailable'?'Select an included, unlocked layer.':'No position fits at this size. Try a smaller layer or change the constraints.';
+}
+placementOpen.addEventListener('click',()=>{
+ cancelStageGesture();placementPeers.checked=false;input('stage-placement-subject').textContent=viewNames[stageSelected]+' · '+stageLayout.format;
+ renderPlacement();placementDialog.showModal();
+});
+placementPeers.addEventListener('change',renderPlacement);
+placementApply.addEventListener('click',()=>{
+ const result=placementResult();if(result.status!=='suggested'){renderPlacement();return;}
+ cancelStageGesture();commitStageLayout(updateStageRegion(stageLayout,stageSelected,result.region),'Find space: '+viewNames[stageSelected]);
+ placementDialog.close();
+});
+
+const alignTarget=input<HTMLSelectElement>('stage-align-target'),precisionStatus=input('stage-precision-status');
+const distributionRoot=input('stage-distribute-layers');
+const alignButtons=Array.from(precisionDialog.querySelectorAll<HTMLButtonElement>('[data-stage-align]'));
+const stageBack=input<HTMLButtonElement>('stage-back'),stageFront=input<HTMLButtonElement>('stage-front'),stageReset=input<HTMLButtonElement>('stage-reset-region');
+const activeStageViews=()=>stageLayout.order.filter(view=>enabledPreviews[view]);
+const layerPanel=input('stage-layer-panel');
+const STAGE_LOCKS_KEY='myrqyry-overlay-kit-stage-locks-v1';
+let stageLocks=restoreStageLocks(loadObject(STAGE_LOCKS_KEY));
+function reorderSelectedLayer(view:OverlayEditorView,direction:1|-1){
+ if(!canReorderStageLayer(stageLayout.order,enabledPreviews,stageLocks,view,direction))return;
+ cancelStageGesture();stageSelected=view;arranging=true;commitStageLayout(reorderStageLayer(stageLayout,view,direction,activeStageViews()),'Reorder '+viewNames[view]);
+}
+const layerStack=mountStageLayerStack(input('stage-layer-stack'),viewNames,{
+ select(view){cancelStageGesture();stageSelected=view;arranging=true;renderStageArrangement();setMobilePanel('preview');},
+ edit(view){cancelStageGesture();arranging=false;if(enabledPreviews[view])stageSelected=view;setEditor(view);inspectorNavigation.select('design');setMobilePanel('settings');},
+ toggle(view){const toggle=input<HTMLInputElement>('enable-'+view);toggle.checked=!toggle.checked;toggle.dispatchEvent(new Event('change',{bubbles:true}));},
+ reorder:reorderSelectedLayer,
+ lock(view){cancelStageGesture();stageLocks={...stageLocks,[view]:!stageLocks[view]};saveObject(STAGE_LOCKS_KEY,stageLocks);renderStageArrangement();},
+ canDrop(view,target,side){return moveStageLayerTo(stageLayout,view,target,side,enabledPreviews,stageLocks)!==stageLayout;},
+ drop(view,target,side){const next=moveStageLayerTo(stageLayout,view,target,side,enabledPreviews,stageLocks);if(next===stageLayout)return;cancelStageGesture();stageSelected=view;arranging=true;commitStageLayout(next,'Reorder '+viewNames[view]);},
+});
+hydrateMingcuteIcons(input('stage-layer-stack'));
+const stageRegion=(view:OverlayEditorView)=>view===stageSelected&&stageDraft?stageDraft:stageLayout.regions[view];
+function setRegionStyle(el:HTMLElement,r:StageRegion){
+ el.style.setProperty('--stage-left',String(r.x/100-.5));el.style.setProperty('--stage-top',String(r.y/100-.5));
+ el.style.setProperty('--stage-width',String(r.width/100));el.style.setProperty('--stage-height',String(r.height/100));
+}
+function applyStageFormat(){
+ const size=stageCanvasDimensions(stageLayout.format);
+ compositeCanvas={...compositeCanvas,...size};
+ previewGrid.style.setProperty('--stage-aspect',String(size.width/size.height));
+ previewGrid.style.setProperty('--stage-reference-width',size.width+'px');
+ for(const view of TAB_VIEWS)applyCanvas(view);
+ syncCanvasControls();
+}
+function showStageGuides(x?:number,y?:number){
+ stageGuideX.hidden=x===undefined;stageGuideY.hidden=y===undefined;
+ if(x!==undefined)stageGuideX.style.left=x+'%';if(y!==undefined)stageGuideY.style.top=y+'%';
+}
+function renderStageArrangement(){
+ const active=activeStageViews();
+ if(!active.includes(stageSelected)&&active.length)stageSelected=active[active.length-1]!;
+ layerPanel.hidden=!composite;
+ layerStack.render(stageLayout.order,enabledPreviews,stageSelected,stageLocks);
+ const layerCount=active.length+' of 4 layers included';
+ if(input('stage-layer-count').textContent!==layerCount)input('stage-layer-count').textContent=layerCount;
+ input('stage-creative-tools').hidden=!composite;
+ stageCuesOpen.hidden=lookOpen.hidden=!composite;
+ arrangeButton.hidden=!composite;arrangeButton.disabled=!active.length;
+ arrangeButton.setAttribute('aria-pressed',String(composite&&arranging));
+ arrangePanel.hidden=!(composite&&arranging);
+ stageTransform.hidden=!(composite&&arranging&&active.length);
+ workspace.dataset.arranging=String(composite&&arranging);
+ // Keep the existing select node stable, including focus while keyboard editing.
+ const options=active.slice().reverse();
+ if(Array.from(stageSelect.options).map(o=>o.value).join(',')!==options.join(',')){
+  stageSelect.replaceChildren(...options.map(view=>new Option(viewNames[view],view)));
+ }
+ stageSelect.value=stageSelected;stageSelect.disabled=!active.length;stageFormat.value=stageLayout.format;
+ const index=active.indexOf(stageSelected);
+ const locked=stageLocks[stageSelected];
+ stageBack.disabled=!canReorderStageLayer(stageLayout.order,enabledPreviews,stageLocks,stageSelected,-1);
+ stageFront.disabled=!canReorderStageLayer(stageLayout.order,enabledPreviews,stageLocks,stageSelected,1);
+ stageReset.disabled=index<0||locked;
+ stageTransform.dataset.locked=String(locked);
+ stageMove.disabled=stageResize.disabled=index<0||locked;
+ const region=stageRegion(stageSelected);
+ const pixels=stageUnits.value==='pixels',dimensions=stageCanvasDimensions(stageLayout.format);
+ const displayed=pixels?stagePixelRegion(region,stageLayout.format):region;
+ precisionOpen.disabled=!active.length;placementOpen.disabled=index<0||locked;
+ for(const key of Object.keys(stageFields) as (keyof StageRegion)[]){
+  const field=stageFields[key],scale=key==='x'||key==='width'?dimensions.width:dimensions.height;
+  const position=key==='x'||key==='y';
+  field.disabled=index<0||locked;field.min=String(position?0:pixels?scale/100:1);field.max=String(pixels?scale*(position?.99:1):position?99:100);
+  field.setAttribute('aria-label','Layer '+key+' '+(pixels?'pixels':'percent'));field.value=String(displayed[key]);
+ }
+ input('stage-layer-order').textContent=active.length?'Back → front: '+active.map(view=>viewNames[view]).join(' · '):'No enabled layers';
+ stageMove.textContent=viewNames[stageSelected]+(locked?' · Locked':'');setRegionStyle(stageTransform,region);
+ for(const view of TAB_VIEWS){
+  const card=previewCards[view];
+  if(card){setRegionStyle(card,stageRegion(view));card.style.zIndex=composite?String(stageLayout.order.indexOf(view)+1):'';}
+ }
+ renderSafeAreas();syncHistory();
+}
+function persistStage(){saveObject(STAGE_LAYOUT_KEY,stageLayout);queueStageSync();syncStageSyncPanel();}
+function commitStageLayout(next:StageLayout,label:string){
+ stageDraft=null;showStageGuides();
+ if(stageHistory.record(next,{label})){stageLayout=next;persistStage();}
+ applyStageFormat();renderStageArrangement();
+}
+function commitStageRegion(region:StageRegion){
+ if(stageLocks[stageSelected]||!enabledPreviews[stageSelected]){renderStageArrangement();return;}
+ commitStageLayout(updateStageRegion(stageLayout,stageSelected,region),'Arrange '+viewNames[stageSelected]);
+}
+function updateStageDraft(region:StageRegion){
+ const previous=stageRegion(stageSelected);
+ if(previous.x===region.x&&previous.y===region.y&&previous.width===region.width&&previous.height===region.height)return;
+ stageDraft=region;
+ // Pointer drafts change geometry only. Do not rebuild navigation, layer
+ // state, history labels or unrelated previews on the pointer hot path.
+ const displayed=stageUnits.value==='pixels'?stagePixelRegion(region,stageLayout.format):region;
+ for(const key of Object.keys(stageFields) as (keyof StageRegion)[]){
+  const value=String(displayed[key]);if(stageFields[key].value!==value)stageFields[key].value=value;
+ }
+ setRegionStyle(stageTransform,region);
+ const card=previewCards[stageSelected];if(card)setRegionStyle(card,region);
+ renderSafeAreas();
+ if(previous.width!==region.width||previous.height!==region.height)applyCanvas(stageSelected);
+}
+let stageGesture:{view:OverlayEditorView;pointer:number;startX:number;startY:number;region:StageRegion;width:number;height:number;handle:HTMLButtonElement;resize:boolean}|null=null;
+function cancelStageGesture(){
+ const gesture=stageGesture;stageGesture=null;stageDraft=null;showStageGuides();
+ if(gesture?.handle.hasPointerCapture(gesture.pointer))gesture.handle.releasePointerCapture(gesture.pointer);
+ if(gesture){renderStageArrangement();applyCanvas(gesture.view);}
+}
+function wireStageHandle(handle:HTMLButtonElement,resize:boolean){
+ handle.addEventListener('pointerdown',event=>{
+  if(event.button!==0||stageGesture||!composite||!arranging||!enabledPreviews[stageSelected]||stageLocks[stageSelected])return;
+  const rect=compositeBackdrop.getBoundingClientRect();if(!rect.width||!rect.height)return;
+  event.preventDefault();handle.focus();handle.setPointerCapture(event.pointerId);
+  stageGesture={view:stageSelected,pointer:event.pointerId,startX:event.clientX,startY:event.clientY,region:stageLayout.regions[stageSelected],width:rect.width,height:rect.height,handle,resize};
+ });
+ handle.addEventListener('pointermove',event=>{
+  const g=stageGesture;if(!g||g.pointer!==event.pointerId||g.handle!==handle)return;
+  const dx=(event.clientX-g.startX)/g.width*100,dy=(event.clientY-g.startY)/g.height*100;
+  const region=(g.resize?resizeStageRegion:moveStageRegion)(g.region,dx,dy);
+  if(stageSnap.checked&&!event.altKey){
+   const peers=activeStageViews().filter(view=>view!==g.view).map(view=>stageLayout.regions[view]);
+   const snap=snapStageRegion(region,peers,g.resize,Math.min(3,800/g.width),Math.min(3,800/g.height));
+   showStageGuides(snap.x,snap.y);updateStageDraft(snap.region);
+  }else{showStageGuides();updateStageDraft(region);}
+ });
+ handle.addEventListener('pointerup',event=>{
+  const g=stageGesture;if(!g||g.pointer!==event.pointerId||g.handle!==handle)return;
+  const final=stageDraft??g.region;stageGesture=null;stageDraft=null;
+  if(handle.hasPointerCapture(event.pointerId))handle.releasePointerCapture(event.pointerId);
+  commitStageRegion(final);
+ });
+ for(const type of ['pointercancel','lostpointercapture'] as const)handle.addEventListener(type,event=>{
+  if(stageGesture?.pointer===event.pointerId&&stageGesture.handle===handle)cancelStageGesture();
+ });
+ handle.addEventListener('keydown',event=>{
+  if(event.key==='Escape'){cancelStageGesture();return;}
+  const step=event.shiftKey?5:1;
+  const dx=event.key==='ArrowLeft'?-step:event.key==='ArrowRight'?step:0;
+  const dy=event.key==='ArrowUp'?-step:event.key==='ArrowDown'?step:0;
+  if(!dx&&!dy)return;event.preventDefault();
+  if(stageGesture||stageLocks[stageSelected])return;
+  commitStageRegion((resize?resizeStageRegion:moveStageRegion)(stageLayout.regions[stageSelected],dx,dy));
+ });
+}
+wireStageHandle(stageMove,false);wireStageHandle(stageResize,true);
+// Preview documents are pointer-transparent in Composite. Pick by stage bounds;
+// Alt-click cycles overlapping unlocked layers without sampling remote artwork.
+previewGrid.addEventListener('pointerdown',event=>{
+ if(!composite||!arranging||stageGesture||event.button!==0||(event.target instanceof Element&&event.target.closest('button,input,select')))return;
+ const r=compositeBackdrop.getBoundingClientRect();if(!r.width||!r.height)return;
+ const view=stageHit(stageLayout,enabledPreviews,stageLocks,(event.clientX-r.left)/r.width*100,(event.clientY-r.top)/r.height*100,event.altKey?stageSelected:undefined);
+ if(view){cancelStageGesture();stageSelected=view;renderStageArrangement();}
+});
+arrangeButton.addEventListener('click',()=>{cancelStageGesture();arranging=!arranging;renderStageArrangement();});
+stageSelect.addEventListener('change',()=>{cancelStageGesture();stageSelected=stageSelect.value as OverlayEditorView;renderStageArrangement();});
+stageUnits.addEventListener('change',()=>{cancelStageGesture();saveObject(STAGE_UNITS_KEY,stageUnits.value);renderStageArrangement();});
+for(const [key,field] of Object.entries(stageFields) as [keyof StageRegion,HTMLInputElement][])field.addEventListener('change',()=>{
+ cancelStageGesture();
+ if(!Object.values(stageFields).every(f=>f.value!==''&&f.checkValidity())){renderStageArrangement();return;}
+ if(stageUnits.value==='pixels'){
+  const old=stageLayout.regions[stageSelected],dimensions=stageCanvasDimensions(stageLayout.format);
+  const raw={x:old.x*dimensions.width/100,y:old.y*dimensions.height/100,width:old.width*dimensions.width/100,height:old.height*dimensions.height/100,[key]:field.valueAsNumber};
+  const region=stagePercentRegion(raw,stageLayout.format);
+  if(region)commitStageRegion(region);else{renderStageArrangement();notify('Pixel position or size must stay inside the stage.');}
+ }else{
+  const region=normalizeStageRegion(Object.fromEntries(Object.entries(stageFields).map(([key,f])=>[key,f.valueAsNumber])));
+  if(region)commitStageRegion(region);
+ }
+});
+for(const [button,direction] of [[stageBack,-1],[stageFront,1]] as const)button.addEventListener('click',()=>{
+ reorderSelectedLayer(stageSelected,direction);
+});
+stageReset.addEventListener('click',()=>{cancelStageGesture();commitStageRegion(fullStageRegion());});
+function distributionViews(){return Array.from(distributionRoot.querySelectorAll<HTMLInputElement>('input:checked:not(:disabled)')).map(el=>el.value as OverlayEditorView);}
+function alignmentResult(button:HTMLButtonElement){return alignStageLayer(stageLayout,stageSelected,alignTarget.value as OverlayEditorView|'stage',button.dataset.stageAlign as Alignment,enabledPreviews,stageLocks);}
+function distributionResult(axis:'x'|'y'){return distributeStageLayers(stageLayout,distributionViews(),axis,enabledPreviews,stageLocks);}
+function syncPrecision(){
+ for(const button of alignButtons){const result=alignmentResult(button);button.disabled=!result||result===stageLayout;}
+ const views=distributionViews();
+ for(const axis of ['x','y'] as const){const result=distributionResult(axis);input<HTMLButtonElement>('stage-distribute-'+axis).disabled=!result||result===stageLayout;}
+ precisionStatus.textContent=views.length<3?'Choose at least three layers to distribute.':!distributionResult('x')&&!distributionResult('y')?'Not enough space between the outer layers.':'';
+}
+precisionOpen.addEventListener('click',()=>{
+ cancelStageGesture();input('stage-precision-subject').textContent=viewNames[stageSelected]+(stageLocks[stageSelected]?' · locked':' · selected');
+ alignTarget.replaceChildren(new Option('Canvas','stage'),...activeStageViews().filter(view=>view!==stageSelected).map(view=>new Option(viewNames[view]+(stageLocks[view]?' (locked)':''),view)));
+ distributionRoot.replaceChildren();
+ for(const view of activeStageViews()){
+  const label=document.createElement('label'),checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.value=view;checkbox.disabled=stageLocks[view];checkbox.checked=view===stageSelected&&!checkbox.disabled;
+  label.append(checkbox,document.createTextNode(viewNames[view]+(checkbox.disabled?' (locked)':'')));distributionRoot.append(label);
+ }
+ syncPrecision();precisionDialog.showModal();
+});
+alignTarget.addEventListener('change',syncPrecision);distributionRoot.addEventListener('change',syncPrecision);
+for(const button of alignButtons)button.addEventListener('click',()=>{
+ const next=alignmentResult(button);if(!next||next===stageLayout)return;
+ commitStageLayout(next,'Align '+viewNames[stageSelected]+' '+button.textContent);syncPrecision();precisionStatus.textContent='Aligned '+viewNames[stageSelected]+'.';
+});
+for(const axis of ['x','y'] as const)input('stage-distribute-'+axis).addEventListener('click',()=>{
+ const next=distributionResult(axis);if(!next||next===stageLayout)return;
+ commitStageLayout(next,'Distribute '+(axis==='x'?'horizontally':'vertically'));syncPrecision();precisionStatus.textContent='Distributed '+distributionViews().length+' layers.';
+});
+
+stageFormat.addEventListener('change',()=>{
+ cancelStageGesture();const format:StageFormat=stageFormat.value==='portrait'?'portrait':'landscape';
+ if(format!==stageLayout.format)commitStageLayout(switchStageFormat(stageLayout,format),'Change stage format');
+});
+input('stage-compositions-open').addEventListener('click',()=>{
+ cancelStageGesture();compositionFeedback.textContent='';compositionName.value='';
+ templateSelect.value='';templateBoth.checked=false;syncTemplatePreview();
+ rebuildCompositions();compositionsDialog.showModal();
+});
+compositionSelect.addEventListener('change',()=>{
+ compositionLoad.disabled=compositionDelete.disabled=!compositionSelect.value;
+ compositionFeedback.textContent='';
+});
+input('stage-composition-save').addEventListener('click',()=>{
+ try{
+  const next=saveStageComposition(stageCompositions,compositionName.value,stageLayout);
+  persistCompositions(next);const name=next.at(-1)!.name;
+  rebuildCompositions(name);compositionName.value='';compositionFeedback.textContent='Saved '+name+'.';
+ }catch(error){compositionFeedback.textContent=error instanceof Error?error.message:'Could not save composition.';}
+});
+compositionLoad.addEventListener('click',()=>{
+ const item=stageCompositions.find(item=>item.name===compositionSelect.value);if(!item)return;
+ cancelStageGesture();
+ if(JSON.stringify(item.layout)!==JSON.stringify(stageLayout))commitStageLayout(restoreStageLayout(item.layout),'Load '+item.name);
+ compositionsDialog.close();notify('Loaded composition: '+item.name);
+});
+compositionDelete.addEventListener('click',()=>{
+ const name=compositionSelect.value;if(!name)return;
+ try{persistCompositions(removeStageComposition(stageCompositions,name));rebuildCompositions('');compositionFeedback.textContent='Removed '+name+'. Current arrangement is unchanged.';}
+ catch(error){compositionFeedback.textContent=error instanceof Error?error.message:'Could not remove composition.';}
+});
 const localBackdrop=createLocalBackdrop({onChange:url=>{
   if(url){compositeImage.src=url;compositeImage.hidden=false;}
   else{compositeImage.removeAttribute('src');compositeImage.hidden=true;}
@@ -1158,11 +1946,12 @@ compositeFile.addEventListener('change',async()=>{
   if(file&&!await localBackdrop.select(file))notify('Image not usable. Choose a PNG, JPEG or WebP under 16 MiB and 16 megapixels.');
 });
 clearPreviewImage.addEventListener('click',()=>localBackdrop.clear());
-const canvasPresets=new Set(['1920x1080','1280x720','1080x1920','420x900','1920x180']);
+const canvasPresets=new Set(['1920x1080','1280x720','720x1280','1080x1920','420x900','1920x180']);
 const stages=Object.fromEntries(TAB_VIEWS.map(view=>[view,previewFrames[view].parentElement!])) as Record<OverlayEditorView,HTMLElement>;
 function fitCanvas(view:OverlayEditorView){
   const stage=stages[view],box=stage.parentElement!,value=composite?compositeCanvas:canvases[view];
-  const scale=fitPreviewScale(box.clientWidth,box.clientHeight,value.width,value.height);
+  const size=composite?stageRegionSize(stageRegion(view),value.width,value.height):value;
+  const scale=fitPreviewScale(box.clientWidth,box.clientHeight,size.width,size.height);
   if(value.mode==='fixed'&&scale>0)stage.style.setProperty('--preview-scale',String(scale));
   if(view===selectedView&&box.clientWidth>0&&box.clientHeight>0){
     canvasScale.textContent=value.mode==='fixed'
@@ -1173,8 +1962,9 @@ function fitCanvas(view:OverlayEditorView){
 function applyCanvas(view:OverlayEditorView){
   const stage=stages[view],value=composite?compositeCanvas:canvases[view];
   stage.dataset.mode=value.mode;stage.dataset.backdrop=composite?'transparent':value.backdrop;
-  stage.style.width=value.mode==='fixed'?value.width+'px':'';
-  stage.style.height=value.mode==='fixed'?value.height+'px':'';
+  const size=composite?stageRegionSize(stageRegion(view),value.width,value.height):value;
+  stage.style.width=value.mode==='fixed'?size.width+'px':'';
+  stage.style.height=value.mode==='fixed'?size.height+'px':'';
   fitCanvas(view);
 }
 function syncCanvasControls(){
@@ -1189,7 +1979,7 @@ function syncCanvasControls(){
 }
 function commitCanvas(patch:Partial<PreviewCanvas>){
   if(composite){
-    compositeCanvas=compositePreviewCanvas(patch.backdrop??compositeCanvas.backdrop);
+    compositeCanvas={...compositeCanvas,backdrop:compositePreviewCanvas(patch.backdrop??compositeCanvas.backdrop).backdrop};
     compositeStage.dataset.backdrop=compositeCanvas.backdrop;
     for(const view of TAB_VIEWS)applyCanvas(view);
     syncCanvasControls();return;
@@ -1325,7 +2115,7 @@ historyReplay.addEventListener('click',()=>{const id=Number(historySelect.value)
 for(const frame of Object.values(previewFrames))frame.addEventListener('load',()=>{
   if(frame.src!=='about:blank'&&frame.contentDocument?.URL===frame.src){frame.dataset.previewReady='true';sendHostedSources(undefined,frame);if(frame===events){eventPlayback=null;syncEventPlayback();sendEventControl('state');}}
 });
-function refresh(only?: OverlayEditorView,forceReload=false) {
+function refresh(only?: OverlayEditorView,forceReload=false,reveal?:LookReveal,revealViews:readonly OverlayEditorView[]=[]) {
   // Other settings, preset loads and source reloads supersede transient input.
   cancelRangePreview(!!only&&transientView!==only);
   const make = (path: string, view: OverlayEditorView, preview: boolean) => {
@@ -1346,11 +2136,13 @@ function refresh(only?: OverlayEditorView,forceReload=false) {
   linkChat.href = make('chat.html', 'chat', false);
   linkAvatars.href = make('avatars.html', 'avatars', false);
   linkEvents.href = make('events.html', 'events', false);
+  syncFastStageOutput();syncStageSyncPanel();
+  queueStageSync(reveal);
   if(browserProfileCapability)syncProfilePanel();
   for(const view of TAB_VIEWS){
     const frame=previewFrames[view];
     if(!enabledPreviews[view]){suspendPreviewFrame(frame);if(view==='events')eventPlayback=null;continue;}
-    if(!only||only===view)updatePreviewFrame(frame,make(view+'.html',view,true),resolvedPalette(current[view],view),location.origin,forceReload);
+    if(!only||only===view)updatePreviewFrame(frame,make(view+'.html',view,true),resolvedPalette(current[view],view),location.origin,forceReload,revealViews.includes(view)?reveal:undefined,stageLayout.order.indexOf(view));
   }
   if(events.dataset.previewReady!=='true')eventPlayback=null;
   syncEventPlayback();
@@ -1364,6 +2156,7 @@ function filter() {
       const key=row.dataset.optionKey as keyof OverlayOptions;
       const matched = visible.has(key) && isOptionApplicable(key,settings);
       row.hidden = !matched;
+      if(!matched)rulePreviewStops.get(key)?.();
       if (matched) any = true;
     }
     section.hidden = !any;
@@ -1389,6 +2182,11 @@ function syncPreviewAvailability(){
     previewFrames[view].hidden=!enabled;
   }
   previewGrid.style.setProperty('--enabled-preview-count',String(Math.max(1,count)));
+  input<HTMLButtonElement>('copy-stage-url').disabled=count===0;
+  syncFastStageOutput();
+  downloadStageButton.disabled=downloadFastStageButton.disabled=count===0||downloadingStage;
+  if(stageGesture&&!enabledPreviews[stageGesture.view])cancelStageGesture();
+  renderStageArrangement();
   input('preview-empty').hidden=!(comparing||composite)||count>0;
   for(const id of ['send-sample','send-burst','send-metadata','send-hype','send-engagement','send-rich-reward','send-avatar-celebration'])input<HTMLButtonElement>(id).disabled=!enabledPreviews[selectedView];
   syncEventPlayback();
@@ -1423,6 +2221,8 @@ function setEditor(view: OverlayEditorView) {
   input<HTMLButtonElement>('send-burst').textContent = view==='events' ? 'Queue 5 test alerts' : 'Send sample burst';
   workspace.setAttribute('aria-labelledby', editorButtons[view].id);
   previewGrid.dataset.focus = view;
+  input('inspector-context').textContent=viewNames[view]+' · selected overlay';
+  syncInspectorOutput();
   syncPreviewAvailability();
   syncCanvasControls();
   syncHistory();
@@ -1432,7 +2232,9 @@ function setEditor(view: OverlayEditorView) {
   filter();
 }
 function setComposite(enabled:boolean){
+  cancelStageGesture();
   composite=enabled;
+  if(!enabled)arranging=false;
   if(enabled)comparing=false;
   previewGrid.dataset.composite=String(composite);
   previewGrid.dataset.compare=String(comparing);
@@ -1440,10 +2242,22 @@ function setComposite(enabled:boolean){
   compareButton.setAttribute('aria-pressed',String(comparing));
   compositeBackdrop.hidden=!composite;
   setMobilePanel('preview');
-  for(const view of TAB_VIEWS)applyCanvas(view);
+  applyStageFormat();
   syncPreviewAvailability();syncCanvasControls();
 }
 compositeButton.addEventListener('click',()=>setComposite(!composite));
+const moreStudioTools=input<HTMLButtonElement>('studio-more-tools'),studioCanvasTools=input('preview-canvas-tools');
+moreStudioTools.addEventListener('click',()=>{
+ const expanded=moreStudioTools.getAttribute('aria-expanded')!=='true';
+ moreStudioTools.setAttribute('aria-expanded',String(expanded));
+ studioCanvasTools.dataset.moreTools=String(expanded);
+});
+
+function syncInspectorOutput(){input<HTMLButtonElement>('inspector-download-source').disabled=!!document.querySelector<HTMLButtonElement>('[data-download-view="'+selectedView+'"]')?.disabled;}
+input('inspector-copy-source').addEventListener('click',()=>input<HTMLAnchorElement>(selectedView+'-url').click());
+input('inspector-download-source').addEventListener('click',()=>document.querySelector<HTMLButtonElement>('[data-download-view="'+selectedView+'"]')?.click());
+input('inspector-open-stage').addEventListener('click',()=>{setComposite(true);});
+
 function toggleComparison() {
   if(composite)setComposite(false);
   comparing = !comparing;
@@ -1510,7 +2324,7 @@ deletePresetButton.addEventListener('click', () => {
 });
 exportAllButton.addEventListener('click', () => {
   current[selectedView]=settings;
-  const backup=createEditorBackup(current,presetRecords(),selectedView);
+  const backup=createEditorBackup(current,presetRecords(),selectedView,{layout:stageLayout,compositions:stageCompositions},lookKits);
   const blob=new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob);
   const link=document.createElement('a');
@@ -1518,7 +2332,7 @@ exportAllButton.addEventListener('click', () => {
   link.download='overlay-kit-user-settings.json';
   link.click();
   URL.revokeObjectURL(url);
-  notify('Exported all overlay settings and user presets.');
+  notify('Exported overlay settings, presets, stage compositions and Look Kits.');
 });
 importAllButton.addEventListener('click',()=>importAllFile.click());
 importAllFile.addEventListener('change',async event=>{
@@ -1527,19 +2341,26 @@ importAllFile.addEventListener('change',async event=>{
   try{
     if(file.size>524288)throw Error('User settings backup is too large.');
     const backup=parseEditorBackup(JSON.parse(await file.text()) as unknown);
+    lookHistory.clear();
     for(const view of TAB_VIEWS){
       current[view]=backup.settings[view];
       editHistories[view]=createEditorHistory(current[view]);
       custom[view].clear();
       for(const [name,preset] of Object.entries(backup.presets[view]))custom[view].set(name,preset);
     }
+    if(backup.stage){
+      stageSyncSession.stop();cancelStageGesture();stageLayout=backup.stage.layout;stageHistory=createEditorHistory(stageLayout);
+      persistStage();stageCompositions=backup.stage.compositions;saveObject(STAGE_COMPOSITIONS_KEY,stageCompositions);
+      rebuildCompositions('');applyStageFormat();
+    }
+    if(backup.lookKits!==undefined){persistLookKits(backup.lookKits);rebuildLooks('');}
     selectedView=backup.activeView;
     settings=current[selectedView];
     savePresets();
     persistCurrent();
     setEditor(selectedView);
     refresh();
-    notify('Imported all overlay settings and user presets from '+file.name+'.');
+    notify('Imported overlay settings and presets'+(backup.stage?' and stage compositions':'')+' from '+file.name+'.');
   }catch(error){
     notify(error instanceof Error?error.message:'Could not import user settings.');
   }finally{
@@ -1692,12 +2513,14 @@ input<HTMLButtonElement>('send-burst').addEventListener('click', () => {
 const refreshSpeechVoices=()=>{const select=controls.get('eventSpeechVoice');if(select instanceof HTMLSelectElement)updateSpeechVoices(select,settings.eventSpeechVoice);};
 window.speechSynthesis?.addEventListener('voiceschanged',refreshSpeechVoices);
 window.addEventListener('pagehide', () => {
+  stageSyncSession.stop();
   window.speechSynthesis?.removeEventListener('voiceschanged',refreshSpeechVoices);
   auditionAudio.dispose();auditionSpeech.dispose();
   window.removeEventListener('message',onEventPlaybackState);
   window.removeEventListener('message',onPreviewLiveReady);
   cancelRangePreview(false);
   canvasObserver?.disconnect();
+  cancelStageGesture();
   simulator.stop();
   for(const timer of copyTimers.values())clearTimeout(timer);copyTimers.clear();
   tabActions.dispose();localBackdrop.dispose(); hostedSession?.dispose();sourceChips.dispose();accountPanel.dispose(); liveFeed?.dispose(); fontPicker?.dispose(); platformPicker.dispose();

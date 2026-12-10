@@ -1,3 +1,5 @@
+import {observeSurfaceVisibility} from './obs-visibility';
+import {createResizePool} from './resize-pool';
 import {createAvatarMascotRenderer} from './avatar-mascots';
 import {wrapAvatarSpeech} from './avatar-speech';
 import {createAvatarCelebrationGate,AVATAR_CELEBRATION_MS,type AvatarCelebrationKind} from './avatar-celebrations';
@@ -124,6 +126,9 @@ export function createAvatarScene(root:HTMLElement,options:AvatarSceneOptions={}
   const mascot=createAvatarMascotRenderer(canvas,options.mascot);
   let raf:number|undefined,last:number|undefined;
   let disposed=false,width=0,height=0,dpr=1,painted=false;
+  const resizePool=createResizePool();
+  let viewportDirty=true;
+  const stopResize=resizePool.subscribe([root],()=>{viewportDirty=true;});
   let size=options.size??54;
   let expressive=options.expressive===true,thoughtArtwork=options.thoughtArtwork===true,speechBubbles=options.speechBubbles===true;
   let layeredDepth=options.layeredDepth===true;
@@ -150,8 +155,12 @@ export function createAvatarScene(root:HTMLElement,options:AvatarSceneOptions={}
     return width;
   }
   function resize() {
-    const w=Math.max(1,root.clientWidth),h=Math.max(1,root.clientHeight);
     const scale=Math.min(window.devicePixelRatio||1,2);
+    // Reading layout after another view's DOM writes can force synchronous
+    // layout. Only measure after resize invalidation or a DPR change.
+    if(resizePool.available&&!viewportDirty&&scale===dpr)return;
+    const w=Math.max(1,root.clientWidth),h=Math.max(1,root.clientHeight);
+    viewportDirty=false;
     if(w===width&&h===height&&scale===dpr)return;
     width=w;height=h;dpr=scale;
     canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
@@ -248,7 +257,7 @@ export function createAvatarScene(root:HTMLElement,options:AvatarSceneOptions={}
   }
   function stop(){
     if(raf!==undefined)cancelAnimationFrame(raf);
-    raf=undefined;last=undefined;
+    raf=undefined;last=undefined;viewportDirty=true;
   }
   function clearPixels(){
     if(ctx&&painted){
@@ -260,12 +269,12 @@ export function createAvatarScene(root:HTMLElement,options:AvatarSceneOptions={}
   function reconcile(){
     if(disposed)return;
     if(!world.size){stop();clearPixels();images.clear();speechLayouts.clear();return;}
-    if(document.hidden){cancelSocial();stop();return;}
+    if(!visibility.visible()){cancelSocial();stop();return;}
     if(raf===undefined)raf=requestAnimationFrame(frame);
   }
   function frame(time:number) {
     raf=undefined;
-    if(disposed||document.hidden||!world.size){reconcile();return;}
+    if(disposed||!visibility.visible()||!world.size){reconcile();return;}
     resize();
     if(last!==undefined)world.step(Math.min(time-last,50));
     last=time;
@@ -286,18 +295,18 @@ export function createAvatarScene(root:HTMLElement,options:AvatarSceneOptions={}
   }
   function repaintModerated(){
     speechLayouts.clear();
-    if(document.hidden)clearPixels();
+    if(!visibility.visible())clearPixels();
     else if(painted&&world.size)paint(last??0);
     reconcile();
   }
-  document.addEventListener('visibilitychange',reconcile);
+  const visibility=observeSurfaceVisibility(root.ownerDocument,reconcile);
   return {
     receive(message:DisplayMessage,allowCommands=true,allowSpeech=true){world.receive(message,allowCommands,allowSpeech);reconcile();},
     celebrate(){world.celebrate();reconcile();},
     receiveSignal(signal:SocialSignalV1,allowTest=false){
       if(disposed||!socialCelebrations)return false;
       const kind=celebrationGate.accept(signal,allowTest);
-      if(!kind||reduced||document.hidden)return false;
+      if(!kind||reduced||!visibility.visible())return false;
       const started=world.celebrateSocial(kind);reconcile();return started;
     },
     removeMessage(messageId:string){if(world.removeMessage(messageId))repaintModerated();},
@@ -320,6 +329,6 @@ export function createAvatarScene(root:HTMLElement,options:AvatarSceneOptions={}
     },
     clear(){world.clear();celebrationGate.clear();images.clear();clearTextWidths();reconcile();},
     snapshot:world.snapshot,
-    dispose(){if(disposed)return;disposed=true;unsubscribeMotion();celebrationGate.clear();stop();document.removeEventListener('visibilitychange',reconcile);world.dispose();mascot.dispose();images.clear();clearTextWidths();fonts?.removeEventListener('loadingdone',clearTextWidths);fonts?.removeEventListener('loadingerror',clearTextWidths);canvas.remove();},
+    dispose(){if(disposed)return;disposed=true;stopResize();unsubscribeMotion();celebrationGate.clear();stop();visibility.dispose();world.dispose();mascot.dispose();images.clear();clearTextWidths();fonts?.removeEventListener('loadingdone',clearTextWidths);fonts?.removeEventListener('loadingerror',clearTextWidths);canvas.remove();},
   };
 }

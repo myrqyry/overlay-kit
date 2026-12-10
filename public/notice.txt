@@ -16,6 +16,9 @@ and terms remain applicable. In particular:
 - Chatbus: first-party source snapshot of the public ELv2 project
   https://github.com/myrqyry/chatbus, identified by vendor/chatbus/UPSTREAM_COMMIT.
   Its original LICENSE and NOTICE are preserved in vendor/chatbus/.
+- PSD2Live WebGL/WASM runtime and Lil Local player snapshot: MIT; upstream
+  runtime and Rust dependency notices are retained under
+  public/vendor/psd2live-player/assets/notices/. No character assets included.
 - MingCute icons (@mingcute/icons 3.0.2): Apache-2.0.
   https://github.com/MingCute-Design/MingCute
 - GSAP 3.15.0: Standard "No Charge" GSAP License, Webflow.

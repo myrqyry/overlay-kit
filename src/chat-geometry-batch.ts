@@ -36,6 +36,7 @@ export function createChatGeometryBatch(root:HTMLElement) {
       pending.add(row);
       if(frame===undefined)frame=requestAnimationFrame(flush);
     },
+    flushNow(){if(!disposed&&pending.size){cancel();flush();}},
     remove,
     dispose(){disposed=true;cancel();pending.clear();},
   };

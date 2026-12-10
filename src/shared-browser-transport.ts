@@ -1,3 +1,4 @@
+import {LIVE_TOPICS,acceptsTopic,eventTopic,signalTopic,type LiveTopic} from './live-topics';
 import type {SocialSignalV1} from '@myrqyry/chatbus';
 import type {ViewerSource} from './channel-choice';
 import {normalizeViewerChannel} from './channel-choice';
@@ -11,12 +12,12 @@ export type SharedPacket=
  | {type:'event';value:OverlayLiveEvent}
  | {type:'signal';value:SocialSignalV1}
  | {type:'status';value:WireLiveStatus};
-type Open=(source:ViewerSource,emit:(packet:SharedPacket)=>void,youtubeApiKey?:string,twitch?:TwitchWorkerCredential,onAuthorizationLost?:()=>void)=>{dispose():void};
+type Open=(source:ViewerSource,emit:(packet:SharedPacket)=>void,youtubeApiKey?:string,twitch?:TwitchWorkerCredential,onAuthorizationLost?:()=>void,needsCosmetics?:()=>boolean)=>{dispose():void};
 export const SHARED_LEASE_MS=10*60_000;
 const CREDENTIAL_LEASE_MS=3*60_000;
 export type TwitchWorkerCredential={clientId:string;accessToken:string;fingerprint:string};
 export type YouTubeWorkerCredential={apiKey:string;fingerprint:string};
-type Subscriber={recentChat:boolean;receive:(packet:SharedPacket)=>void;timer:ReturnType<typeof setTimeout>|undefined;dispose():void;renew():void;revoke():void};
+type Subscriber={topics:readonly LiveTopic[];recentChat:boolean;receive:(packet:SharedPacket)=>void;timer:ReturnType<typeof setTimeout>|undefined;dispose():void;renew():void;revoke():void};
 type Session={subscribers:Set<Subscriber>;handle?:{dispose():void};status?:SharedPacket;state?:WireLiveSourceStatus['state'];widgets:ReturnType<typeof createBroadcastStateCache>;recent?:LiveReplayBuffer;recentTimer?:ReturnType<typeof setInterval>;credentialFingerprint?:string;twitchClientId?:string};
 /** Own one connection per normalized channel. Chat history is opt-in,
  * anonymous, bounded and in memory only; preview traffic is never retained. Explicit credentials are isolated
@@ -25,7 +26,9 @@ export function createSharedBrowserTransport(open:Open){
  const sessions=new Map<string,Session>();
  let count=0;
  return {
-  subscribe(source:ViewerSource,receive:(packet:SharedPacket)=>void,onExpire?:()=>void,credential?:YouTubeWorkerCredential|TwitchWorkerCredential,onRevoked?:()=>void,recentChat=false){
+  subscribe(source:ViewerSource,receive:(packet:SharedPacket)=>void,onExpire?:()=>void,credential?:YouTubeWorkerCredential|TwitchWorkerCredential,onRevoked?:()=>void,recentChat=false,topics:readonly LiveTopic[]=LIVE_TOPICS){
+   if(!Array.isArray(topics)||!topics.length||topics.length>4||!Array.from(topics).every(t=>LIVE_TOPICS.includes(t))||new Set(topics).size!==topics.length)throw Error('Invalid live topics');
+   topics=[...topics] as LiveTopic[];
    const youtube=source.platform==='youtube';
    const twitch=credential&&'accessToken' in credential?credential:undefined;
    const youtubeKey=credential&&'apiKey' in credential?credential:undefined;
@@ -44,14 +47,14 @@ export function createSharedBrowserTransport(open:Open){
    const existing=sessions.get(sessionKey);
    const session:Session=existing??{subscribers:new Set(),widgets:createBroadcastStateCache(),credentialFingerprint:credential?.fingerprint,twitchClientId:twitch?.clientId};
    if(!existing){session.widgets.retainSources(new Set([key]));sessions.set(sessionKey,session);}
-   const wantsRecent=recentChat===true&&!credential&&!youtube;
+   const wantsRecent=recentChat===true&&topics.includes('chat')&&!credential&&!youtube;
    if(wantsRecent&&!session.recent){
     session.recent=createLiveReplayBuffer(20,60_000);
     session.recentTimer=setInterval(()=>session.recent?.prune(),5000);
    }
    let disposed=false;
    const subscriber:Subscriber={
-    recentChat:wantsRecent,receive,timer:undefined,
+    topics,recentChat:wantsRecent,receive,timer:undefined,
     renew(){
      if(disposed)return;
      if(subscriber.timer!==undefined)clearTimeout(subscriber.timer);
@@ -73,6 +76,7 @@ export function createSharedBrowserTransport(open:Open){
    };
    session.subscribers.add(subscriber);count++;subscriber.renew();
    const send=(target:Subscriber,packet:SharedPacket)=>{
+    if(packet.type==='event'&&!acceptsTopic(target.topics,eventTopic(packet.value))||packet.type==='signal'&&!acceptsTopic(target.topics,signalTopic(packet.value)))return;
     try{target.receive(packet);}catch{target.dispose();}
    };
    if(existing){
@@ -98,7 +102,7 @@ export function createSharedBrowserTransport(open:Open){
       for(const target of [...session.subscribers])if(session.subscribers.has(target))send(target,packet);
      },youtubeKey?.apiKey,twitch,()=>{
       if(sessions.get(sessionKey)===session)for(const target of [...session.subscribers])target.revoke();
-     });
+     },()=>[...session.subscribers].some(s=>s.topics.includes('cosmetics')));
      if(sessions.get(sessionKey)===session)session.handle=handle;else handle.dispose();
     }catch(error){subscriber.dispose();throw error;}
    }

@@ -15,12 +15,28 @@ Overlay Kit supports **opt-in**, independent event/command rules for **Chat** an
     !rain -> rain @any 5s
     raid -> spotlight 8s
     subscription -> holo-foil 7s
+    cheer >= 500 -> confetti cd:20s sound:arcade 8s
+    !hype -> pulse @vip cd:10s sound:marimba 4s
+    !subdance -> rain @subs 5s
+    raid -> palette:Synthwave84 10s
+    !paper -> style:paper @mods 8s
+    !retro -> style:phosphor @vip 6s
+    !hype -> confetti @mods art:emotes 6s
+    !rain -> rain @subs art:emotes 8s
+    chorus:5 -> confetti art:emotes 6s
+    chorus:8 -> palette:Synthwave84 cd:30s 8s
 
-Format: trigger -> effect [@permission] [duration]. Each rule lasts 2–12 seconds (6s by default); 12 rules maximum. Comments starting with # are ignored. Invalid lines are dropped and counted in the editor. Commands are exact leading tokens (case-insensitive), not arbitrary substring matches.
+Format: trigger [>= integer] -> effect [@permission] [cd:Ns] [sound:name] [art:emotes] [duration]. Optional right-side clauses can appear in any order, at most once each. Each rule lasts 2–12 seconds (6s by default); at most 24 rules and 2,500 input or canonical saved characters. Comments starting with # are ignored. Invalid imported rules remain ignored; Studio rejects an invalid draft without applying it and displays line-specific errors. Malformed clauses never widen a rule. An overlength input is rejected rather than truncated into an unintended rule. Commands are exact leading tokens (case-insensitive), not arbitrary substring matches.
 
-**Permissions:** @mods is the default and accepts normalized moderator or broadcaster roles; @broadcaster restricts to broadcaster/owner; @any explicitly allows everyone. Cosmetic badges and untrusted chat text do not grant permissions. On providers without reliable staff role information, staff-only commands may not match. Use @any only when a public command is intended.
+**Numeric gates:** positive integers up to 999,999,999. Cheers use explicit Twitch Bits, raids use reported viewer count, gift subscriptions use explicit gift quantity, and donations use explicit Kick gift amount in Kicks. TikTok likes use only the positive count in the individual provider batch, never the cumulative total. Fiat donations, TikTok gifts, fractional and missing measurements do not satisfy these numeric rules. The highest qualifying threshold wins within a selector; first rule wins equal thresholds. A plain selector acts as fallback for lower or missing measurements. Exact reward-ID selectors continue to take precedence over generic reward rules. A matching rule blocked by cooldown never falls through to a less specific rule.
 
-**Supported channel events:** follow, raid, subscription, gift-subscription, cheer, donation and reward-redemption, when the connected ChatBus provider actually emits them. No absent provider capabilities are fabricated.
+**Custom cooldowns:** `cd:1s` to `cd:600s`. Omitting the clause retains the old minimum 2.5 seconds or half the cue duration, whichever is longer. Cooldowns are shared per source, selector and threshold, not per viewer; the existing bounded 256-key map is retained. A new event may supersede the single active cue if it qualifies, is outside its own cooldown and has equal or higher priority.
+
+**Paired chimes:** The input alias `chime:name` is accepted and saved as `sound:name`. `sound:bell`, `pluck`, `arcade`, `soft`, `marimba`, `glass-chord`, `lo-fi`, `fanfare`, `sparkle` or `off` (write each as `sound:name`). No remote URLs or custom audio uploads in trigger rules. Independent Chat/Wall sources play explicit paired sounds at 35% volume on admitted trusted live input only, using one lazy existing Web Audio player per source. Studio and generic bridge samples remain silent. In a choreography group the publishing Wall and follower Chat/Avatars do not play the paired sound; the receiving Events source is the audio owner and uses its configured alert volume, only while idle and outside a quiet gap. An explicit chime may play even when the default Events chime is off; volume zero still mutes it. `sound:off` explicitly suppresses the paired cue including the legacy coordinated command chime. If an Events card is already active, the cue chime is skipped rather than interrupting it. Use one Events audio owner per group. Audio follows browser autoplay policies; blocked live sounds are dropped, never queued for later. No physical-audio or native OBS guarantee.
+
+**Permissions:** The input alias `@sub` is accepted and saved as `@subs`. @mods is the default and accepts normalized moderator or broadcaster roles; @broadcaster restricts to broadcaster/owner; @any explicitly allows everyone; @vip accepts explicit VIP or staff roles, and @subs accepts explicit subscriber/member/founder or staff roles. VIP alone is not a subscription. Cosmetic badges and untrusted chat text do not grant permissions. On providers without reliable staff role information, staff-only commands may not match. Use @any only when a public command is intended.
+
+**Supported channel events:** follow, raid, subscription, gift-subscription, cheer, donation, reward-redemption, shoutout, ad-break, stream-online and stream-offline, plus the TikTok activity selectors below, when the connected ChatBus provider actually emits them. No absent provider capabilities are fabricated.
 
 ## Effects
 
@@ -33,8 +49,43 @@ Format: trigger -> effect [@permission] [duration]. Each rule lasts 2–12 secon
 | rain | Both | 18 blue falling streaks |
 | holo-foil, ink-wash | Wall | Temporarily activate existing local wall material packs |
 | bounce | Wall | Temporarily use the existing Bounce motion mode |
+| fireworks, spiral, fountain, conga, pyramid, fling-stick, rain-bounce | Wall | Choreographed emote or abstract particle spectacles |
 
 All effects restore the **latest configured base style or motion** on expiry, supersession, clear or disposal. Only one active cue is displayed per browser source. Presentation mounts as a pointer-events-none sibling to the view and never changes message IDs, lifetimes or moderation behavior.
+
+## Temporary appearance actions
+
+Chat supports `style:plain`, `style:paper` and `style:phosphor`; Wall retains its existing holo-foil, ink-wash and bounce actions. Chat and Wall accept `palette:original` or a case-sensitive ID from the bundled Colorway palette picker (for example, `palette:Synthwave84`). These are explicit action selectors, not additional right-side clauses. Bare paper/phosphor actions remain unsupported, unknown palettes and external style names are rejected, and no user-supplied CSS or script is executed.
+
+The active appearance is projected over the latest source settings. The cue mounts a short, existing style-sheen animation; the style or palette switches at activation and restores at expiry, supersession, rule reconfiguration or clear. This is a temporary swap, not continuous interpolation of every CSS property. A source's saved settings, preset and copied URL never acquire the temporary value. Existing chat rows, message identity, moderation and lifetime remain under the original scene. Chat crisp-key mode retains its plain style even during a style cue. Colorway changes affect existing theme surfaces and Wall halo/cue colors, not the underlying emote artwork.
+
+A palette action in a coordinated publishing Wall changes that Wall's appearance only. Followers receive the ordinary coordinated cue (pulse on the wire, mapped by the existing follower view policy); palette IDs do not cross the choreography channel. A coordinated Chat follower does not execute independent local rules, consistent with the existing single-authority model.
+
+## Emote-powered particles
+
+Add `art:emotes` to a confetti or rain rule (Chat or Wall), or to any of the seven Wall spectacles below. Non-particle effects reject the clause. Without it, the original abstract particles remain unchanged. An admitted live command can use the base emote images in its own normalized message; a live social alert can use exact, validated, unlayered quote artwork when available. A missing image or a failed image request leaves an abstract particle. Studio Test command uses its own local sample image; ordinary synthetic event tests without quote evidence retain abstract particles.
+
+The source considers a bounded number of fragments, chooses up to four distinct absolute HTTP(S) artwork URLs without credentials, and cycles them through the existing 22 confetti or 18 rain particles, or 28–36 Wall spectacle sprites. The original animation and clipping are retained; image dimensions are bounded by the particle CSS and no provider lookup, image proxy, extra timer or animation loop is introduced. Particles use base artwork only, not FFZ modifiers or stacked layers. Known flagged or hidden artwork is excluded even when normal chat filtering is off. Static-only mode requires explicit nonanimated command artwork, and does not use projected event quotes because original effect flags may be absent. Reduced-motion sources do not request particle images while that preference is active; the existing CSS hides particles if the preference changes.
+
+Replay and generic bridge messages cannot supply image particles. Choreography packets never include image URLs: the local publishing source can show emotes, and followers retain their own ordinary cue presentation. Artwork is discarded on cue replacement, expiry, configuration changes and disposal. Moderation, artwork-policy/ignored-user changes, source removal, source-membership changes and loss of live intent conservatively cancel active artwork cues; this can also cancel a cue for an unrelated moderated message. Cancellation retains the director's existing deduplication and cooldown state. Image loading uses no-referrer requests; the browser controls remote image decoding, caching and resource limits. Known metadata is not a guarantee of safe or static images. This mode does not provide a separate named channel-emote picker.
+
+## Organic emote chorus triggers
+
+A `chorus:5 -> confetti art:emotes 6s` rule activates when five distinct identified viewers share the same normalized emote in a rolling eight-second window. Use any threshold from 2 to 20; bare `chorus` means three, and `chorus >= 5` is normalized to `chorus:5`. These are local detector observations, not invented provider events. No role gate is required or accepted. The existing cooldown, palette/style, sound and particle clauses work where their effects are supported.
+
+The rule enables detection without requiring the legacy Wall Emote chorus reactions toggle. Chat and Wall may run independent rules; in a nonzero choreography group the designated Wall is the sole publisher and Chat follows its existing coordinated cue policy. One detector per source evaluates the configured thresholds independently, including three when the legacy Wall reaction is enabled. Each threshold has the original 12-second per-emote detector cooldown, plus the configured director cooldown per source and threshold. If several levels qualify in one observation, the highest newly qualified rule is chosen; a lower threshold does not block a higher threshold later in the window. An admitted command in the same message takes precedence over a chorus trigger and only its coordinated cue is published; an enabled legacy Wall burst can still occur.
+
+The detector uses provider emote identity, platform/channel, explicit viewer ID or username, and scoped message deduplication. It retains at most 20 recent distinct viewers per emote bucket, 128 buckets, 512 dedup entries and 512 threshold cooldown entries, and inspects at most 64 message parts. It is a bounded approximation under extreme churn, not an exact attendance counter. Ordinary displayed chat can hide emote-only messages without suppressing organic detection. Filtered emotes and ignored users do not count. Replay and generic bridge traffic cannot contribute when organic rules are configured; legacy-only ungrouped Wall behavior remains compatible. No extra provider connection, timer, or background analysis is introduced.
+
+Moderation removes contributions and conservatively cancels the active local chorus cue; rule changes, ignore/artwork policies and source membership/loss reset observations. A previously published coordinated cue expires normally on followers. `art:emotes` selects only the qualifying emote's sanitized base artwork, not every emote in the last message. Studio Test channel event can test a configured chorus threshold with a synthetic local sample; local dock test-event accepts a selector such as `chorus:5`. These tests are silent, do not feed the detector and never publish choreography.
+
+## Priority-aware cue arbitration
+
+An accepted cue holds its priority until its original deadline. Provider celebration rules (including raids, subscriptions, gifts and cheers) have priority 3. Staff-only command rules (@mods and @broadcaster), organic chorus rules and typed TikTok audience activity have priority 2. @any, @vip and @subs commands have priority 1, even if the sender happens to be staff: the configured rule determines priority, not cosmetic badges or an inferred rank.
+
+A higher or equal priority cue can replace an active cue subject to the existing rule cooldown. Lower priority input is discarded, not queued, and does not reset the active deadline or spend the rejected rule's cooldown. Its message/event identity is still deduplicated. No priority syntax or extra timers are needed. Clear, moderation cancellation, reconfiguration and disposal keep their existing semantics.
+
+The coordinated Wall publisher includes the accepted rule priority, including temporary appearance actions mapped to a wire pulse. Followers validate the allowed priorities for each cue kind, retain the active sender deadline against lower priority packets and allow an immediate higher priority cue through the existing 200 ms churn guard. Older v1 packets without priority use conservative defaults (event 3, chorus 2, command 1); older receivers do not enforce the new field. Legacy Wall chorus bursts remain local decoration and cannot publish a fallback coordinated cue over an active provider cue. Followers retain their prior cue until its own deadline if a local cue is canceled early. The existing one-publisher/same-origin trust boundary is unchanged.
 
 ## Golden-ratio motion tuning
 
@@ -45,8 +96,37 @@ Triggered effects now share a **measured arrival → hold → release** sequence
 - Emphasis leads at arrival, then makes way for the original chat/emote content; the scene fades out as a cue expires. Each cue builds a **new disposable scene element**, restarting CSS animations even for consecutive copies of the same effect without forcing layout.
 - The underlying Chat/Wall animations, message layout, moderation, filters and user-selected base style defaults remain unchanged. Reduced-motion mode keeps a still caption/treatment, hides moving particles, and preserves cue expiration.
 
-## Safety and verification
+## Safety and compatibility
 
-Message IDs and event IDs are deduplicated; ID-less valid events use a bounded actor/time/source fingerprint. Explicit replay-origin channel events are ignored. Each rule has a per-source cooldown of at least 2.5 seconds or half its duration. Names use textContent, never HTML. There are no external styles, scripts or provider HTTP calls. Reduced-motion settings disable moving particles and flashes. Timer, filter and visual resources are disposed with the browser source.
+Message IDs and event IDs are deduplicated; ID-less valid events use a bounded actor/time/source fingerprint. Explicit replay-origin channel events are ignored. Unless explicitly overridden, each rule has a per-source cooldown of at least 2.5 seconds or half its duration. Names use textContent, never HTML. There are no external styles, scripts or provider HTTP calls. Reduced-motion settings disable moving particles and flashes. Timer, filter and visual resources are disposed with the browser source.
 
-Automated tests exercise parsing, exact commands, permissions, cooldown, replays, ID-less events, timed cleanup and URL/preset isolation. Chromium tests verified command confetti, raid spotlight, temporary Wall Holo Foil (and previously retired Chat Phosphor), and automatic restoration without runtime exceptions. Native OBS CEF and actual provider-triggered event sessions remain unverified.
+Provider event availability depends on your connection and permissions. Test cues in the source preview before going live.
+
+## TikTok audience activity — 2026-12-07
+
+    tiktok-like >= 20 -> confetti cd:15s 6s
+    tiktok-share -> pulse cd:10s 4s
+    tiktok-join -> rain cd:15s 5s
+
+These selectors consume Chatbus's typed TikTok system evidence, not
+synthetic chat messages. The like threshold is the count in one
+incoming batch. The cumulative like total is not a threshold, and
+shares and confirmed joins have no numeric threshold. Activity
+uses priority 2 so it cannot interrupt a priority-3 provider
+celebration. Coordinated activity packets require a TikTok room and
+explicit priority 2; older followers may ignore those new packets.
+
+The Wall visual rule editor, silent audition and stage rehearsal
+support these selectors. No new rules are enabled by default.
+Both message and user deletion events use the existing source-scoped
+moderation path. With the local TikTok relay, these rules work on
+the shared-document stage without a separate service. Portable
+and browser-direct TikTok remain unsupported.
+
+## Per-view visual rule builder — 2026-12-07
+
+Open Chat or Wall → Commands and channel events → Visual rule builder. The same builder used by the Stage choreography dialog now edits the selected view's saved rule text, including Chat temporary style actions and view-specific effects. Use Preview effect for a silent, isolated audition of the draft, then Add/Replace in draft to save it to the source. No live connection or shared cue group participates in this audition. Invalid drafts retain their text on blur and leave the prior source URL unchanged; loading presets or switching views restores saved settings. Closing the builder, its section or changing the visible options removes its preview iframe. Existing first-match tie precedence, explicit normalized role authorization, sound ownership, 1-second minimum cooldown and canonical spellings remain unchanged.
+
+## Wall spectacle effects
+
+The Wall visual rule editor offers fireworks, spiral, fountain, conga, pyramid, fling-stick and rain-bounce. These are opt-in stage-relative choreographed trajectories rather than physical collisions or normal emote movement. They use the existing cue duration, moderation, safe-zone clipping and artwork eligibility. For example, use `raid >= 20 -> fireworks art:emotes 6s` or `!fling -> fling-stick @mods art:emotes 5s`.

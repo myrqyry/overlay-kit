@@ -20,6 +20,7 @@ try{
  const errors:string[]=[];for(const p of [studio,obs,other])p.on('pageerror',(e:Error)=>errors.push(e.message));
  await studio.goto(server.address+'/?font=28&enter=none&ttl=120');
  await studio.locator('#edit-chat').click();
+ await studio.locator('#inspector-output').click();
  await studio.locator('#source-profiles-panel').waitFor();
  await studio.locator('#source-profiles-panel summary').click();
  await studio.locator('#source-profile-name').fill('test-main');
@@ -52,6 +53,7 @@ try{
  assert.equal(await row.evaluate((el:HTMLElement)=>el===(window as any).profileProbe.row),true);
  const themed=await fetch(server.address+'/api/profiles?view=chat&name=test-main').then(r=>r.json());
  assert.match(themed.query,/chatPalette=EarthBound/);
+ await studio.locator('#inspector-design').click();
  await studio.locator('#search-options').fill('Message text size');
  const slider=studio.locator('#opt-font');await slider.waitFor();
  await slider.evaluate((el:HTMLElement)=>{(el as HTMLInputElement).value='34';el.dispatchEvent(new Event('change',{bubbles:true}));});
@@ -59,6 +61,7 @@ try{
  assert.equal(await row.evaluate((el:HTMLElement)=>(window as any).profileProbe.row===el&&(window as any).profileProbe.body===el.querySelector('.overlay-message-content')),true);
  assert.equal(await snapshotRow.evaluate((el:HTMLElement)=>getComputedStyle(el).fontSize),initial);
  assert.equal(obs.url(),stable);
+ await studio.locator('#inspector-output').click();
  await studio.locator('#source-profile-stop').click();
  await studio.locator('#source-profile-status').getByText('Saved · not syncing',{exact:true}).waitFor();
  await slider.evaluate((el:HTMLElement)=>{(el as HTMLInputElement).value='40';el.dispatchEvent(new Event('change',{bubbles:true}));});

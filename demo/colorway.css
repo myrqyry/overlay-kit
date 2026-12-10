@@ -124,3 +124,14 @@ html[data-colorway] body.editor-surface .workspace-tab-actions :is(.source-copy-
 html[data-colorway] body.editor-surface .workspace-tab-slot:has(.workspace-tab[aria-selected="true"]) .workspace-tab-actions :is(.source-copy-chip,.preview-enable){color:var(--cw-on-selected);}
 html[data-colorway] body.editor-surface .workspace-tab-actions :is(.source-copy-chip,.preview-enable):hover{background:var(--cw-hover);border-color:var(--cw-border);color:var(--cw-readable-text);}
 html[data-colorway] body.editor-surface .workspace-tab-actions .source-copy-chip[data-copied=true]{border-color:var(--cw-primary);}
+
+html[data-colorway] body.editor-surface .inspector-tabs button[aria-selected=true]{
+ background:var(--cw-selected);color:var(--cw-on-selected);border-color:var(--cw-primary);box-shadow:none;
+}
+html[data-colorway] body.editor-surface .inspector-tabs button[aria-selected=false]{
+ background:transparent;color:var(--cw-readable-muted);border-color:transparent;box-shadow:none;
+}
+html[data-colorway] body.editor-surface .inspector-body .inspector-search{background:var(--cw-base);}
+
+html[data-colorway] body.editor-surface .stage-layer-row[data-selected=true]{background:var(--cw-selected);border-color:var(--cw-primary);color:var(--cw-on-selected)}
+html[data-colorway] body.editor-surface .stage-layer-row button{background:transparent;box-shadow:none;border-color:transparent;color:inherit}

@@ -18,6 +18,7 @@ try{
  await page.locator('#events-preview[data-preview-ready=true]').waitFor();
  await page.evaluate(()=>{const f=document.querySelector('#events-preview'),u=new URL(f.src);u.searchParams.set('live','0');f.dataset.previewReady='false';f.src=u.href;});
  await page.locator('#events-preview[data-preview-ready=true]').waitFor();
+ await page.locator('#inspector-test').click();
  await page.locator('#event-history-deck summary').click();
  const frame=page.frameLocator('#events-preview'),card=frame.locator('.overlay-event-alert'),select=page.locator('#event-history-select'),replay=page.locator('#event-history-replay'),status=page.locator('#event-playback-status');
  await page.evaluate(()=>{

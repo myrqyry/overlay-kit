@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Overlay Kit · reactive character</title>
+<style>
+html,body{color-scheme:dark;margin:0;width:100%;height:100%;background:transparent;color:#fff;font:14px system-ui}
+#rig{position:absolute;inset:0;border:0;width:100%;height:100%}
+#panel{position:absolute;top:12px;left:12px;right:12px;max-width:540px;padding:12px;border-radius:10px;background:#23252be8;display:grid;gap:8px}
+#panel[hidden]{display:none} input,button{font:inherit} #status{font-size:12px}
+</style></head><body>
+<iframe id="rig" title="Reactive PSD2Live character"></iframe>
+<section id="panel"><strong>Chat-reactive character</strong>
+<label>Trusted local rig <input id="file" type="file" accept=".p2lrt"></label>
+<label>Same-origin model URL <input id="url" placeholder="./private.p2lrt"></label>
+<button id="load" type="button">Load model URL</button>
+<span id="status" role="status">Waiting for character</span>
+<span id="relay-status">Checking local relay…</span>
+<a href="./vendor/psd2live-player/player.html" style="color:inherit">Manual character player</a>
+<span>Reacts to the local Chatbus relay. Clean OBS mode: append &amp;clean=1 to a URL containing model=.</span>
+</section><script type="module" src="/src/portable-character-page.ts"></script></body></html>

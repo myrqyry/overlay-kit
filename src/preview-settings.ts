@@ -1,4 +1,5 @@
-import type {OverlayOptions} from './options';
+import type {LookReveal} from './look-reveal';
+import {optionPreviewMode,type OverlayOptions} from './options';
 
 export type PreviewFrameUpdate='reload'|'update';
 
@@ -11,13 +12,14 @@ export function updatePreviewFrame(
   settings:OverlayOptions,
   origin:string,
   forceReload=false,
+  reveal?:LookReveal,revealIndex=0,
 ):PreviewFrameUpdate {
   if(forceReload||frame.dataset.previewReady!=='true'||!frame.contentWindow){
     frame.dataset.previewReady='false';
     frame.src=url;
     return 'reload';
   }
-  frame.contentWindow.postMessage({type:'overlay-kit-preview-settings',settings},origin);
+  frame.contentWindow.postMessage({type:'overlay-kit-preview-settings',settings,...(reveal?{reveal,revealIndex}:{})},origin);
   return 'update';
 }
 
@@ -55,13 +57,7 @@ export function createFramePreview<T>(send:(value:T)=>void,clock={
 
 // Visual adjustments only. Capacity, lifetime, repeat grouping and animation
 // timing can evict content or interrupt existing animation owners.
-const LIVE_RANGE_KEYS=new Set<keyof OverlayOptions>([
-  'font','usernameSize','size','lineHeight','stroke','maxMessageWidth','spacing','padding',
-  'messagePaintBlur','backgroundAlpha','messageOutline','radius','edgeFade','edgeFadePixels',
-  'edgeFadeOpacity','edgeFadeHold','edgeFadeSteps','edgeFadePatternSize',
-  'wallSize','wallSpeed','wallDistance','avatarSize','eventFont',
-]);
-export function isLiveRangePreview(key:keyof OverlayOptions):boolean{return LIVE_RANGE_KEYS.has(key);}
+export function isLiveRangePreview(key:keyof OverlayOptions):boolean{return optionPreviewMode(key)==='live-range';}
 
 /** Renderer configuration is a patch contract; do not reapply unrelated
  * settings (e.g. wall placement or an event's expiration deadline). */

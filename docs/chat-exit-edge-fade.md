@@ -6,7 +6,7 @@ Linear (previous gradient), Soft feather (smoothstep), Quick recovery
 increments), and Hard cut (single sharp transition). These are spatial
 transparency profiles, not timed exit animations. Auto direction is top
 for bottom-anchored Stack, bottom for top-anchored Stack and left for
-Horizontal Strip. Latest Only has no departing edge and does not use
+Horizontal Strip and Danmaku. Latest Only has no departing edge and does not use
 this mask.
 
 Controls: percent distance (0–40% of canvas), or pixels (0–1200px,

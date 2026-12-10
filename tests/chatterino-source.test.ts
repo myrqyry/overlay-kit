@@ -14,6 +14,15 @@ const message={type:'message',platform:'twitch',channelName:'room',origin:'live'
 };
 afterEach(()=>vi.unstubAllGlobals());
 describe('native Chatterino source',()=>{
+ it('accepts public native paid messages and exact moderation scopes',()=>{
+  const yt={platform:'youtube' as const,channel:'AbcdEF12_34'};
+  const event={type:'donation',...{platform:yt.platform,channelName:yt.channel},origin:'live',timestamp:1,id:'paid',data:{kind:'super-chat',formattedAmount:'$5.00'},user:{platform:'youtube',username:'viewer',id:'u'},message:{id:'paid',platform:'youtube',channelName:yt.channel,timestamp:1,user:{platform:'youtube',username:'viewer',id:'u'},text:':wave:!',fragments:[{type:'emote',text:':wave:',emote:{id:'wave',code:':wave:',url:'https://yt3.ggpht.com/emoji=s32',provider:'youtube',zeroWidth:false},overlays:[],modifiers:[]},{type:'text',text:'!'}]}};
+  expect(projectChatterinoEvent(JSON.stringify(event),yt)?.event).toMatchObject({type:'message',message:{id:'youtube:AbcdEF12_34:paid',parts:[{type:'emote'},{type:'text',text:'!'}]}});
+  expect(projectChatterinoEvent(JSON.stringify(event),{...yt,channel:'abcdef12_34'})).toBeNull();
+  const control={platform:'tiktok',channelName:'room.name',origin:'live',timestamp:1,type:'system',data:{kind:'chat-clear-user',targetUserId:'u'}};
+  expect(projectChatterinoEvent(JSON.stringify(control),{platform:'tiktok',channel:'room.name'})?.event).toEqual({type:'user-clear',sourceId:'tiktok:room.name',userId:'u'});
+  expect(projectChatterinoEvent(JSON.stringify({...control,data:{kind:'chat-clear-user'}}),{platform:'tiktok',channel:'room.name'})).toBeNull();
+ });
  it('preserves native gigantified emote markers and rejects invalid or cross-platform markers',()=>{
   const giant={...message.message.fragments[1],gigantified:true,
     emote:{id:'25',code:'Kappa',url:'https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/3.0',provider:'twitch',zeroWidth:false}};
@@ -50,6 +59,30 @@ describe('native Chatterino source',()=>{
      endpoint+'#other',endpoint+'&extra=1',endpoint.replace('token=','key='),endpoint.replace('5220','80')])
     expect(readChatterinoEndpoint('#chatterino='+encodeURIComponent(url))).toBeNull();
   expect(readChatterinoEndpoint('')).toBeUndefined();
+ });
+ it('validates composite endpoints and refuses out-of-grant sources before opening a socket',()=>{
+  const grant=endpoint+'&channels='+encodeURIComponent('kick:room,twitch:room');
+  expect(readChatterinoEndpoint('#chatterino='+encodeURIComponent(grant))).toBe(grant);
+  for(const bad of ['twitch:room','twitch:room,twitch:room','twitch:room,kick:','twitch:room,youtube:room',
+    Array.from({length:9},(_,i)=>'twitch:room'+i).join(',')]){
+   expect(readChatterinoEndpoint('#chatterino='+encodeURIComponent(endpoint+'&channels='+encodeURIComponent(bad)))).toBeNull();
+  }
+  expect(readChatterinoEndpoint('#chatterino='+encodeURIComponent(grant+'&token='+'b'.repeat(64)))).toBeNull();
+  expect(readChatterinoEndpoint('#chatterino='+encodeURIComponent(grant+'&channel=twitch%3Aroom'))).toBeNull();
+  class FakeStream{
+   static urls:string[]=[];onopen=null;onmessage=null;onerror=null;
+   addEventListener(){} removeEventListener(){} close(){}
+   constructor(url:string){FakeStream.urls.push(url);}
+  }
+  vi.stubGlobal('EventSource',FakeStream);
+  const report=vi.fn(),event=vi.fn();
+  const denied=connectChatterinoSource(grant,{platform:'twitch',channel:'outside'},event,report);
+  expect(report).toHaveBeenLastCalledWith(expect.objectContaining({state:'error'}));
+  expect(FakeStream.urls).toEqual([]);denied.dispose();
+  const twitch=connectChatterinoSource(grant,selection,event,report);
+  const kick=connectChatterinoSource(grant,{platform:'kick',channel:'room'},event,report);
+  expect(FakeStream.urls).toEqual([grant+'&channel=twitch%3Aroom',grant+'&channel=kick%3Aroom']);
+  twitch.dispose();kick.dispose();
  });
  it('uses the existing presentation and social projection, with scoped moderation and identity',()=>{
   const result=projectChatterinoEvent(JSON.stringify(message),selection)!;
@@ -147,11 +180,15 @@ describe('native Chatterino source',()=>{
  it('does not connect directly to a provider or discover a relay when native transport is explicit',async()=>{
   const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);vi.stubGlobal('location',{hash:fragment});
   const cap=await getPreferredLiveCapability(false);
-  expect(cap).toMatchObject({mode:'browser',nativeBridge:endpoint,platforms:['twitch','kick']});
+  expect(cap).toMatchObject({mode:'browser',nativeBridge:endpoint,platforms:['twitch','kick','youtube','tiktok']});
   expect(fetcher).not.toHaveBeenCalled();
   class FakeEventSource {
     onopen:(()=>void)|null=null;onerror:(()=>void)|null=null;onmessage:((event:{data:string})=>void)|null=null;
     static latest:FakeEventSource; close=vi.fn();
+    listeners=new Map<string,(event:{data:string})=>void>();
+    addEventListener(type:string,listener:(event:{data:string})=>void){this.listeners.set(type,listener);}
+    removeEventListener(type:string,listener:(event:{data:string})=>void){if(this.listeners.get(type)===listener)this.listeners.delete(type);}
+    dispatch(type:string,data:string){this.listeners.get(type)?.({data});}
     constructor(public url:string){FakeEventSource.latest=this;}
   }
   vi.stubGlobal('EventSource',FakeEventSource);
@@ -163,7 +200,27 @@ describe('native Chatterino source',()=>{
   FakeEventSource.latest.onmessage?.({data:JSON.stringify(message)});
   expect(event).toHaveBeenCalledOnce();expect(signal).toHaveBeenCalledOnce();
   expect(status).toHaveBeenLastCalledWith(expect.objectContaining({state:'connected'}));
+  FakeEventSource.latest.dispatch('bridge-replay',JSON.stringify(message));
+  expect(event).toHaveBeenLastCalledWith(expect.objectContaining({type:'message',replay:true}));
+  expect(signal).toHaveBeenCalledOnce();
+  FakeEventSource.latest.dispatch('bridge-replay',JSON.stringify({...message,channelName:'other'}));
+  expect(event).toHaveBeenCalledTimes(2);
+  FakeEventSource.latest.dispatch('bridge-gap','{}');
+  expect(event).toHaveBeenLastCalledWith({type:'clear',sourceId:'twitch:room'});
+  expect(signal).toHaveBeenCalledOnce();
+  const observed={platform:'twitch',channelName:'room',origin:'live',timestamp:10};
+  FakeEventSource.latest.dispatch('bridge-state',JSON.stringify({...observed,type:'stream-online',data:{streamId:'s',title:'Already live'}}));
+  expect(signal).toHaveBeenLastCalledWith(expect.objectContaining({source:expect.objectContaining({origin:'replay'}),stream:{live:true,id:'s',title:'Already live'}}));
+  FakeEventSource.latest.dispatch('bridge-state',JSON.stringify({...observed,type:'message-pin',data:{messageId:'pin',username:'viewer',text:'Pinned'}}));
+  expect(signal).toHaveBeenLastCalledWith(expect.objectContaining({source:expect.objectContaining({origin:'replay'}),pin:expect.objectContaining({phase:'set',messageId:'pin'})}));
+  FakeEventSource.latest.dispatch('bridge-state',JSON.stringify({...observed,type:'system',data:{kind:'state-invalidated'}}));
+  expect(signal).toHaveBeenLastCalledWith(expect.objectContaining({source:expect.objectContaining({origin:'replay'}),event:expect.objectContaining({type:'broadcast-state-reset'})}));
+  FakeEventSource.latest.dispatch('bridge-state',JSON.stringify({...observed,type:'stream-online',channelName:'other',data:{}}));
+  FakeEventSource.latest.dispatch('bridge-state',JSON.stringify({...observed,type:'reward-redemption',user:{platform:'twitch',username:'viewer'},data:{reward:{title:'Reward'}}}));
+  expect(signal).toHaveBeenCalledTimes(4);
+  expect(event).toHaveBeenCalledTimes(3);
   h.dispose();expect(FakeEventSource.latest.close).toHaveBeenCalledOnce();
+  expect(FakeEventSource.latest.listeners.size).toBe(0);
   expect(FakeEventSource.latest.onmessage).toBeNull();
   vi.stubGlobal('location',{hash:'#chatterino=invalid'});
   expect(await getPreferredLiveCapability(false)).toBeNull();

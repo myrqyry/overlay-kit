@@ -5,6 +5,7 @@ import {normalizeSourceProfile,profileKey,type SourceProfile} from '../src/sourc
 const MAX_PROFILES=64,MAX_STREAMS=64,MAX_BUFFER=131072;
 export function createSourceProfiles(file?:string){
   const profiles=new Map<string,SourceProfile>();
+  const listeners=new Set<()=>void>();
   const streams=new Map<ServerResponse,string>();
   if(file)try{
     if(statSync(file).size>MAX_PROFILES*65536)throw Error('Profile file too large');
@@ -33,13 +34,15 @@ export function createSourceProfiles(file?:string){
       }
       profiles.set(key,profile);
       for(const [res,subscribed] of streams)if(subscribed===key)send(res,profile);
+      for(const notify of listeners)notify();
     },
+    onChange(notify:()=>void){listeners.add(notify);return ()=>{listeners.delete(notify);};},
     subscribe(key:string,res:ServerResponse){
       if(streams.size>=MAX_STREAMS)return false;
       res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-content-type-options':'nosniff','x-accel-buffering':'no'});
       streams.set(res,key);res.on('close',()=>streams.delete(res));
       send(res,profiles.get(key)??null);return true;
     },
-    close(){for(const res of streams.keys())res.end();streams.clear();},
+    close(){for(const res of streams.keys())res.end();streams.clear();listeners.clear();},
   };
 }

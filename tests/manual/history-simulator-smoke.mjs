@@ -62,6 +62,7 @@ try{
  // Monitor packets in the real preview, and verify a same-origin ordinary source stays empty.
  const frame=page.frameLocator('#chat-preview');
  await frame.locator('body').evaluate(()=>{window.simIds=[];window.addEventListener('message',e=>{if(e.data?.type==='overlay-kit-simulated-chat')window.simIds.push(e.data.message.id);});});
+ await page.locator('#inspector-test').click();
  await page.locator('.preview-simulator summary').click();
  await page.locator('#sim-rate').selectOption('5');
  await page.locator('#sim-duration').selectOption('5');

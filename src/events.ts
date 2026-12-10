@@ -275,7 +275,7 @@ export function createEventOverlay(root:HTMLElement,options:EventOverlayOptions=
   let speechEnabled=options.speechEnabled===true,speechVoice=options.speechVoice??'',speechRate=options.speechRate??1;
   const speechThreshold=(n:unknown)=>typeof n==='number'&&Number.isFinite(n)?Math.max(1,Math.min(10000,Math.floor(n))):500;
   let speechMinBits=speechThreshold(options.speechMinBits);
-  let volume=options.volume??35;
+  let volume=options.volume??35,muted=false;
   const queue=createEventQueue({...options,deferAdvanceOnReceive:true});
   const clock=options.now??Date.now;
   const surface=document.createElement('div');
@@ -445,8 +445,8 @@ export function createEventOverlay(root:HTMLElement,options:EventOverlayOptions=
         options.onAnnouncement?.(heading.textContent+': '+text.textContent);
         const sound=resolveChime(visualFor(current).sound,current.kind);
         const eligible=current.kind==='cheer'&&(current.thresholdCount??0)>=speechMinBits||current.kind==='donation'||current.kind==='reward-redemption';
-        const spoken=audioEnabled&&!queue.paused()&&speechEnabled&&eligible&&volume>0&&speech.speak(applyEventTemplate(current,[],locale).message,{voice:speechVoice,rate:speechRate,volume,locale});
-        if(!spoken&&audioEnabled&&!queue.paused()&&sound!=='off'&&volume>0){
+        const spoken=audioEnabled&&!muted&&!queue.paused()&&speechEnabled&&eligible&&volume>0&&speech.speak(applyEventTemplate(current,[],locale).message,{voice:speechVoice,rate:speechRate,volume,locale});
+        if(!spoken&&audioEnabled&&!muted&&!queue.paused()&&sound!=='off'&&volume>0){
           if((current.kind==='subscription'||current.kind==='gift-subscription')&&current.tier)audio.play(sound,volume,current.tier);
           else audio.play(sound,volume);
         }
@@ -505,8 +505,9 @@ export function createEventOverlay(root:HTMLElement,options:EventOverlayOptions=
       if(queue.duration()!==previousDuration||patch.showProgress!==undefined)syncProgress(true);
       render();
     },
-    unlockAudio(){return audioEnabled&&volume>0&&(base.sound!=='off'||overrides.some(rule=>rule.settings.sound&&rule.settings.sound!=='off'))?audio.unlock():Promise.resolve(false);},
-    playCueChime(){if(disposed||!audioEnabled||queue.paused()||queue.snapshot()||queue.gapRemaining()>0||base.sound==='off'||volume<=0)return false;return audio.play(base.sound==='auto'?'arcade':base.sound,volume)==='played';},
+    unlockAudio(allowCue=false){return audioEnabled&&volume>0&&(allowCue||base.sound!=='off'||overrides.some(rule=>rule.settings.sound&&rule.settings.sound!=='off'))?audio.unlock():Promise.resolve(false);},
+    playCueChime(paired?:Exclude<EventSound,'auto'>){const sound=paired??(base.sound==='auto'?'arcade':base.sound);if(disposed||!audioEnabled||muted||queue.paused()||queue.snapshot()||queue.gapRemaining()>0||sound==='off'||volume<=0)return false;return audio.play(sound,volume)==='played';},
+    setMuted(value:boolean){muted=value;if(muted){audio.stop();speech.stop();}},
     state,
     pause(){if(!queue.pause())return false;audio.stop();speech.stop();render();return true;},
     resume(){if(!queue.resume())return false;render();return true;},

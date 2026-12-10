@@ -1,3 +1,4 @@
+import {nativeScope,parseNativeScope} from './native-chat-scope';
 import {readChatterinoEndpoint} from './chatterino-source';
 import type {ViewerSource} from './channel-choice';
 import type {WireLiveStatus} from './live-client';
@@ -5,8 +6,6 @@ import type {WireLiveStatus} from './live-client';
 export type ChatProviderPreference='auto'|'chatbus'|'chatterino';
 export const providerPreference=(v:unknown):ChatProviderPreference=>v==='chatbus'||v==='chatterino'?v:'auto';
 export const discoveryOrigin=(origin:string)=>['https://myrqyry.github.io','http://127.0.0.1:5219','http://localhost:5219'].includes(origin);
-const scope=(source:ViewerSource)=>source.platform+':'+source.channel.toLowerCase();
-const nativePlatform=(source:ViewerSource)=>['twitch','kick'].includes(source.platform)&&/^[a-z0-9_-]{1,100}$/.test(source.channel.toLowerCase());
 export type ChatterinoCatalog={channels:ViewerSource[];catalogEnabled:boolean};
 export async function discoverChatterinoCatalog(fetcher:typeof fetch=fetch,port=5220):Promise<ChatterinoCatalog|null>{
  if(!Number.isInteger(port)||port<1024||port>65535)return null;
@@ -19,37 +18,41 @@ export async function discoverChatterinoCatalog(fetcher:typeof fetch=fetch,port=
   if(value?.service!=='chatterino7-v1'||value.version!==1||value.transport!=='sse'||value.readOnly!==true||
      typeof value.catalogEnabled!=='boolean'||!Array.isArray(value.channels)||value.channels.length>32||
      (!value.catalogEnabled&&value.channels.length))return null;
+  const publicChannels=value.publicChannels??[];
+  if(!Array.isArray(publicChannels)||value.channels.length+publicChannels.length>32||(!value.catalogEnabled&&publicChannels.length))return null;
   const channels:ViewerSource[]=[],seen=new Set<string>();
-  for(const key of value.channels){
-   if(typeof key!=='string'||!/^(twitch|kick):[a-z0-9_-]{1,100}$/.test(key)||seen.has(key))return null;
-   const [platform,channel]=key.split(':') as ['twitch'|'kick',string];seen.add(key);channels.push({platform,channel});
+  for(const key of [...value.channels,...publicChannels]){
+   const source=parseNativeScope(key);
+   if(!source||seen.has(key))return null;
+   seen.add(key);channels.push(source);
   }
   return {channels,catalogEnabled:value.catalogEnabled};
  }catch{return null;}finally{clearTimeout(timer);}
 }
 export async function discoverChatterino(source:ViewerSource,portable=false,fetcher:typeof fetch=fetch,port=5220):Promise<string|null>{
- if(!nativePlatform(source)||!Number.isInteger(port)||port<1024||port>65535)return null;
+ const key=nativeScope(source);
+ if(!key||!Number.isInteger(port)||port<1024||port>65535)return null;
  const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),1800);
  try{
-  const url=new URL('http://127.0.0.1:'+port+'/discover');url.searchParams.set('channel',scope(source));
+  const url=new URL('http://127.0.0.1:'+port+'/discover');url.searchParams.set('channel',key);
   if(portable)url.searchParams.set('portable','1');
   const result=await fetcher(url.href,{credentials:'omit',redirect:'error',cache:'no-store',signal:abort.signal,referrerPolicy:'no-referrer'});
   if(!result.ok)return null;
   const body=await result.text();if(body.length>2048)return null;
   const value=JSON.parse(body);
-  if(value?.service!=='chatterino7-v1'||value.version!==1||value.channel!==scope(source)||value.transport!=='sse'||value.readOnly!==true||typeof value.endpoint!=='string')return null;
+  if(value?.service!=='chatterino7-v1'||value.version!==1||value.channel!==key||value.transport!=='sse'||value.readOnly!==true||typeof value.endpoint!=='string')return null;
   const endpoint=readChatterinoEndpoint('#chatterino='+encodeURIComponent(value.endpoint));
   return endpoint&&Number(new URL(endpoint).port)===port?endpoint:null;
  }catch{return null;}finally{clearTimeout(timer);}
 }
 export function readPortableGrants(params:URLSearchParams,source:ViewerSource):string|null{
- if(!nativePlatform(source))return null;
+ const key=nativeScope(source);if(!key)return null;
  const grants=params.getAll('nativeLocal');if(grants.length>32)return null;
  let match:string|null=null;
  for(const grant of grants){
   if(grant.length>512)return null;
   try{
-   const value=JSON.parse(grant);if(value?.channel!==scope(source))continue;
+   const value=JSON.parse(grant);if(value?.channel!==key)continue;
    if(match||typeof value.endpoint!=='string')return null;
    match=readChatterinoEndpoint('#chatterino='+encodeURIComponent(value.endpoint))??null;
    if(!match)return null;

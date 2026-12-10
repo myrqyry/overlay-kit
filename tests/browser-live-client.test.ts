@@ -6,7 +6,7 @@ afterEach(()=>vi.unstubAllGlobals());
 describe('browser-only Overlay Kit',()=>{
  it('uses explicit static mode without contacting a nonexistent relay',async()=>{
   const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);
-  expect(await getPreferredLiveCapability(true)).toEqual({mode:'browser',platform:'twitch',platforms:['twitch','kick','youtube'],channel:null});
+  expect(await getPreferredLiveCapability(true)).toEqual({mode:'browser',platform:'twitch',platforms:['twitch','kick','youtube','tiktok'],channel:null});
   expect(fetcher).not.toHaveBeenCalled();
  });
  it('does not contact YouTube or any relay without an explicitly configured browser key',()=>{

@@ -29,6 +29,7 @@ try{
  await editor.waitForFunction(()=>document.querySelector('#live-status')?.textContent?.includes('Browser-direct'));
  await editor.locator('#live-channel').fill(channel);await editor.locator('#live-toggle').click();
  await editor.locator('#edit-chat').click();
+ await editor.locator('#inspector-output').click();
  await editor.locator('#source-profiles-panel summary').click();
  await editor.locator('#source-profile-name').fill('test-main');
  await editor.locator('#source-profile-publish').click();
@@ -43,12 +44,14 @@ try{
  await Promise.all([a,b,other,snapshot].map(p=>rows(p).first().waitFor({timeout:40000})));
  for(const p of [a,b,other,snapshot])assert.equal(await rows(p).first().evaluate(el=>getComputedStyle(el).fontSize),'28px');
  await rows(a).first().evaluate(el=>{window.probe={row:el,body:el.querySelector('.overlay-message-content')};});
+ await editor.locator('#inspector-design').click();
  await editor.locator('#search-options').fill('Message text size');
  const slider=editor.locator('#opt-font');await slider.evaluate(el=>{el.value='34';el.dispatchEvent(new Event('change',{bubbles:true}));});
  await Promise.all([a,b].map(p=>p.waitForFunction(()=>getComputedStyle(document.querySelector('.overlay-chat-message')).fontSize==='34px')));
  assert.equal(await a.evaluate(()=>window.probe.row.isConnected&&window.probe.body===window.probe.row.querySelector('.overlay-message-content')),true);
  for(const p of [other,snapshot])assert.equal(await rows(p).first().evaluate(el=>getComputedStyle(el).fontSize),'28px');
  assert.equal(a.url(),stable);
+ await editor.locator('#inspector-output').click();
  await editor.locator('#source-profile-stop').click();
  await slider.evaluate(el=>{el.value='40';el.dispatchEvent(new Event('change',{bubbles:true}));});
  await editor.close();
@@ -59,6 +62,7 @@ try{
  // Reopen the editor with a different current draft. Loading must not overwrite
  // the published version, and another editor must not overwrite a newer edit.
  const reopen=await open(ctx,origin+'?font=40&ttl=120&enter=none');
+ await reopen.locator('#inspector-output').click();
  await reopen.locator('#source-profiles-panel').waitFor();
  await reopen.locator('#edit-chat').click();
  await reopen.locator('#source-profiles-panel summary').click();
@@ -67,20 +71,25 @@ try{
  await reopen.locator('#browser-profile-list').selectOption('test-main');
  await reopen.locator('#browser-profile-resume').click();
  await reopen.locator('#source-profile-status').getByText('Syncing committed edits · test-main (this browser profile)',{exact:true}).waitFor();
+ await reopen.locator('#inspector-design').click();
  await reopen.locator('#search-options').fill('Message text size');
  assert.equal(await reopen.locator('#opt-font').inputValue(),'34');
  const rival=await open(ctx,origin);
+ await rival.locator('#inspector-output').click();
  await rival.locator('#source-profiles-panel').waitFor();
  await rival.locator('#edit-chat').click();
  await rival.locator('#source-profiles-panel summary').click();
  await rival.locator('#browser-profile-list').selectOption('test-main');
  await rival.locator('#browser-profile-resume').click();
+ await rival.locator('#inspector-design').click();
  await rival.locator('#search-options').fill('Message text size');
  await reopen.locator('#opt-font').evaluate(el=>{el.value='36';el.dispatchEvent(new Event('change',{bubbles:true}));});
  await b.waitForFunction(()=>getComputedStyle(document.querySelector('.overlay-chat-message')).fontSize==='36px');
  await rival.locator('#opt-font').evaluate(el=>{el.value='42';el.dispatchEvent(new Event('change',{bubbles:true}));});
+ await rival.locator('#inspector-output').click();
  await rival.locator('#source-profile-status').getByText(/Profile changed/).waitFor();
  assert.equal(await rows(b).first().evaluate(el=>getComputedStyle(el).fontSize),'36px');
+ await reopen.locator('#inspector-output').click();
  await reopen.locator('#source-profile-stop').click();
  await reopen.locator('#browser-profile-list').selectOption('test-main');
  reopen.once('dialog',dialog=>dialog.accept());

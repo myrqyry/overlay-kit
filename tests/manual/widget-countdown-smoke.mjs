@@ -52,6 +52,7 @@ try{
  await studio.locator('#search-options').fill('Widget countdowns');
  const control=studio.locator('#opt-eventWidgetCountdown');assert.equal(await control.isChecked(),false);await control.check();
  assert.equal(new URL(await studio.locator('#events-url').evaluate(e=>e.href)).searchParams.get('widgetCountdown'),'1');
+ await studio.locator('#inspector-test').click();
  await studio.locator('#send-engagement').click();await studio.locator('#send-hype').click();
  const frame=studio.frameLocator('#events-preview');await frame.locator('[data-kind=poll] .widget-countdown').waitFor();await frame.locator('.overlay-hype-train-card .widget-countdown').waitFor();
  await control.uncheck();await frame.locator('.widget-countdown').first().waitFor({state:'detached'});

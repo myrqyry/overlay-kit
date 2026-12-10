@@ -42,7 +42,17 @@ describe('hosted Chatbus capability negotiation',()=>{
   expect(new URL(sockets[1].url).searchParams.get('channel')).toBe('dQw4w9WgXcQ');
   sockets[0].onmessage({data:JSON.stringify({type:'status',status:{channel:'allowed',state:'connected',emotes:'ready',badges:'ready',error:null}})});
   expect(statuses).toMatchObject([{channel:'allowed',state:'connected'}]);
-  stream.dispose();youtube.dispose();
+  const scopedEvents=vi.fn(),scopedSignals=vi.fn();
+  const scoped=connectLiveSource(scopedEvents,undefined,scopedSignals,{endpoint:'/live',topics:['signals','moderation']});
+  expect(new URL(sockets[2].url).searchParams.get('topics')).toBe('signals,moderation');
+  const deliver=(packet:unknown)=>sockets[2].onmessage({data:JSON.stringify(packet)});
+  deliver({type:'event',event:{type:'message',message:{id:'x'}}});
+  deliver({type:'signal',signal:{event:{type:'message'}}});
+  deliver({type:'event',event:{type:'delete',messageId:'x'}});
+  deliver({type:'signal',signal:{event:{type:'raid'}}});
+  expect(scopedEvents.mock.calls).toEqual([[{type:'delete',messageId:'x'}]]);
+  expect(scopedSignals.mock.calls).toEqual([[{event:{type:'raid'}}]]);
+  scoped.dispose();stream.dispose();youtube.dispose();
   vi.unstubAllGlobals();
  });
 });

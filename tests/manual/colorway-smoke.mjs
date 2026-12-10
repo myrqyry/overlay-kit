@@ -58,11 +58,13 @@ try{
  await page.locator('#search-options').fill('Colorway palette');await page.locator('#opt-eventPalette').selectOption('EarthBound');
  const ef=page.frameLocator('#events-preview');
  await ef.locator('body[data-colorway="EarthBound"]').waitFor();
+ await page.locator('#inspector-test').click();
  await page.locator('#send-sample').click();
  const alert=ef.locator('.overlay-event-alert').first();await alert.waitFor();
  assert.match(await alert.evaluate(el=>getComputedStyle(el).backgroundImage),/rgb\(36, 0, 58\)/);
  assert.equal(await alert.locator('.overlay-event-heading').evaluate(el=>getComputedStyle(el).color),'rgb(37, 255, 129)');
  await alert.evaluate(el=>window.alertProbe=el);
+ await page.locator('#inspector-design').click();
  await page.locator('#opt-eventPalette').selectOption('CatppuccinLatte-Green');
  await ef.locator('body[data-colorway="CatppuccinLatte-Green"]').waitFor();
  assert.equal(await alert.evaluate(el=>el===window.alertProbe),true);
@@ -81,6 +83,7 @@ try{
  await page.locator('#search-options').fill('Colorway palette');await page.locator('#opt-avatarPalette').selectOption('EarthBound');
  await af.locator('body[data-colorway="EarthBound"]').waitFor();
  await canvas.evaluate(el=>window.avatarProbe=el);
+ await page.locator('#inspector-test').click();
  await page.locator('#send-sample').click();
  await page.waitForTimeout(300);
  const pixels=await canvas.evaluate(el=>{const ctx=el.getContext('2d'),data=ctx.getImageData(0,0,el.width,el.height).data;let count=0;for(let i=0;i<data.length;i+=4)if(data[i]===36&&data[i+1]===0&&data[i+2]===58&&data[i+3]===255)count++;return count;});

@@ -2,6 +2,34 @@
 import { createRequire as __createRequire } from "node:module";
 const require = __createRequire(import.meta.url);
 
+// src/live-topics.ts
+var LIVE_TOPICS = ["chat", "cosmetics", "signals", "moderation"];
+function parseLiveTopics(raw) {
+  if (raw === null) return LIVE_TOPICS;
+  if (raw.length > 64) return null;
+  const parts = raw.split(",");
+  return parts.every((p) => LIVE_TOPICS.includes(p)) && new Set(parts).size === parts.length ? parts : null;
+}
+function eventTopic(event) {
+  switch (event.type) {
+    case "message":
+      return "chat";
+    case "identity":
+    case "badges":
+      return "cosmetics";
+    case "audience":
+      return "signals";
+    default:
+      return "moderation";
+  }
+}
+function signalTopic(signal) {
+  return signal.event?.type === "message" ? "chat" : "signals";
+}
+function acceptsTopic(topics, topic) {
+  return !topics || topics.includes(topic);
+}
+
 // server/relay-heartbeat.ts
 import { WebSocket as WebSocket3 } from "ws";
 
@@ -360,7 +388,7 @@ var candidateWins = (candidate, previous, providerPriority, scopePriority) => {
 var mergeCandidates = (candidates, options = {}) => {
   const providerPriority = { ...DEFAULT_PROVIDER_PRIORITY, ...options.providerPriority };
   const scopePriority = { ...DEFAULT_SCOPE_PRIORITY, ...options.scopePriority };
-  const result = {};
+  const result = /* @__PURE__ */ Object.create(null);
   const winners = /* @__PURE__ */ new Map();
   for (const candidate of candidates) {
     if (!candidate.code || !isValidEmoteAssetUrl(candidate.url)) continue;
@@ -433,7 +461,7 @@ var parsePlainRange = (text2, emotes, fragments) => {
   while ((match = tokenPattern.exec(text2)) !== null) {
     if (match.index > cursor) pushText(fragments, text2.slice(cursor, match.index));
     const token = match[0];
-    const emote = emotes[token];
+    const emote = Object.hasOwn(emotes, token) ? emotes[token] : void 0;
     if (emote) appendEmote(fragments, token, emote);
     else pushText(fragments, token);
     cursor = match.index + token.length;
@@ -463,7 +491,7 @@ function appendMessageFragments(text2, fragments, options = {}) {
     if (span.start > cursor) parsePlainRange(text2.slice(cursor, span.start), emotes, fragments);
     const end = Math.min(span.end, text2.length - 1);
     const code = text2.slice(span.start, end + 1);
-    const emote = span.emote ?? (span.provider && span.provider !== "twitch" ? emotes[code] : twitchEmote(span.id, code));
+    const emote = span.emote ?? (span.provider && span.provider !== "twitch" ? Object.hasOwn(emotes, code) ? emotes[code] : void 0 : twitchEmote(span.id, code));
     if (emote) appendEmote(fragments, code, emote);
     else pushText(fragments, code);
     cursor = end + 1;
@@ -505,7 +533,7 @@ var wait = (ms, signal) => new Promise((resolve, reject) => {
   }
   signal.addEventListener("abort", abort, { once: true });
 });
-async function fetchWithTimeout(url2, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS, retries = DEFAULT_RETRIES, transport = globalThis.fetch) {
+async function requestWithTimeout(url2, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS, retries = DEFAULT_RETRIES, transport = globalThis.fetch, consume) {
   let lastError;
   for (let attempt = 0; attempt <= retries; attempt++) {
     const controller = new AbortController();
@@ -514,15 +542,25 @@ async function fetchWithTimeout(url2, options = {}, timeoutMs = DEFAULT_TIMEOUT_
     const onAbort = () => controller.abort();
     callerSignal?.addEventListener("abort", onAbort, { once: true });
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let consuming = false;
     try {
       const response = await transport(url2, { ...options, signal: controller.signal });
-      if (response.ok || response.status < 500 || attempt === retries) return response;
+      if (controller.signal.aborted) {
+        void response.body?.cancel().catch(() => {
+        });
+        controller.signal.throwIfAborted();
+      }
+      if (response.ok || response.status < 500 || attempt === retries) {
+        if (!consume) return response;
+        consuming = true;
+        return await consume(response, controller.signal);
+      }
       void response.body?.cancel().catch(() => {
       });
       lastError = new HttpError(response.status, url2);
     } catch (error) {
       lastError = error;
-      if (callerSignal?.aborted || isAbortError(error) && controller.signal.aborted && timeoutMs <= 0) {
+      if (consuming && !controller.signal.aborted || callerSignal?.aborted || isAbortError(error) && controller.signal.aborted && timeoutMs <= 0) {
         throw error;
       }
     } finally {
@@ -536,10 +574,49 @@ async function fetchWithTimeout(url2, options = {}, timeoutMs = DEFAULT_TIMEOUT_
   }
   throw lastError instanceof Error ? lastError : new Error("Request failed");
 }
+async function fetchWithTimeout(url2, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS, retries = DEFAULT_RETRIES, transport = globalThis.fetch) {
+  return requestWithTimeout(url2, options, timeoutMs, retries, transport);
+}
+async function consumeJson(response, signal, url2) {
+  if (!response.ok) {
+    void response.body?.cancel().catch(() => {
+    });
+    throw new HttpError(response.status, url2);
+  }
+  const reader = response.body?.getReader();
+  if (!reader) throw new SyntaxError("Empty JSON response");
+  const decoder = new TextDecoder();
+  let text2 = "";
+  const cancel = () => {
+    void reader.cancel().catch(() => {
+    });
+  };
+  signal.addEventListener("abort", cancel, { once: true });
+  try {
+    while (true) {
+      signal.throwIfAborted();
+      const { done, value } = await reader.read();
+      signal.throwIfAborted();
+      if (done) break;
+      text2 += decoder.decode(value, { stream: true });
+    }
+    text2 += decoder.decode();
+    return JSON.parse(text2);
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    cancel();
+    reader.releaseLock();
+  }
+}
 async function fetchJson(url2, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS, retries = DEFAULT_RETRIES, transport = globalThis.fetch) {
-  const response = await fetchWithTimeout(url2, options, timeoutMs, retries, transport);
-  if (!response.ok) throw new HttpError(response.status, url2);
-  return response.json();
+  return requestWithTimeout(
+    url2,
+    options,
+    timeoutMs,
+    retries,
+    transport,
+    (response, signal) => consumeJson(response, signal, url2)
+  );
 }
 
 // node_modules/.pnpm/@myrqyry+chatbus@file+vendor+chatbus_debug@4.4.3/node_modules/@myrqyry/chatbus/src/identity/badges.ts
@@ -899,6 +976,7 @@ var QUERY = [
 ].join(" ");
 var cache2 = /* @__PURE__ */ new Map();
 var inFlight = /* @__PURE__ */ new Map();
+var canceled = () => ({ value: null, ok: false, error: "The operation was aborted." });
 var colorArgb = (color2) => {
   const hex = color2?.hex;
   if (!hex || !/^#[0-9a-f]{8}$/iu.test(hex)) return null;
@@ -990,39 +1068,61 @@ var parseResponse = (response) => {
   } };
 };
 function fetchSevenTvPaintV4Detailed(twitchUserId, options = {}) {
+  if (options.signal?.aborted) return Promise.resolve(canceled());
   const cached = cache2.get(twitchUserId);
   if (!options.bypassCache && cached && cached.expiresAt > Date.now()) {
     return Promise.resolve({ value: cached.value, ok: true });
   }
-  if (!options.bypassCache) {
-    const current = inFlight.get(twitchUserId);
-    if (current) return current;
+  let flight = options.bypassCache ? void 0 : inFlight.get(twitchUserId);
+  if (!flight) {
+    const controller = new AbortController();
+    const promise = (async () => {
+      try {
+        const response = await fetchJson(V4_GQL, {
+          method: "POST",
+          signal: controller.signal,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            operationName: "ChatbusSevenTvPaint",
+            query: QUERY,
+            variables: { platformId: twitchUserId }
+          })
+        });
+        return parseResponse(response);
+      } catch (error) {
+        return { value: null, ok: false, error: error instanceof Error ? error.message : "7TV v4 request failed" };
+      }
+    })();
+    const entry2 = { controller, promise, users: 0, settled: false };
+    flight = entry2;
+    inFlight.set(twitchUserId, entry2);
+    void promise.then((result) => {
+      entry2.settled = true;
+      if (inFlight.get(twitchUserId) !== entry2) return;
+      inFlight.delete(twitchUserId);
+      const ttl = options.cacheTtlMs ?? DEFAULT_TTL_MS;
+      if (result.ok && !controller.signal.aborted && ttl > 0) cache2.set(twitchUserId, { expiresAt: Date.now() + ttl, value: result.value });
+    });
   }
-  const promise = (async () => {
-    try {
-      const response = await fetchJson(V4_GQL, {
-        method: "POST",
-        signal: options.signal,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          operationName: "ChatbusSevenTvPaint",
-          query: QUERY,
-          variables: { platformId: twitchUserId }
-        })
-      });
-      return parseResponse(response);
-    } catch (error) {
-      return { value: null, ok: false, error: error instanceof Error ? error.message : "7TV v4 request failed" };
-    }
-  })();
-  inFlight.set(twitchUserId, promise);
-  void promise.then((result) => {
-    if (inFlight.get(twitchUserId) !== promise) return;
-    inFlight.delete(twitchUserId);
-    const ttl = options.cacheTtlMs ?? DEFAULT_TTL_MS;
-    if (result.ok && ttl > 0) cache2.set(twitchUserId, { expiresAt: Date.now() + ttl, value: result.value });
+  const entry = flight;
+  entry.users++;
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (result) => {
+      if (done) return;
+      done = true;
+      options.signal?.removeEventListener("abort", abort);
+      if (--entry.users === 0 && !entry.settled) {
+        if (inFlight.get(twitchUserId) === entry) inFlight.delete(twitchUserId);
+        entry.controller.abort();
+      }
+      resolve(result);
+    };
+    const abort = () => finish(canceled());
+    options.signal?.addEventListener("abort", abort, { once: true });
+    void entry.promise.then(finish);
+    if (options.signal?.aborted) abort();
   });
-  return promise;
 }
 
 // node_modules/.pnpm/@myrqyry+chatbus@file+vendor+chatbus_debug@4.4.3/node_modules/@myrqyry/chatbus/src/emotes/twitch.ts
@@ -1667,7 +1767,11 @@ async function resolveKickChannel(channel, options = {}) {
   if (typeof chatroomId !== "number" || !Number.isInteger(chatroomId) || chatroomId <= 0) {
     throw new Error("Kick channel response did not include a valid chatroom id");
   }
+  const userId = [info.user_id, info.user?.id].find(
+    (value) => typeof value === "number" && Number.isSafeInteger(value) && value > 0 || typeof value === "string" && /^[1-9]\d*$/.test(value)
+  );
   return {
+    ...userId !== void 0 ? { userId: String(userId) } : {},
     channelName: info.slug || channelName,
     channelId: info.id == null ? void 0 : String(info.id),
     chatroomId,
@@ -2340,7 +2444,7 @@ function normalizeKickEvent(event, context = {}) {
 var HISTORY_LIMIT_DEFAULT = 20;
 var HISTORY_LIMIT_MAX = 50;
 var isRecord3 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-var normalizeLimit = (value) => {
+var normalizeKickHistoryLimit = (value) => {
   if (value === void 0) return HISTORY_LIMIT_DEFAULT;
   if (!Number.isInteger(value) || value < 1 || value > HISTORY_LIMIT_MAX)
     throw new RangeError(`Kick history limit must be between 1 and ${HISTORY_LIMIT_MAX}`);
@@ -2367,8 +2471,8 @@ var historyPayload = (value, channel) => {
   };
 };
 async function fetchKickRecentMessages(channel, options = {}) {
+  const limit = normalizeKickHistoryLimit(options.limit);
   if (!channel.channelId) return [];
-  const limit = normalizeLimit(options.limit);
   const response = await fetchJson(
     `https://kick.com/api/v2/channels/${encodeURIComponent(channel.channelId)}/messages`,
     { headers: { Accept: "application/json" }, signal: options.signal },
@@ -2382,7 +2486,8 @@ async function fetchKickRecentMessages(channel, options = {}) {
     if (!payload) return [];
     const event = normalizeKickEvent({ type: "ChatMessage", data: payload }, {
       channelName: channel.channelName,
-      channelId: channel.channelId
+      channelId: channel.channelId,
+      emotes: options.emotes
     });
     return event ? [{ ...event, origin: "replay" }] : [];
   }).reverse();
@@ -2523,6 +2628,7 @@ var tokenFrom = (value) => {
   const data = isRecord5(value.data) ? value.data : value;
   return typeof data.token === "string" && data.token ? data.token : null;
 };
+var withAdditionalChannels = (base, additional) => [.../* @__PURE__ */ new Set([...base, ...(additional ?? []).map((channel) => channel.trim()).filter(Boolean)])];
 var centrifugoChannels = (chatroomId, channelId) => [
   ...channelId ? [`channel_${channelId}`, `channel.${channelId}`] : [],
   `chatroom_${chatroomId}`,
@@ -2666,7 +2772,6 @@ function createKickSocket(chatroomId, options = {}) {
         ));
         socket?.close();
         return;
-        continue;
       }
       if (request2.kind === "connect") {
         const reply = isRecord5(frame.connect) ? frame.connect : null;
@@ -2680,14 +2785,14 @@ function createKickSocket(chatroomId, options = {}) {
           ping * 1e3 + 1e4
         );
         scheduleRefresh(reply, clientId, currentGeneration);
-        const channels = centrifugoChannels(chatroomId, options.channelId);
+        const channels = withAdditionalChannels(centrifugoChannels(chatroomId, options.channelId), options.additionalChannels);
         awaiting = new Set(channels);
         for (const channel of channels) {
           const subscribeId = nextId++;
           pending4.set(subscribeId, { kind: "subscribe", channel });
           send({ subscribe: { channel }, id: subscribeId });
         }
-        return;
+        continue;
       }
       if (request2.kind === "subscribe" && request2.channel) {
         if (!isRecord5(frame.subscribe)) {
@@ -2698,7 +2803,12 @@ function createKickSocket(chatroomId, options = {}) {
         continue;
       }
       if (request2.kind === "refresh") {
-        scheduleRefresh(isRecord5(frame.refresh) ? frame.refresh : null, clientId, currentGeneration);
+        if (!isRecord5(frame.refresh)) {
+          options.onError?.(new Error("Kick Centrifugo invalid refresh reply"));
+          socket?.close();
+          return;
+        }
+        scheduleRefresh(frame.refresh, clientId, currentGeneration);
       }
     }
   };
@@ -2727,7 +2837,7 @@ function createKickSocket(chatroomId, options = {}) {
         options.inactivityTimeoutMs ?? DEFAULT_INACTIVITY_TIMEOUT_MS,
         timeout ? timeout + WATCHDOG_INTERVAL_MS : 0
       );
-      const channels = pusherChannels(chatroomId, options.channelId);
+      const channels = withAdditionalChannels(pusherChannels(chatroomId, options.channelId), options.additionalChannels);
       awaiting = new Set(channels);
       for (const channel of channels) send({ event: "pusher:subscribe", data: { auth: "", channel } });
       return;
@@ -2805,6 +2915,7 @@ function createKickSocket(chatroomId, options = {}) {
       if (stopped) return;
       pending4.clear();
       awaiting.clear();
+      options.onClose?.();
       scheduleReconnect();
     };
   };
@@ -2885,6 +2996,7 @@ function createKickSocket(chatroomId, options = {}) {
       if (current) {
         current.onopen = current.onmessage = current.onerror = current.onclose = null;
         current.close();
+        options.onClose?.();
       }
       options.onStateChange?.("disconnected");
     }
@@ -2962,6 +3074,7 @@ async function connectKickChat(options) {
   const channelName = options.channel.trim();
   if (!channelName) throw new Error("Kick channel name must not be empty");
   if (options.signal?.aborted) throw abortError2();
+  if (options.emitInitialHistory) normalizeKickHistoryLimit(options.initialHistoryLimit);
   const resolver = options.resolveChannel ?? ((name, signal) => resolveKickChannel(name, { signal }));
   let channel;
   let snapshotTime = Date.now();
@@ -3135,6 +3248,7 @@ async function connectKickChat(options) {
   if (historyPending) {
     void fetchKickRecentMessages(channel, {
       limit: options.initialHistoryLimit,
+      emotes: options.getEmotes?.() ?? options.emotes,
       signal: historyController.signal
     }).then((events) => {
       if (closed || !historyPending) return;
@@ -3563,8 +3677,15 @@ async function connectYouTubeChat(options) {
     channelName: options.channelName ?? resolved.channelName
   };
   const controller = new AbortController();
-  const abort = () => controller.abort();
-  options.signal?.addEventListener("abort", abort, { once: true });
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    options.signal?.removeEventListener("abort", close);
+    controller.abort();
+    options.onStateChange?.("disconnected");
+  };
+  options.signal?.addEventListener("abort", close, { once: true });
   let pageToken;
   let connected = false;
   let firstPage = true;
@@ -3635,6 +3756,7 @@ async function connectYouTubeChat(options) {
         const response = await request("/liveChat/messages", params, credentials, controller.signal);
         if (!response.ok) throw await responseError(response, "YouTube live chat request");
         const payload = await response.json();
+        if (controller.signal.aborted) break;
         pageToken = payload.nextPageToken ?? pageToken;
         const wasConnected = connected;
         if (!connected) {
@@ -3720,16 +3842,12 @@ async function connectYouTubeChat(options) {
         }
       }
     }
-    if (!controller.signal.aborted) options.onStateChange?.("disconnected");
+    close();
   };
   void loop();
   return {
     liveChat,
-    close: () => {
-      options.signal?.removeEventListener("abort", abort);
-      if (!controller.signal.aborted) controller.abort();
-      options.onStateChange?.("disconnected");
-    }
+    close
   };
 }
 
@@ -3949,11 +4067,12 @@ function connectTikTokChat(options) {
         await release(target);
         return;
       }
-      if (!state.isConnected || !id3(state.roomId)) {
+      const resolvedRoomId = id3(state.roomId);
+      if (!state.isConnected || !resolvedRoomId) {
         fail("TikTok LIVE did not confirm room readiness");
         return;
       }
-      roomId = state.roomId;
+      roomId = resolvedRoomId;
       ready = true;
       clearDeadline();
       options.onStateChange?.("connected");
@@ -4058,7 +4177,7 @@ var TWITCH_CAPABILITY_REGISTRY = {
     subscriptions: [
       chatSubscription("channel.chat.message", ["message", "cheer"]),
       chatSubscription("channel.chat.message_delete", ["message-delete"]),
-      chatSubscription("channel.chat.notification", ["subscription", "gift-subscription", "raid", "system"]),
+      chatSubscription("channel.chat.notification", ["subscription", "gift-subscription", "raid", "message", "donation", "system"]),
       chatSubscription("channel.chat_settings.update", ["room-state"]),
       chatSubscription("channel.chat.clear", ["system"]),
       chatSubscription("channel.chat.clear_user_messages", ["system"])
@@ -4179,7 +4298,7 @@ function parseTwitchIrcLine(input) {
   const raw = input.replace(/\r?\n$/u, "");
   if (!raw || raw.length > MAX_BUFFER_LENGTH) return null;
   let rest = raw;
-  const tags2 = {};
+  const tags2 = /* @__PURE__ */ Object.create(null);
   if (rest.startsWith("@")) {
     const end = rest.indexOf(" ");
     if (end <= 1) return null;
@@ -4221,7 +4340,7 @@ function parseTwitchIrcLine(input) {
   }
   return { tags: tags2, prefix, command, params, raw };
 }
-var optionalTag = (tags2, key) => tags2[key] || void 0;
+var optionalTag = (tags2, key) => Object.hasOwn(tags2, key) ? tags2[key] || void 0 : void 0;
 var maybeInt = (value) => {
   if (!value || !/^\d+$/u.test(value)) return void 0;
   const parsed = Number(value);
@@ -4334,7 +4453,7 @@ function normalizeTwitchIrcFrame(frame, context) {
   const text2 = isAction ? incomingText.slice(8, -1) : incomingText;
   const id4 = optionalTag(tags2, "id") ?? context.fallbackId;
   if (!id4) return null;
-  const nativeEmotes = {};
+  const nativeEmotes = /* @__PURE__ */ Object.create(null);
   for (const item of (tags2.emotes ?? "").split("/")) {
     const colon = item.indexOf(":");
     if (colon > 0) nativeEmotes[item.slice(0, colon)] = item.slice(colon + 1).split(",");
@@ -4451,7 +4570,35 @@ function connectTwitchIrcChat(options) {
   let buffer = "";
   let reconnectTimer;
   let readyTimer;
+  let idleTimer;
+  let probeTimer;
+  let ready = false;
+  const clearHeartbeat = () => {
+    if (idleTimer !== void 0) clearTimeout(idleTimer);
+    if (probeTimer !== void 0) clearTimeout(probeTimer);
+    idleTimer = probeTimer = void 0;
+  };
+  const armHeartbeat = (current) => {
+    clearHeartbeat();
+    if (!ready || stopped || socket !== current) return;
+    idleTimer = setTimeout(() => {
+      idleTimer = void 0;
+      if (stopped || socket !== current) return;
+      probeTimer = setTimeout(() => {
+        probeTimer = void 0;
+        if (stopped || socket !== current) return;
+        emitError("Twitch IRC heartbeat timed out");
+        current.close();
+      }, 15e3);
+      try {
+        current.send("PING :chatbus\r\n");
+      } catch {
+        current.close();
+      }
+    }, 24e4);
+  };
   const clearTimers = () => {
+    clearHeartbeat();
     if (reconnectTimer !== void 0) clearTimeout(reconnectTimer);
     if (readyTimer !== void 0) clearTimeout(readyTimer);
     reconnectTimer = void 0;
@@ -4467,15 +4614,18 @@ function connectTwitchIrcChat(options) {
       open();
     }, delay);
   };
-  const acknowledge = () => {
+  const acknowledge = (current) => {
     if (readyTimer !== void 0) clearTimeout(readyTimer);
     readyTimer = void 0;
     retries = 0;
+    ready = true;
+    armHeartbeat(current);
     options.onStateChange?.("connected");
   };
   const handleLine = (current, line) => {
     const frame = parseTwitchIrcLine(line);
     if (!frame) return;
+    if (ready) armHeartbeat(current);
     if (frame.command === "PING") {
       current.send("PONG :" + (frame.params.at(-1) ?? "tmi.twitch.tv") + "\r\n");
       return;
@@ -4485,7 +4635,7 @@ function connectTwitchIrcChat(options) {
       return;
     }
     if (frame.command === "ROOMSTATE" && frame.params[0]?.toLowerCase() === "#" + channel || frame.command === "366" && frame.params.some((p) => p.toLowerCase() === "#" + channel)) {
-      if (readyTimer !== void 0) acknowledge();
+      if (readyTimer !== void 0) acknowledge(current);
     }
     const event = normalizeTwitchIrcFrame(frame, {
       channel,
@@ -4498,6 +4648,7 @@ function connectTwitchIrcChat(options) {
     if (stopped) return;
     options.onStateChange?.(retries > 0 ? "reconnecting" : "connecting");
     buffer = "";
+    ready = false;
     let next;
     try {
       next = new WebSocket(IRC_URL);
@@ -4544,6 +4695,8 @@ function connectTwitchIrcChat(options) {
     next.onclose = () => {
       if (stopped || socket !== next) return;
       socket = null;
+      ready = false;
+      clearHeartbeat();
       if (readyTimer !== void 0) clearTimeout(readyTimer);
       readyTimer = void 0;
       schedule();
@@ -4593,6 +4746,12 @@ function createBrowserChatSource(config = {}) {
       if (platform === "twitch") return connectTwitchIrcChat(options);
       const controller = new AbortController();
       let closed = false, active;
+      let lastState;
+      const updateState = (state) => {
+        if (state === "disconnected" && lastState === state) return;
+        lastState = state;
+        options.onStateChange?.(state);
+      };
       const close = () => {
         if (closed) return;
         closed = true;
@@ -4600,20 +4759,21 @@ function createBrowserChatSource(config = {}) {
         active?.close();
         active = void 0;
         options.signal?.removeEventListener("abort", close);
+        if (lastState !== void 0) updateState("disconnected");
       };
       if (options.signal?.aborted) {
         close();
         return { close };
       }
       options.signal?.addEventListener("abort", close, { once: true });
-      options.onStateChange?.("connecting");
+      updateState("connecting");
       const callbacks = {
         signal: controller.signal,
         onEvent: (event) => {
           if (!closed) options.onEvent(event);
         },
         onStateChange: (state) => {
-          if (!closed) options.onStateChange?.(state);
+          if (!closed) updateState(state);
         },
         onError: (error) => {
           if (!closed) options.onError?.(platform === "youtube" ? new Error(error.message.replaceAll(youtubeKey, "[redacted]")) : error);
@@ -4625,7 +4785,7 @@ function createBrowserChatSource(config = {}) {
         else active = connection;
       }, (error) => {
         if (closed) return;
-        options.onStateChange?.("error");
+        updateState("error");
         const message = error instanceof Error ? error.message : platform + " browser connection failed";
         options.onError?.(new Error(platform === "youtube" ? message.replaceAll(youtubeKey, "[redacted]") : message));
       });
@@ -4636,8 +4796,8 @@ function createBrowserChatSource(config = {}) {
       if (platform === "twitch") return fetchChannelEmotesDetailed(channel);
       if (platform === "youtube") return { emotes: {}, complete: true };
       const resolved = await resolveKickChannel(channel);
-      const results = await Promise.all([fetchGlobalSevenTv(), ...resolved.channelId ? [fetchKickChannelSevenTv(resolved.channelId)] : []]);
-      return { emotes: mergeCandidates(results.flatMap((r) => r.candidates)), complete: results.every((r) => r.status.ok) };
+      const results = await Promise.all([fetchGlobalSevenTv(), ...resolved.userId ? [fetchKickChannelSevenTv(resolved.userId)] : []]);
+      return { emotes: mergeCandidates(results.flatMap((r) => r.candidates)), complete: Boolean(resolved.userId) && results.every((r) => r.status.ok) };
     }
   };
 }
@@ -4768,6 +4928,7 @@ async function connectYouTubeInnertubeChat(options) {
     throw new RangeError("YouTube InnerTube minimum poll interval must be at least 1000 ms");
   }
   const { LiveChat } = await import("youtube-chat-next");
+  if (options.signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
   const target = options.handle ? { handle: candidates[0] } : options.channelId ? { channelId: candidates[0] } : { liveId: candidates[0] };
   const source = new LiveChat(target, minPollMs, "live");
   const channelId = options.channelId?.trim();
@@ -5232,7 +5393,7 @@ function fromChatbusEvent(event) {
 }
 function fromChatbusSignal(event, receivedAtMs = Date.now()) {
   const signal = toSocialSignal(event, { receivedAtMs });
-  if (event.message && event.message.platform === event.platform && (!event.channelName || !event.message.channelName || event.channelName.toLowerCase() === event.message.channelName.toLowerCase())) {
+  if (event.message && event.message.platform === event.platform && (!event.channelName || !event.message.channelName || (event.platform === "youtube" ? event.channelName === event.message.channelName : event.channelName.toLowerCase() === event.message.channelName.toLowerCase()))) {
     if (["subscription", "gift-subscription", "raid", "cheer", "donation", "reward-redemption", "follow", "shoutout", "ad-break"].includes(event.type)) {
       const parts = projectInlineParts(event.message, signal.message?.text ?? "", 240);
       if (parts) signal.quoteParts = parts;
@@ -5491,7 +5652,7 @@ function normalizeChannel(input, platform = "twitch") {
   );
   return channel;
 }
-function createLiveHub(source, emit, makeBadges = createTwitchBadgeCatalog, makeCosmetics, makeKickBadges = createKickBadgeCatalog, loadTwitchAvatar, loadKickAvatar, loadTwitchViewerAvatar) {
+function createLiveHub(source, emit, makeBadges = createTwitchBadgeCatalog, makeCosmetics, makeKickBadges = createKickBadgeCatalog, loadTwitchAvatar, loadKickAvatar, loadTwitchViewerAvatar, needsCosmetics = () => true) {
   let connection = null;
   let viewerLookup = null;
   let generation = 0;
@@ -5667,7 +5828,8 @@ function createLiveHub(source, emit, makeBadges = createTwitchBadgeCatalog, make
               };
               awaiting.set(id4, value);
               while (awaiting.size > 300) awaiting.delete(awaiting.keys().next().value);
-              if (viewerLookup && event.platform === "twitch" && message.user.username.toLowerCase() !== channel) {
+              const enrichCosmetics = needsCosmetics();
+              if (enrichCosmetics && viewerLookup && event.platform === "twitch" && message.user.username.toLowerCase() !== channel) {
                 void viewerLookup.get(message.user.username).then((image) => {
                   if (!valid() || !image || awaiting.get(id4) !== value) return;
                   value.viewerUrl = image;
@@ -5685,7 +5847,7 @@ function createLiveHub(source, emit, makeBadges = createTwitchBadgeCatalog, make
                 });
               }
               const provider = cosmeticsResolver;
-              if (provider && event.platform === "twitch") {
+              if (enrichCosmetics && provider && event.platform === "twitch") {
                 void provider.resolve({ id: message.user.id, username: message.user.username }).then((cosmetics) => {
                   if (!valid() || !cosmetics || awaiting.get(id4) !== value) return;
                   const retained = awaiting.get(id4);
@@ -5735,7 +5897,7 @@ function createLiveHub(source, emit, makeBadges = createTwitchBadgeCatalog, make
     close: disconnect
   };
 }
-function createLiveMixer(source, emit, makeBadges = createTwitchBadgeCatalog, makeCosmetics, makeKickBadges = createKickBadgeCatalog, loadTwitchAvatar, loadKickAvatar, loadTwitchViewerAvatar) {
+function createLiveMixer(source, emit, makeBadges = createTwitchBadgeCatalog, makeCosmetics, makeKickBadges = createKickBadgeCatalog, loadTwitchAvatar, loadKickAvatar, loadTwitchViewerAvatar, needsCosmetics = () => true) {
   const hubs = /* @__PURE__ */ new Map();
   const keyFor = (channel, platform) => platform + ":" + channel;
   const aggregate = () => {
@@ -5787,7 +5949,7 @@ function createLiveMixer(source, emit, makeBadges = createTwitchBadgeCatalog, ma
         return;
       }
       emit(packet2);
-    }, makeBadges, makeCosmetics, makeKickBadges, loadTwitchAvatar, loadKickAvatar, loadTwitchViewerAvatar);
+    }, makeBadges, makeCosmetics, makeKickBadges, loadTwitchAvatar, loadKickAvatar, loadTwitchViewerAvatar, needsCosmetics);
     hubs.set(key, child);
     try {
       child.connect(channel, platform);
@@ -6093,6 +6255,7 @@ function createHostedLiveServer(options = {}) {
   const defaultPlatform = platforms.includes(requestedDefault) ? requestedDefault : "twitch";
   const defaultChannel = normalizeHostedChannel(options.channel, defaultPlatform);
   const rooms = /* @__PURE__ */ new Map();
+  const socketTopics = /* @__PURE__ */ new WeakMap();
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1024, clientTracking: false });
   const http = createServer((_req, res) => {
     res.writeHead(426, { "content-type": "application/json", "cache-control": "no-store" });
@@ -6110,9 +6273,10 @@ function createHostedLiveServer(options = {}) {
     if (existing) return existing;
     const sockets = /* @__PURE__ */ new Set();
     const emit = (packet2) => {
-      const bytes = JSON.stringify(packet2);
+      const topic = packet2.type === "event" ? eventTopic(packet2.event) : packet2.type === "signal" ? signalTopic(packet2.signal) : null;
+      let bytes;
       for (const socket of sockets) {
-        sendRelayPacket(socket, bytes);
+        if (!topic || acceptsTopic(socketTopics.get(socket), topic)) sendRelayPacket(socket, bytes ??= JSON.stringify(packet2));
       }
     };
     const hub = createLiveMixer(
@@ -6123,7 +6287,8 @@ function createHostedLiveServer(options = {}) {
       options.kickBadgeCatalog ?? (() => createKickBadgeCatalog(void 0, options.source ? null : void 0)),
       loadTwitchSourcePortrait,
       fetchKickUserAvatar,
-      fetchTwitchUserAvatar
+      fetchTwitchUserAvatar,
+      () => [...sockets].some((ws) => ws.readyState === WebSocket4.OPEN && acceptsTopic(socketTopics.get(ws), "cosmetics"))
     );
     const room = { hub, sockets };
     rooms.set(key, room);
@@ -6157,20 +6322,24 @@ function createHostedLiveServer(options = {}) {
     startRelayHeartbeat(ws);
   };
   http.on("upgrade", (req, socket, head) => {
-    let pathname = "", channel = null, platform = null;
+    let pathname = "", channel = null, platform = null, topics = null;
     try {
       const url2 = new URL(req.url ?? "/", "http://localhost");
       pathname = url2.pathname;
+      topics = url2.searchParams.getAll("topics").length > 1 ? null : parseLiveTopics(url2.searchParams.get("topics"));
       platform = url2.searchParams.has("platform") ? normalizeHostedPlatform(url2.searchParams.get("platform")) : defaultPlatform;
       channel = platform && url2.searchParams.has("channel") ? normalizeHostedChannel(url2.searchParams.get("channel"), platform) : defaultChannel;
     } catch {
     }
     const key = platform && channel ? roomKey(platform, channel) : null;
-    if (pathname !== "/api/live" || !sameOrigin(req) || !platform || !platforms.includes(platform) || !channel || totalClients() >= (options.maxClients ?? 12) || key && !rooms.has(key) && rooms.size >= (options.maxRooms ?? 3)) {
+    if (!topics || pathname !== "/api/live" || !sameOrigin(req) || !platform || !platforms.includes(platform) || !channel || totalClients() >= (options.maxClients ?? 12) || key && !rooms.has(key) && rooms.size >= (options.maxRooms ?? 3)) {
       reject(socket);
       return;
     }
-    wss.handleUpgrade(req, socket, head, (ws) => accept(ws, platform, channel));
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      socketTopics.set(ws, topics);
+      accept(ws, platform, channel);
+    });
   });
   http.on("close", () => {
     for (const room of rooms.values()) {

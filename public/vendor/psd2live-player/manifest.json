@@ -1,0 +1,25 @@
+{
+  "package": "@lil-local/psd2live-player",
+  "version": "0.1.0",
+  "upstream": "f4aa42b50410b4cbfdc87729c111cf15c03b5a82",
+  "files": {
+    "LICENSE": "bc65d1471b842ca48a29ac662e8849ba76b56b79fc0a0f120b921ceca4689d14",
+    "assets/notices/Cargo.lock": "cd4fc10633155472fec0f0f91dfc4cf8be984d8e9c11b29f1cf7c0c332071561",
+    "assets/notices/PSD2Live-runtime.txt": "bc65d1471b842ca48a29ac662e8849ba76b56b79fc0a0f120b921ceca4689d14",
+    "assets/notices/PSD2Live-web.txt": "bc65d1471b842ca48a29ac662e8849ba76b56b79fc0a0f120b921ceca4689d14",
+    "assets/notices/adler2-2.0.1-LICENSE-0BSD.txt": "861399f8c21c042b110517e76dc6b63a2b334276c8cf17412fc3c8908ca8dc17",
+    "assets/notices/adler2-2.0.1-LICENSE-APACHE.txt": "8ada45cd9f843acf64e4722ae262c622a2b3b3007c7310ef36ac1061a30f6adb",
+    "assets/notices/adler2-2.0.1-LICENSE-MIT.txt": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+    "assets/notices/miniz_oxide-0.8.9-LICENSE-APACHE.md.txt": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+    "assets/notices/miniz_oxide-0.8.9-LICENSE-MIT.md.txt": "799e9ca9d179295ef372f25d3769cdda7d25bb2668add6a6a1e22d1e4c678b8d",
+    "assets/notices/miniz_oxide-0.8.9-LICENSE-ZLIB.md.txt": "0a54e647fe54104658b5e563c04c6f9edf251710e47bce692e0bd990a4ddaa39",
+    "assets/notices/miniz_oxide-0.8.9-LICENSE.txt": "4108245a1f2df9d4e94df8abed5b4ba0759bb2f9b40a6b939f1be141077ae50b",
+    "assets/notices/ruzstd-0.8.3-LICENSE.txt": "d715eb0d9cfe1cc0cc22577e387436aa568b31ca272a7c837004dc0cdde925b5",
+    "assets/notices/twox-hash-2.1.5-LICENSE.txt.txt": "f59bcb1c02654665f78a5f290bae76b6358137675f6459f51e6d474a4623d8ea",
+    "assets/p2l.js": "6817dc5c3ea1b20667272c3dc7299df6994edb44c78537e55462616452767db8",
+    "assets/p2l_runtime.wasm": "6f29c627ab706b0c4215835af74b053d377e60c6867af73b08473093c79aae66",
+    "page.mjs": "d5da1289aea919a09cedac1b581bdfa967a25abd5147e2766de38bcd07d46051",
+    "player.html": "8f1be95a9ffe6d8e32187ab52e00fc52a90b1839541bb05597ad7eaf2618bf29",
+    "player.mjs": "092f6c6bde65bb95387a25e901c9e45f20e939d3794f533cbcae1b49063962f6"
+  }
+}

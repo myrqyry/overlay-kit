@@ -1,3 +1,6 @@
+import {isWallSpectacle,mountWallSpectacle} from './wall-spectacles';
+import {particleUrls} from './trigger-artwork';
+import {prefersReducedMotion} from './reduced-motion';
 import type {TriggerCue,TriggerEffect} from './overlay-triggers';
 import {createGoldenCueMotion,PHI} from './golden-motion';
 import './trigger-presentation.css';
@@ -49,6 +52,7 @@ export function createTriggerPresentation(
       scene.append(caption);
       if(cue.effect==='confetti'||cue.effect==='rain'){
         const count=cue.effect==='confetti'?22:18;
+        const images=prefersReducedMotion(root.ownerDocument.defaultView)?[]:particleUrls(cue.artwork??[]);
         for(let i=0;i<count;i++){
           const part=document.createElement('i');
           part.className='overlay-trigger-particle';
@@ -62,9 +66,17 @@ export function createTriggerPresentation(
           part.style.setProperty('--particle-color',particle.color);
           part.dataset.paletteRole=['primary','primary-light','success','warning','danger'][i%5];
           part.style.setProperty('--particle-iterations',String(particle.iterations));
+          if(images.length){
+            const img=document.createElement('img');img.alt='';img.decoding='async';img.referrerPolicy='no-referrer';
+            img.addEventListener('load',()=>{if(img.isConnected)part.dataset.artwork='ready';},{once:true});
+            img.addEventListener('error',()=>{delete part.dataset.artwork;img.remove();},{once:true});
+            img.src=images[i%images.length]!;
+            part.append(img);
+          }
           scene.append(part);
         }
       }
+      if(isWallSpectacle(cue.effect))mountWallSpectacle(scene,cue.effect,cue.durationMs,cue.artwork??[]);
       surface.append(scene);
       options.onVisual?.(cue.effect);
     },

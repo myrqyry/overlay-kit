@@ -1,3 +1,5 @@
+import {readLinuxSystemMedia} from './system-media';
+import {readObsSceneConfig} from './obs-scenes';
 import {resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {createServer as createViteServer,type ViteDevServer} from 'vite';
@@ -19,10 +21,14 @@ export async function startDevHost(options:DevHostOptions={}):Promise<DevHost>{
   const port=validPort(options.port??5173,'dev port');
   const livePort=validPort(options.livePort??0,'live port');
   const origin=`http://127.0.0.1:${port}`;
-  const live=await createLiveServer({port:livePort,publicOrigin:origin});
+  const live=await createLiveServer({port:livePort,publicOrigin:origin,obs:readObsSceneConfig(process.env),localActions:process.env.OVERLAY_LOCAL_ACTIONS==='1',systemMedia:process.env.OVERLAY_SYSTEM_MEDIA==='1'?readLinuxSystemMedia:undefined,eventInspector:process.env.OVERLAY_EVENT_INSPECTOR==='1'});
   let vite:ViteDevServer|undefined;
   try{
     const proxy={
+      '/api/system-media':{target:live.address,changeOrigin:false},
+      '/api/actions':{target:live.address,changeOrigin:false},
+      '/api/obs':{target:live.address,changeOrigin:false},
+      '/api/stage-layouts':{target:live.address,changeOrigin:false},
       '/api/profiles':{target:live.address,changeOrigin:false},
       '/api/live':{target:live.address,changeOrigin:false},
       '/api/oauth':{target:live.address,changeOrigin:false},

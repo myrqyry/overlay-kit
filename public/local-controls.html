@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Overlay Kit · Local controls</title>
+<style>
+:root{color-scheme:dark;font:14px system-ui,sans-serif;background:#181820;color:#f1eff8}
+body{max-width:480px;margin:auto;padding:12px;box-sizing:border-box}
+h1{font-size:17px;margin:0 0 12px}p{color:#bcb9ca;line-height:1.4}
+label{display:block;margin:8px 0 4px}input,select,button{font:inherit;color:inherit;background:#292834;border:1px solid #464453;border-radius:7px;padding:9px;box-sizing:border-box}
+input,select{width:100%}.buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:12px 0}
+button{cursor:pointer}button:hover:not(:disabled){background:#454153}button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #c2abff;outline-offset:2px}
+[hidden]{display:none!important}#status{min-height:2.5em;overflow-wrap:anywhere}small{color:#aaa7b8}
+</style>
+<script src="./local-controls.js" defer></script>
+</head>
+<body>
+<h1>Overlay Kit · Local controls</h1>
+<p>Send an action to a named, opted-in browser source. No live provider settings are changed.</p>
+<label for="view">Overlay</label>
+<select id="view"><option value="events">Events</option><option value="chat">Chat</option><option value="wall">Wall</option><option value="avatars">Avatars</option></select>
+<label for="target">Control target</label><input id="target" value="main" maxlength="48" autocomplete="off" spellcheck="false" pattern="[a-z0-9][a-z0-9-]{0,47}">
+<div class="buttons">
+<button data-action="pause">Pause alerts</button><button data-action="resume">Resume alerts</button>
+<button data-action="skip">Skip alert</button><button data-action="replay">Replay last</button>
+<button data-action="mute">Mute audio</button><button data-action="unmute">Unmute audio</button>
+<button data-action="clear">Clear overlay</button>
+</div>
+<section id="trigger-test" hidden>
+<label for="key">Configured trigger selector</label><input id="key" maxlength="146" value="!hype" autocomplete="off" spellcheck="false">
+<div class="buttons"><button data-action="test-command">Test command</button><button data-action="test-event">Test event</button></div>
+</section>
+<p id="status" role="status" aria-live="polite">Choose a source target.</p>
+<small>Delivery is not playback confirmation. Actions are not saved or replayed.</small>
+</body></html>

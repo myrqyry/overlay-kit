@@ -19,3 +19,10 @@ export function sampleSocialSignal(index:number,kind?:AlertKind,tier?:string):So
       :type==='cheer'?{measurements:{bits:150}}:type==='donation'?{measurements:{amount:'10.00',currency:'USD'}}:{}),
   };
 }
+
+/** Synthetic audience packet mirrors the normalized Chatbus contract. */
+export function sampleTikTokAudience(key:string,count:number,id:string,channelName='preview'):SocialSignalV1|null{
+ const evidence:SocialSignalV1['tiktokAudience']=key==='tiktok-like'?{kind:'like',count}:key==='tiktok-share'?{kind:'share'}:key==='tiktok-join'?{kind:'join'}:undefined;
+ if(!evidence)return null;
+ return {schemaVersion:1,producer:'chatbus',source:{platform:'tiktok',channelName,origin:'test'},event:{type:'system',id,occurredAtMs:Date.now(),receivedAtMs:Date.now()},actor:{platform:'tiktok',username:'preview_viewer',displayName:'Preview viewer'},tiktokAudience:evidence};
+}

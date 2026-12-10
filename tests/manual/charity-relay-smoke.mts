@@ -47,6 +47,7 @@ try{
  const frame=studio.frameLocator('#events-preview');
  await studio.evaluate(()=>{const f=document.querySelector<HTMLIFrameElement>('#events-preview')!;const u=new URL(f.src);u.searchParams.set('live','0');f.dataset.previewReady='false';f.src=u.href;});
  await studio.locator('#events-preview[data-preview-ready=true]').waitFor();
+ await studio.locator('#inspector-test').click();
  await studio.locator('#send-rich-reward').click();await frame.locator('.overlay-event-message').getByText(/donated 12.34 USD to Community fundraiser!/).waitFor();
  assert.equal(await obs.locator('.overlay-event-message').getByText(/Community fundraiser/).count(),0);
  send('channel.charity_campaign.stop',c);await card.locator('.engagement-heading').getByText(/Ended/).waitFor();

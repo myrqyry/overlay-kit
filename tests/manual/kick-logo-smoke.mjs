@@ -22,6 +22,7 @@ try{
  await page.locator('#live-platform-menu button[data-platform=kick]').click();
  const trigger=await verify(page.locator('#live-platform-trigger .overlay-service-badge'));
  const frame=page.frameLocator('#chat-preview');
+ await page.locator('#inspector-test').click();
  await page.locator('#send-burst').evaluate(e=>e.click());
  const badge=frame.locator('.overlay-service-badge[data-platform=kick]').first();await badge.waitFor();
  const chat=await verify(badge);

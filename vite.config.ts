@@ -20,7 +20,7 @@ export default defineConfig({
             }).join('\n')
           : '',
       },
-      input: { twitchSetup:here('twitch-setup.html'), youtubeSetup:here('youtube-setup.html'),editor: here('index.html'), wall: here('wall.html'), chat: here('chat.html'), avatars: here('avatars.html'), events: here('events.html') },
+      input: { ...(process.env.VITE_OVERLAY_BROWSER_ONLY==='1'?{}:{nowPlaying:here('now-playing.html'),eventInspector:here('event-inspector.html')}), twitchSetup:here('twitch-setup.html'), youtubeSetup:here('youtube-setup.html'),editor: here('index.html'), stage: here('stage.html'), flatStage: here('flat-stage.html'), character: here('character.html'), wall: here('wall.html'), chat: here('chat.html'), avatars: here('avatars.html'), events: here('events.html') },
     },
   },
   test: { environment: 'jsdom' },

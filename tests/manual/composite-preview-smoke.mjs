@@ -52,6 +52,7 @@ try{
  }),'base64');
  await studio.locator('#preview-image-file').setInputFiles({name:'local-gameplay.png',mimeType:'image/png',buffer:png});
  await studio.waitForFunction(()=>{const img=document.querySelector('#composite-image');return !img.hidden&&img.complete&&img.naturalWidth===160;});
+ await studio.locator('#inspector-test').click();
  await studio.locator('#send-sample').click();
  await studio.frameLocator('#chat-preview').locator('[data-message-id]').first().waitFor({state:'attached'});
  await studio.frameLocator('#events-preview').locator('.overlay-event-alert').waitFor({state:'attached'});

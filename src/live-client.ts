@@ -1,3 +1,5 @@
+import {acceptsTopic,eventTopic,signalTopic,type LiveTopic} from './live-topics';
+export type {LiveTopic} from './live-topics';
 import {RELAY_HEARTBEAT_VERSION,RELAY_HEARTBEAT_TIMEOUT_MS,RELAY_HANDSHAKE_TIMEOUT_MS} from './relay-heartbeat';
 import type { DisplayMessage,DisplayBadge,DisplayNamePaint } from './chatbus';
 import type { OverlayLiveEvent } from './live';
@@ -43,7 +45,7 @@ export function connectLiveSource(
   onEvent: (event: OverlayLiveEvent) => void,
   onStatus?: (status: WireLiveStatus) => void,
   onSignal?: (signal: SocialSignalV1) => void,
-  options?: {endpoint?: '/live' | '/api/live';platform?:ViewerPlatform;channel?:string},
+  options?: {endpoint?: '/live' | '/api/live';platform?:ViewerPlatform;channel?:string;topics?:readonly LiveTopic[]},
 ) {
   let disposed = false;
   let socket: WebSocket | null = null;
@@ -61,6 +63,7 @@ export function connectLiveSource(
       if(platform!=='twitch')target.searchParams.set('platform',platform);
     }
   }
+  if(options?.topics)target.searchParams.set('topics',options.topics.join(','));
   const clearWatchdog=()=>{
     if(watchdog!==null){clearTimeout(watchdog);watchdog=null;}
   };
@@ -117,8 +120,8 @@ export function connectLiveSource(
         lastStatus=result.status;
         onStatus?.(result.status);
       }
-      if (result.type === 'event' && result.event) onEvent(result.event);
-      if (result.type === 'signal' && result.signal) onSignal?.(result.signal);
+      if (result.type === 'event' && result.event&&acceptsTopic(options?.topics,eventTopic(result.event))) onEvent(result.event);
+      if (result.type === 'signal' && result.signal&&acceptsTopic(options?.topics,signalTopic(result.signal))) onSignal?.(result.signal);
     };
     current.onclose = () => retire(current,false);
     current.onerror = () => retire(current,true);

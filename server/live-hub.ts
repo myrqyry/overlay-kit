@@ -59,6 +59,7 @@ export function createLiveHub(
   loadTwitchAvatar?: (login:string) => Promise<SourceAvatarResult>,
   loadKickAvatar?: (slug:string) => Promise<string|null>,
   loadTwitchViewerAvatar?: (login:string) => Promise<string|null>,
+  needsCosmetics:()=>boolean=()=>true,
 ) {
   let connection: {close(): void} | null = null;
   let viewerLookup:ReturnType<typeof createTwitchViewerAvatarLookup>|null=null;
@@ -233,7 +234,8 @@ export function createLiveHub(
               // Resolve individual viewer artwork independently from the source icon,
               // then patch only still-live message rows. The lookup is queue-bounded
               // and cached per source, so chat delivery stays immediate.
-              if(viewerLookup && event.platform==='twitch' &&
+              const enrichCosmetics=needsCosmetics();
+              if(enrichCosmetics && viewerLookup && event.platform==='twitch' &&
                  message.user.username.toLowerCase()!==channel){
                 void viewerLookup.get(message.user.username).then(image=>{
                   if(!valid()||!image||awaiting.get(id)!==value)return;
@@ -249,7 +251,7 @@ export function createLiveHub(
                 });
               }
               const provider=cosmeticsResolver;
-              if(provider && event.platform === 'twitch') {
+              if(enrichCosmetics && provider && event.platform === 'twitch') {
                 void provider.resolve({id:message.user.id,username:message.user.username}).then(cosmetics=>{
                   if(!valid() || !cosmetics || awaiting.get(id)!==value)return;
                   const retained=awaiting.get(id)!;
@@ -307,6 +309,7 @@ export function createLiveMixer(
   loadTwitchAvatar?: (login:string)=>Promise<SourceAvatarResult>,
   loadKickAvatar?: (slug:string)=>Promise<string|null>,
   loadTwitchViewerAvatar?: (login:string)=>Promise<string|null>,
+  needsCosmetics:()=>boolean=()=>true,
 ){
   const hubs=new Map<string,ReturnType<typeof createLiveHub>>();
   const keyFor=(channel:string,platform:LivePlatform)=>platform+':'+channel;
@@ -351,7 +354,7 @@ export function createLiveMixer(
         return;
       }
       emit(packet);
-    },makeBadges,makeCosmetics,makeKickBadges,loadTwitchAvatar,loadKickAvatar,loadTwitchViewerAvatar);
+    },makeBadges,makeCosmetics,makeKickBadges,loadTwitchAvatar,loadKickAvatar,loadTwitchViewerAvatar,needsCosmetics);
     hubs.set(key,child);
     try{child.connect(channel,platform);}catch(error){hubs.delete(key);child.close();throw error;}
     emitStatus();

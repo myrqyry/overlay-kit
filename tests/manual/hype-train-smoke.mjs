@@ -21,6 +21,7 @@ try{
  const frame=page.frameLocator('#events-preview');
  await page.evaluate(()=>{const f=document.querySelector('#events-preview');const u=new URL(f.src);u.searchParams.set('live','0');f.dataset.previewReady='false';f.src=u.href;});
  await page.locator('#events-preview[data-preview-ready=true]').waitFor();
+ await page.locator('#inspector-test').click();
  const test=page.locator('#send-hype'),card=frame.locator('.overlay-hype-train-card');
  await test.click();await card.getByText('Level 1',{exact:true}).waitFor();
  await card.evaluate(el=>window.hypeProbe=el);
@@ -28,6 +29,7 @@ try{
  await test.click();await card.getByText('450 / 500 points',{exact:true}).waitFor();
  assert.equal(await card.evaluate(el=>el===window.hypeProbe),true);
  await test.click();await card.getByText('Level 2',{exact:true}).waitFor();
+ await page.locator('#inspector-design').click();
  await page.locator('#search-options').fill('Hype Train placement');
  await page.locator('#opt-eventHypePosition').selectOption('bottom');
  await frame.locator('.overlay-hype-trains[data-position=bottom]').waitFor();

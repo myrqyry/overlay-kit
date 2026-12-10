@@ -1,0 +1,13 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: transparent; }
+.panel { position: absolute; left: 20px; top: 20px; width: 280px; display: grid; gap: 8px; font: 16px sans-serif; }
+.message { height: 64px; display: flex; align-items: center; gap: 12px; padding: 8px; background: rgba(40,80,120,0.5); border-radius: 12px; color: white; }
+.badge { width: 24px; height: 24px; flex: 0 0 24px; background: #f08020; border-radius: 4px; }
+.name { color: #80e8b0; font-weight: bold; }
+</style></head><body><div class="panel">
+<div class="message"><span class="badge"></span><div><span class="name">Fixture one</span><div>Local overlay text</div></div></div>
+<div class="message" id="second"><span class="badge"></span><div><span class="name">Fixture two</span><div>Unicode: café</div></div></div>
+<div class="message"><span class="badge"></span><div><span class="name">Fixture three</span><div>Layout and alpha</div></div></div>
+</div></body></html>

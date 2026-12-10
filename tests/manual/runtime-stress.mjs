@@ -13,11 +13,12 @@ const rates=(process.env.STRESS_RATES??'5,25,80').split(',').map(Number);
 assert.ok(Number.isFinite(seconds)&&seconds>=3&&seconds<=120);
 assert.ok(rates.length&&rates.every(r=>Number.isFinite(r)&&r>0&&r<=300));
 const includeEvents=process.env.STRESS_EVENTS!=='0';
+const batching=process.env.STRESS_BATCHING!=='0';
 const server=await createServer({root,cacheDir:'node_modules/.vite-stress',optimizeDeps:{force:true},server:{host:'127.0.0.1',port:0},logLevel:'error'});
 let browser;
 const report={commit:execFileSync('git',['rev-parse','--short','HEAD'],{cwd:root,encoding:'utf8'}).trim(),
  dirty:!!execFileSync('git',['status','--porcelain'],{cwd:root,encoding:'utf8'}).trim(),
- cpu:cpus()[0]?.model,logicalCpus:cpus().length,os:platform()+' '+release(),seconds,viewport:'1280x720 DPR1; '+(includeEvents?'four':'three')+' 640x360 panels',runs:[]};
+ cpu:cpus()[0]?.model,logicalCpus:cpus().length,batching,os:platform()+' '+release(),seconds,viewport:'1280x720 DPR1; '+(includeEvents?'four':'three')+' 640x360 panels',runs:[]};
 try{
  await server.listen();
  browser=await chromium.launch({executablePath:process.env.BROWSER_BIN??'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
@@ -32,7 +33,7 @@ try{
   await page.goto(server.resolvedUrls.local[0]+'__runtime_stress__');
   const cdp=await page.context().newCDPSession(page);
   await cdp.send('Performance.enable');
-  await page.evaluate(async includeEvents=>{
+  await page.evaluate(async ({includeEvents,batching})=>{
    await import('/demo/styles.css');
    const {createChatFeed,createEmoteWall}=await import('/src/views.ts');
    const {createAvatarScene}=await import('/src/avatar-scene.ts');
@@ -56,8 +57,8 @@ try{
     unobserve(target){observed.get(this).delete(target);super.unobserve(target);}
     disconnect(){observed.get(this).clear();super.disconnect();}
    };
-   const chat=createChatFeed(roots[0],{maxActive:50,ttlMs:6000,fontSize:18,emoteSize:28,nameplateStyle:'floating',messageBackground:'name-paint',messageOutline:2,letterEnter:'typewriter',letterEnterMs:320,enter:'rise',exit:'fade'});
-   const wall=createEmoteWall(roots[1],{maxActive:100,ttlMs:6000,size:32,motion:'collide',wallExit:'shrink',wallExitMs:180});
+   const chat=createChatFeed(roots[0],{batching,maxActive:50,ttlMs:6000,fontSize:18,emoteSize:28,nameplateStyle:'floating',messageBackground:'name-paint',messageOutline:2,letterEnter:'typewriter',letterEnterMs:320,enter:'rise',exit:'fade'});
+   const wall=createEmoteWall(roots[1],{batching,maxActive:100,ttlMs:6000,size:32,motion:'collide',wallExit:'shrink',wallExitMs:180});
    const avatars=createAvatarScene(roots[2],{maxActive:60,size:38,showNames:true});
    const events=includeEvents?createEventOverlay(roots[3],{audioEnabled:false,durationMs:1000,maxQueued:8,priority:true,motion:'fade',exit:'fade'}):null;
    const widgets=includeEvents?createEngagementWidget(roots[3],{poll:true,goal:true}):null;
@@ -66,7 +67,7 @@ try{
     dom:roots.reduce((sum,node)=>sum+node.querySelectorAll('*').length,0),wallDom:roots[1].querySelectorAll('[data-wall-item]').length,
     raf:rafs.size,timers:timers.size,observerTargets:[...observed.values()].reduce((sum,set)=>sum+set.size,0)});
    window.stress={roots,native,chat,wall,avatars,events,widgets,counts,sampleMessage};
-  },includeEvents);
+  },{includeEvents,batching});
   await cdp.send('HeapProfiler.collectGarbage');
   const metrics=async()=>Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(({name,value})=>[name,value]));
   const baseline=await metrics();

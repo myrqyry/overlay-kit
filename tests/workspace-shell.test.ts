@@ -18,7 +18,12 @@ describe('desktop-style overlay workspace shell', () => {
       .toEqual(['emoji','chat','group','sparkles']);
     expect(Array.from(tablist!.querySelectorAll<HTMLElement>('.workspace-tab')).map(element => element.dataset.view))
       .toEqual(['wall','chat','avatars','events']);
-    expect(doc.querySelector('.panel [role=tab]')).toBeNull();
+    expect(doc.querySelector('.panel [role=tab][data-view]')).toBeNull();
+    expect(Array.from(doc.querySelectorAll('.panel [role=tab][data-inspector-tab]')).map(t=>t.getAttribute('data-inspector-tab'))).toEqual(['design','test','output']);
+    for(const pane of ['design','test','output']){
+      expect(doc.querySelector('#inspector-'+pane)?.getAttribute('aria-controls')).toBe('inspector-'+pane+'-panel');
+      expect(doc.querySelector('#inspector-'+pane+'-panel')?.hasAttribute('hidden')).toBe(pane!=='design');
+    }
     expect(doc.querySelector('main[role=tabpanel]')?.getAttribute('aria-labelledby')).toBe('edit-wall');
     expect(doc.querySelector('.editor-switcher')).toBeNull();
     expect(doc.querySelector('aside#overlay-inspector .option-tools .live-session #live-platform')).not.toBeNull();
@@ -38,7 +43,10 @@ describe('desktop-style overlay workspace shell', () => {
     expect(doc.querySelector('#live-source-menu[role=menu][hidden]')).not.toBeNull();
     expect(doc.querySelector('aside#overlay-inspector .option-tools .live-session #live-sources[aria-label="Selected chat sources"]')).not.toBeNull();
     const connection=doc.querySelector('.option-tools > .live-session')!;
-    expect(connection.nextElementSibling?.className).toBe('inspector-search');
+    expect(connection.parentElement?.nextElementSibling?.className).toBe('inspector-navigation');
+    expect(doc.querySelector('#inspector-design-panel .inspector-search')).not.toBeNull();
+    expect(doc.querySelector('#inspector-test-panel #send-sample')).not.toBeNull();
+    expect(doc.querySelector('#inspector-output-panel #source-profiles-panel')).not.toBeNull();
     expect(doc.querySelector('header .live-session')).toBeNull();
     expect(doc.querySelectorAll('#live-channel')).toHaveLength(1);
     expect(doc.querySelector('.panel .live-tools')).toBeNull();

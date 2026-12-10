@@ -1,3 +1,4 @@
+import type {LiveTopic} from './live-topics';
 import {connectPreferredSource,type PreferredLiveCapability} from './browser-live-client';
 import {createSourceSubscriptions} from './source-subscriptions';
 import type {ViewerSource} from './channel-choice';
@@ -9,6 +10,7 @@ type Open=(source:ViewerSource,receive:(packet:SharedPacket)=>void)=>{dispose():
 type Options={
  receive:(source:ViewerSource,packet:SharedPacket)=>void;
  recentChat?:boolean;
+ topics?:readonly LiveTopic[];
  onOpen?:(source:ViewerSource)=>void;
  onRemove?:(source:ViewerSource)=>void;
  beforeCredentialReconnect?:(source:ViewerSource)=>void;
@@ -19,7 +21,7 @@ type Options={
  * connection lifetime. Neither the editor nor renderer needs account watchers. */
 export function createPreferredSourceSession(capability:PreferredLiveCapability,options:Options,
  open:Open=(source,receive)=>connectPreferredSource(capability,source,
-  value=>receive({type:'event',value}),value=>receive({type:'status',value}),value=>receive({type:'signal',value}),options.recentChat)) {
+  value=>receive({type:'event',value}),value=>receive({type:'status',value}),value=>receive({type:'signal',value}),options.recentChat,undefined,options.topics)) {
  let disposed=false;
  const sessions=createSourceSubscriptions<SharedPacket>((source,receive)=>{
   options.onOpen?.(source);

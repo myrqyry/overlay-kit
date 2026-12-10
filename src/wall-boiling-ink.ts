@@ -1,3 +1,4 @@
+import {observeSurfaceVisibility} from './obs-visibility';
 import {prefersReducedMotion,subscribeReducedMotion} from './reduced-motion';
 let sequence=0;
 const NS='http://www.w3.org/2000/svg';
@@ -29,7 +30,7 @@ export function mountBoilingInk(root:HTMLElement):()=>void{
  const paint=(index:number)=>{phase=index;root.style.setProperty('--wall-boil-filter','url("#'+ids[index]+'")');};
  paint(0);
  const stop=()=>{if(timer!==undefined)win?.clearTimeout(timer);timer=undefined;};
- const eligible=()=>!disposed&&visible&&!doc.hidden&&!prefersReducedMotion(win)&&root.isConnected;
+ const eligible=()=>!disposed&&visible&&visibility.visible()&&!prefersReducedMotion(win)&&root.isConnected;
  const reconcile=()=>{
   if(!eligible()){stop();if(prefersReducedMotion(win)&&!disposed)paint(0);return;}
   if(timer===undefined)timer=win?.setTimeout(()=>{
@@ -42,13 +43,13 @@ export function mountBoilingInk(root:HTMLElement):()=>void{
  const observer=typeof win?.IntersectionObserver==='function'?new win.IntersectionObserver(entries=>{
   visible=entries.some(entry=>entry.isIntersecting);reconcile();
  }):undefined;
+ const visibility=observeSurfaceVisibility(doc,reconcile);
  observer?.observe(root);
- doc.addEventListener('visibilitychange',reconcile);
  const stopPreference=subscribeReducedMotion(win,reconcile);
  return ()=>{
   if(disposed)return;
   disposed=true;stop();observer?.disconnect();
-  doc.removeEventListener('visibilitychange',reconcile);
+  visibility.dispose();
   stopPreference();
   svg.remove();root.style.removeProperty('--wall-boil-filter');
  };

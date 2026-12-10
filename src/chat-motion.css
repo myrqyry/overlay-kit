@@ -598,3 +598,71 @@
   content:"+";margin-inline-end:.16em;opacity:.75;
 }
 .overlay-repeat-more {font-size:.9em;opacity:.8;font-weight:600;}
+
+/* Aperture, diagonal cut and elastic stamp: finite visual-layer motion. */
+.overlay-chat-message[data-enter="iris-open"]:not([data-phase="exiting"]) { animation:chat-in-iris-open var(--chat-enter-duration,320ms) ease-out backwards; }
+@keyframes chat-in-iris-open { 0% {opacity:0;clip-path:circle(0% at 50% 50%);transform:scale(.94)} 20% {opacity:1} 98% {opacity:1;clip-path:circle(150% at 50% 50%);transform:none} 100% {opacity:1;clip-path:none;transform:none} }
+.overlay-chat-message[data-enter="diagonal-reveal"]:not([data-phase="exiting"]) { animation:chat-in-diagonal-reveal var(--chat-enter-duration,320ms) ease-out backwards; }
+@keyframes chat-in-diagonal-reveal { 0% {clip-path:polygon(-15% -15%,-15% -15%,-15% -15%);transform:translate(-8px,-5px)} 98% {clip-path:polygon(-15% -15%,245% -15%,-15% 245%);transform:none} 100% {clip-path:none;transform:none} }
+.overlay-chat-message[data-enter="rubber-stamp"]:not([data-phase="exiting"]) { animation:chat-in-rubber-stamp var(--chat-enter-duration,320ms) ease-out backwards; }
+@keyframes chat-in-rubber-stamp { 0% {opacity:0;transform:translateY(-24px) scale(1.13,1.23) rotate(-3deg)} 42% {opacity:1;transform:translateY(1px) scale(1.12,.76) rotate(0)} 68% {transform:translateY(-5px) scale(.96,1.09)} 84% {transform:scale(1.025,.96)} 100% {opacity:1;transform:none} }
+.overlay-chat-message[data-phase="exiting"][data-exit="iris-close"] { animation:chat-out-iris-close var(--chat-exit-duration,260ms) ease-in both; }
+@keyframes chat-out-iris-close { 0% {opacity:1;clip-path:circle(150% at 50% 50%);transform:none} 70% {opacity:1} 100% {opacity:0;clip-path:circle(0% at 50% 50%);transform:scale(.94)} }
+.overlay-chat-message[data-phase="exiting"][data-exit="diagonal-wipe"] { animation:chat-out-diagonal-wipe var(--chat-exit-duration,260ms) ease-in both; }
+@keyframes chat-out-diagonal-wipe { 0% {clip-path:polygon(-15% -15%,245% -15%,-15% 245%);transform:none} 100% {clip-path:polygon(-15% -15%,-15% -15%,-15% -15%);opacity:0;transform:translate(-8px,-5px)} }
+.overlay-chat-message[data-phase="exiting"][data-exit="rubber-peel"] { animation:chat-out-rubber-peel var(--chat-exit-duration,260ms) ease-in both; }
+@keyframes chat-out-rubber-peel { 0% {opacity:1;transform:none} 28% {opacity:1;transform:scale(1.1,.82)} 62% {opacity:.9;transform:translateY(-9px) scale(.85,1.15) rotate(-4deg)} 100% {opacity:0;transform:translateY(-34px) scale(.48,1.25) rotate(-9deg)} }
+
+/* Finite grapheme effects; do not alter word wrapping or glyph metrics. */
+.overlay-chat-message:not([data-phase="exiting"])[data-letter-enter="domino"] .overlay-letter {
+  transform-origin: 15% 100%;
+  animation:chat-letter-in-domino var(--chat-letter-enter-duration,320ms) ease-out both;
+  animation-delay:calc(var(--letter-index) * var(--letter-stagger,14ms));
+}
+@keyframes chat-letter-in-domino {
+  0% {opacity:0;transform:rotate(-80deg)}
+  58% {opacity:1;transform:rotate(9deg)}
+  100% {opacity:1;transform:none}
+}
+.overlay-chat-message:not([data-phase="exiting"])[data-letter-enter="elastic"] .overlay-letter {
+  animation:chat-letter-in-elastic var(--chat-letter-enter-duration,320ms) ease-out both;
+  animation-delay:calc(var(--letter-index) * var(--letter-stagger,14ms));
+}
+@keyframes chat-letter-in-elastic {
+  0% {opacity:0;transform:scale(.35,1.65)}
+  45% {opacity:1;transform:scale(1.22,.78)}
+  75% {transform:scale(.91,1.09)}
+  100% {opacity:1;transform:none}
+}
+.overlay-chat-message[data-phase="exiting"][data-letter-exit="domino"] .overlay-letter {
+  transform-origin:85% 100%;
+  animation:chat-letter-out-domino var(--chat-exit-duration,260ms) ease-in both;
+  animation-delay:calc(var(--letter-index) * var(--letter-stagger,14ms));
+}
+@keyframes chat-letter-out-domino {0% {opacity:1;transform:none} 100% {opacity:0;transform:rotate(88deg) translateY(8px)}}
+.overlay-chat-message[data-phase="exiting"][data-letter-exit="elastic"] .overlay-letter {
+  animation:chat-letter-out-elastic var(--chat-exit-duration,260ms) ease-in both;
+  animation-delay:calc(var(--letter-index) * var(--letter-stagger,14ms));
+}
+@keyframes chat-letter-out-elastic {0% {opacity:1;transform:none} 35% {transform:scale(1.25,.75)} 100% {opacity:0;transform:translateY(-12px) scale(.18,1.65)}}
+
+/* Danmaku reuses chat rows; travel owns translate, not the entrance transform.
+   Full-row entrance/exit transforms are suppressed to preserve lane geometry. */
+:where([data-chat-layout="danmaku"]) { position: relative; }
+[data-chat-layout="danmaku"] > [data-danmaku-state] {
+  position: absolute !important;
+  top: 0; left: 0;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(calc(100% - 2 * var(--danmaku-padding,18px)), var(--chat-message-max-width,100%));
+  min-width: 0;
+  max-height: max(12px,calc(100% - 2 * var(--danmaku-padding,18px) - 24px));
+  overflow-wrap: anywhere;
+  translate: var(--danmaku-x,0px) var(--danmaku-y,0px);
+  visibility: hidden;
+  animation: none !important;
+}
+[data-chat-layout="danmaku"] > [data-danmaku-state="flying"] { visibility: visible; }
+[data-chat-layout="danmaku"] .overlay-emote { max-height: var(--chat-emote-height-limit,100%); }
+
+[data-chat-layout="danmaku"] > [data-danmaku-clipped] { overflow: hidden; }

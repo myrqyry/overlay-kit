@@ -1,3 +1,13 @@
+import {createEventInspector} from './event-inspector';
+import {createSystemMediaReader} from './system-media';
+import {parseLiveTopics,eventTopic,signalTopic,acceptsTopic,type LiveTopic} from '../src/live-topics';
+import {createStageLayouts} from './stage-layouts';
+import {normalizeStageLayoutWrite,stageTarget,stageTargetKey} from '../src/stage-live-layout';
+import {createLocalActions} from './local-actions';
+import {normalizeLocalAction} from '../src/local-actions';
+import {createObsProfileStream} from './obs-profile-stream';
+import type {ObsSceneConfig} from './obs-scenes';
+import type {OverlayEditorView} from '../src/options';
 import {startRelayHeartbeat} from './relay-heartbeat';
 import {sendRelayPacket} from './relay-send';
 import {createSourceProfiles} from './source-profiles';
@@ -36,6 +46,7 @@ const defaultRoot = resolve(here, '../dist-demo');
 const defaultConfig = resolve(here, '../.live-channel.json');
 const mime: Record<string, string> = {
   '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8',
+  '.mjs':'text/javascript; charset=utf-8', '.wasm':'application/wasm',
   '.css':'text/css; charset=utf-8', '.txt':'text/plain; charset=utf-8', '.svg':'image/svg+xml',
   '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.webp':'image/webp',
   '.gif':'image/gif', '.avif':'image/avif', '.json':'application/json; charset=utf-8',
@@ -58,6 +69,13 @@ async function readBody(req:IncomingMessage,limit=4096): Promise<unknown> {
 
 export interface LiveServerOptions {
   port?:number;
+  /** Explicit host-only local OBS integration. */
+  obs?:ObsSceneConfig;
+  localActions?:boolean;
+  /** Explicit opt-in; never expose desktop metadata from hosted endpoints. */
+  systemMedia?:()=>Promise<unknown>;
+  /** Opt-in bounded local event delivery diagnostics. */
+  eventInspector?:boolean;
   source?:LiveSource;
   /** Host-verified identity mappings; official delivery remains opt-in. */
   kickBindings?:readonly KickTransportBinding[];
@@ -72,6 +90,7 @@ export interface LiveServerOptions {
   fontFetch?:typeof fetch;
   configPath?:string;
   profilePath?:string;
+  stageLayoutPath?:string;
   restore?:boolean;
   oauthFile?:string;
   oauthFetch?:typeof fetch;
@@ -154,7 +173,13 @@ export async function createLiveServer(options:LiveServerOptions = {}) {
   };
   const configPath = options.configPath ?? defaultConfig;
   const profiles=createSourceProfiles(options.restore===false?undefined:options.profilePath??resolve(here,'../.source-profiles.json'));
+  const stageLayouts=createStageLayouts(options.restore===false?undefined:options.stageLayoutPath??resolve(dirname(options.profilePath??options.configPath??defaultConfig),'.stage-layouts.json'));
+  const obsProfiles=createObsProfileStream(profiles,options.obs);
+  const actions=options.localActions?createLocalActions():undefined;
+  const systemMedia=options.systemMedia?createSystemMediaReader(options.systemMedia):undefined;
+  const inspector=options.eventInspector?createEventInspector():undefined;
   const sockets = new Set<WebSocket>();
+  const socketTopics=new WeakMap<WebSocket,readonly LiveTopic[]>();
   const replay=createLiveReplayBuffer(50);
   const broadcastState=createBroadcastStateCache();
   const broadcast = (packet:ServerPacket) => {
@@ -164,16 +189,22 @@ export async function createLiveServer(options:LiveServerOptions = {}) {
       broadcastState.retainStatusSources(status.sources??[]);
     }
     if(packet.type==='signal')broadcastState.receive(packet.signal);
-    const data = JSON.stringify(packet);
+    const topic=packet.type==='event'?eventTopic(packet.event):packet.type==='signal'?signalTopic(packet.signal):null;
+    let data:string|undefined;
+    let queued=0,filtered=0,failed=0;
     for (const ws of sockets) {
-      sendRelayPacket(ws,data);
+      if(!topic||acceptsTopic(socketTopics.get(ws),topic)){
+        if(sendRelayPacket(ws,data??=JSON.stringify(packet)))queued++;else failed++;
+      }else filtered++;
     }
+    if(packet.type==='signal')inspector?.observe(packet.signal,{queued,filtered,failed});
   };
   const hub = createLiveMixer(liveSource,broadcast,
     options.badgeCatalog ?? createTwitchBadgeCatalog,
     options.cosmetics ?? createUserCosmeticsResolver,
     options.kickBadgeCatalog??(()=>createKickBadgeCatalog(undefined,options.source?null:undefined)),
-    loadTwitchSourcePortrait, fetchKickUserAvatar, fetchTwitchUserAvatar);
+    loadTwitchSourcePortrait, fetchKickUserAvatar, fetchTwitchUserAvatar,
+    ()=>[...sockets].some(ws=>ws.readyState===WebSocket.OPEN&&acceptsTopic(socketTopics.get(ws),'cosmetics')));
   const restartProvider=(platform:LivePlatform)=>{
     const sources=hub.status().sources.filter(source=>source.platform===platform&&source.channel);
     for(const item of sources){
@@ -194,6 +225,83 @@ export async function createLiveServer(options:LiveServerOptions = {}) {
     const origin = req.headers.origin;
     const publicOrigin = options.publicOrigin?.replace(/\/$/, '');
     const sameOrigin = origin === address || Boolean(publicOrigin && origin === publicOrigin);
+    if(path==='/api/live/inspector'){
+      if(!inspector){reject(res,404);return;}
+      const host=req.headers.host,loopbackProxy=publicOrigin&&new URL(publicOrigin).hostname==='127.0.0.1'?publicOrigin:undefined;
+      if((host!==new URL(address).host&&(!loopbackProxy||host!==new URL(loopbackProxy).host))||
+        (origin&&origin!==address&&origin!==loopbackProxy)||req.headers['sec-fetch-site']==='cross-site'){reject(res,403);return;}
+      if(req.method!=='GET'){reject(res,405);return;}
+      sendJson(res,200,inspector.snapshot(hub.status().sources,sockets.size));return;
+    }
+    if(path==='/api/system-media'){
+      if(!systemMedia){reject(res,404);return;}
+      const host=req.headers.host,loopbackProxy=publicOrigin&&new URL(publicOrigin).hostname==='127.0.0.1'?publicOrigin:undefined;
+      if((host!==new URL(address).host&&(!loopbackProxy||host!==new URL(loopbackProxy).host))||
+        (origin&&origin!==address&&origin!==loopbackProxy)||req.headers['sec-fetch-site']==='cross-site'){reject(res,403);return;}
+      if(req.method!=='GET'){reject(res,405);return;}
+      const snapshot=await systemMedia.read();
+      sendJson(res,snapshot?200:503,snapshot??{error:'System media unavailable'});
+      return;
+    }
+    if(path==='/api/actions'||path==='/api/actions/stream'){
+      if(!actions){reject(res,404);return;}
+      const host=req.headers.host,loopbackProxy=publicOrigin&&new URL(publicOrigin).hostname==='127.0.0.1'?publicOrigin:undefined;
+      if((host!==new URL(address).host&&(!loopbackProxy||host!==new URL(loopbackProxy).host))||(origin&&origin!==address&&origin!==loopbackProxy)){reject(res,403);return;}
+      if(path.endsWith('/stream')){
+        if(req.method!=='GET'){reject(res,405);return;}
+        const view=reqUrl.searchParams.get('view'),target=reqUrl.searchParams.get('target');
+        if(!profileKey(view,target)){sendJson(res,400,{error:'Invalid action target'});return;}
+        if(!actions.subscribe(view!,target!,res))sendJson(res,503,{error:'Action stream limit reached'});
+        return;
+      }
+      if(req.method!=='POST'){reject(res,405);return;}
+      if(req.headers['x-overlay-action']!=='1'||req.headers['content-type']?.split(';')[0]!=='application/json'){reject(res,403);return;}
+      try{
+        const action=normalizeLocalAction(await readBody(req,2048));
+        if(!action){sendJson(res,400,{error:'Invalid local action'});return;}
+        const delivered=actions.dispatch(action);
+        if(delivered<0){sendJson(res,429,{error:'Action rate limit'});return;}
+        sendJson(res,delivered?200:409,{delivered});
+      }catch{sendJson(res,400,{error:'Invalid local action'});}
+      return;
+    }
+    if(path==='/api/obs/stream'){
+      const host=req.headers.host;
+      const loopbackProxy=publicOrigin&&new URL(publicOrigin).hostname==='127.0.0.1'?publicOrigin:undefined;
+      if((host!==new URL(address).host&&(!loopbackProxy||host!==new URL(loopbackProxy).host))||
+        (origin&&origin!==address&&origin!==loopbackProxy)){reject(res,403);return;}
+      if(req.method!=='GET'){reject(res,405);return;}
+      const view=reqUrl.searchParams.get('view'),name=reqUrl.searchParams.get('name');
+      if(!profileKey(view,name)){sendJson(res,400,{error:'Invalid profile'});return;}
+      if(!obsProfiles.subscribe(view as OverlayEditorView,name!,res))sendJson(res,503,{error:'OBS profile stream limit reached'});
+      return;
+    }
+    if(path==='/api/stage-layouts'||path==='/api/stage-layouts/stream'){
+      const host=req.headers.host,loopbackProxy=publicOrigin&&new URL(publicOrigin).hostname==='127.0.0.1'?publicOrigin:undefined;
+      if((host!==new URL(address).host&&(!loopbackProxy||host!==new URL(loopbackProxy).host))||(origin&&origin!==address&&origin!==loopbackProxy)){reject(res,403);return;}
+      if(path==='/api/stage-layouts'&&req.method==='POST'){
+        if((origin!==address&&origin!==loopbackProxy)||!origin||req.headers['content-type']?.split(';')[0]!=='application/json'){reject(res,403);return;}
+        try{
+          const write=normalizeStageLayoutWrite(await readBody(req,65536));
+          if(!write){sendJson(res,400,{error:'Invalid stage layout'});return;}
+          const saved=stageLayouts.publish(write);
+          if(!saved){sendJson(res,409,{error:'Stage layout changed; publish again explicitly'});return;}
+          sendJson(res,200,saved);
+        }catch{sendJson(res,400,{error:'Could not save stage layout'});}
+        return;
+      }
+      if(req.method!=='GET'){reject(res,405);return;}
+      const target=stageTarget(reqUrl.searchParams.get('name'),reqUrl.searchParams.get('format'));
+      if(!target){sendJson(res,400,{error:'Invalid stage target'});return;}
+      const key=stageTargetKey(target);
+      if(path.endsWith('/stream')){
+        if(!stageLayouts.subscribe(key,res))sendJson(res,503,{error:'Stage layout stream limit reached'});
+        return;
+      }
+      const saved=stageLayouts.get(key);
+      if(saved)sendJson(res,200,saved);else reject(res,404);
+      return;
+    }
     if(path==='/api/profiles'||path==='/api/profiles/stream'){
       const host=req.headers.host;
       if((host!==new URL(address).host&&(!publicOrigin||host!==new URL(publicOrigin).host))||(origin&&!sameOrigin)){reject(res,403);return;}
@@ -353,24 +461,27 @@ export async function createLiveServer(options:LiveServerOptions = {}) {
   });
   const wss=new WebSocketServer({noServer:true,maxPayload:1024});
   server.on('upgrade',(req,socket,head)=>{
-    const path = new URL(req.url ?? '/', 'http://localhost').pathname;
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    const path=url.pathname;
+    const topics=parseLiveTopics(url.searchParams.get('topics'));
     const publicOrigin = options.publicOrigin?.replace(/\/$/, '');
     const allowedOrigin = req.headers.origin===address || Boolean(publicOrigin && req.headers.origin===publicOrigin);
-    if(path!=='/live'||!allowedOrigin){
+    if(path!=='/live'||!allowedOrigin||!topics||url.searchParams.getAll('topics').length>1){
       socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');socket.destroy();return;
     }
-    wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws,req));
+    wss.handleUpgrade(req,socket,head,ws=>{socketTopics.set(ws,topics);wss.emit('connection',ws,req);});
   });
   wss.on('connection',(ws:WebSocket)=>{
     sockets.add(ws);
+    const topicsForSocket=socketTopics.get(ws)!;
     ws.on('close',()=>sockets.delete(ws));
     ws.on('error',()=>ws.terminate());
     // Browser clients have no commands on this read-only event channel.
     ws.on('message',()=>ws.close(1008,'Read-only stream'));
     if(!sendRelayPacket(ws,JSON.stringify({type:'status',status:{...hub.status(),widgetSnapshot:true}})))return;
-    for(const signal of broadcastState.snapshot())
+    for(const signal of topicsForSocket.includes('signals')?broadcastState.snapshot():[])
       if(!sendRelayPacket(ws,JSON.stringify({type:'signal',signal})))return;
-    for(const event of replay.snapshot())
+    for(const event of topicsForSocket.includes('chat')?replay.snapshot():[])
       if(!sendRelayPacket(ws,JSON.stringify({type:'event',event})))return;
     startRelayHeartbeat(ws);
   });
@@ -416,7 +527,7 @@ export async function createLiveServer(options:LiveServerOptions = {}) {
     close:async()=>{
       identityClosed=true;clearInterval(kickReconcileTimer);clearKickIdentity(false);
       await kickSubscriptions?.close();
-      profiles.close();
+      systemMedia?.close();actions?.close();obsProfiles.close();profiles.close();stageLayouts.close();
       hub.close();
       for(const ws of sockets)ws.terminate();
       await new Promise<void>(ok=>wss.close(()=>ok()));

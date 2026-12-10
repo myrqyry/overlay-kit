@@ -20,6 +20,7 @@ try{
  const frame=page.frameLocator('#events-preview');
  await page.evaluate(()=>{const f=document.querySelector('#events-preview');const u=new URL(f.src);u.searchParams.set('live','0');f.dataset.previewReady='false';f.src=u.href;});
  await page.locator('#events-preview[data-preview-ready=true]').waitFor();
+ await page.locator('#inspector-test').click();
  const test=page.locator('#send-engagement'),poll=frame.locator('[data-kind=poll]'),prediction=frame.locator('[data-kind=prediction]'),goal=frame.locator('[data-kind=goal]');
  await test.click();await poll.getByText('Next game?',{exact:true}).waitFor();
  await poll.evaluate(el=>window.pollProbe=el);
@@ -31,6 +32,7 @@ try{
  assert.ok(positions.nonoverlap);
  await test.click();await prediction.locator('.engagement-heading').getByText(/Locked/).waitFor();
  await goal.getByText('90 / 100',{exact:true}).waitFor();
+ await page.locator('#inspector-design').click();
  await page.locator('#search-options').fill('Engagement widget placement');await page.locator('#opt-eventEngagementPosition').selectOption('bottom');
  await frame.locator('.overlay-engagement[data-position=bottom]').waitFor();
  assert.equal(await poll.evaluate(el=>el===window.pollProbe),true);

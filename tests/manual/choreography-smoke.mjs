@@ -50,7 +50,7 @@ try{
  assert.equal(await wall.locator('.overlay-trigger-surface').evaluate(el=>el.style.clipPath.includes('evenodd')),true);
  for(const p of [foreign,otherRoom,otherProfile,preview])await none(p);
  const packet=await chat.evaluate(()=>window.cues.at(-1));
- assert.deepEqual(Object.keys(packet).sort(),['durationMs','effect','id','key','kind','room','startedAt','type','version'].sort());
+ assert.deepEqual(Object.keys(packet).sort(),['durationMs','effect','id','key','kind','priority','room','startedAt','type','version'].sort());
  assert.equal(packet.kind,'command');
  live(authorized);await chat.waitForTimeout(150);
  assert.equal(await chat.evaluate(()=>window.cues.filter(c=>c.id==='command:authorized').length),1);

@@ -1,3 +1,4 @@
+import {observeSurfaceVisibility} from './obs-visibility';
 import {prefersReducedMotion,subscribeReducedMotion} from './reduced-motion';
 import type {ResizePool} from './resize-pool';
 
@@ -61,7 +62,7 @@ export function createRecursiveField(root:HTMLElement,pool:ResizePool,initial:Re
     if(ctx&&canvas){ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,canvas.width,canvas.height);}
     if(back&&history){back.setTransform(1,0,0,1,0,0);back.clearRect(0,0,history.width,history.height);}
   };
-  const runnable=()=>enabled&&!disposed&&!lost&&!failed&&!document.hidden&&!prefersReducedMotion(win)&&width>0&&height>0;
+  const runnable=()=>enabled&&!disposed&&!lost&&!failed&&visibility.visible()&&!prefersReducedMotion(win)&&width>0&&height>0;
   const schedule=()=>{
     if(frame===undefined&&runnable()&&(readyCount>0||tailUntil>0))frame=requestAnimationFrame(tick);
   };
@@ -130,9 +131,10 @@ export function createRecursiveField(root:HTMLElement,pool:ResizePool,initial:Re
     schedule();
   }
   const preference=()=>{
-    if(document.hidden||prefersReducedMotion(win)){pause();clear();for(const head of heads.values())resetHead(head);}
+    if(!visibility.visible()||prefersReducedMotion(win)){pause();clear();for(const head of heads.values())resetHead(head);}
     else schedule();
   };
+  const visibility=observeSurfaceVisibility(root.ownerDocument,()=>{if(enabled)preference();});
   const disable=()=>{
     enabled=false;pause();stopResize?.();stopResize=undefined;events?.abort();events=undefined;
     stopPreference?.();stopPreference=undefined;
@@ -171,7 +173,6 @@ export function createRecursiveField(root:HTMLElement,pool:ResizePool,initial:Re
       if(!ctx||!back){failed=true;disable();return;}
       enabled=true;canvas.className='overlay-wall-recursion';canvas.setAttribute('aria-hidden','true');root.prepend(canvas);
       events=new AbortController();const signal=events.signal;
-      document.addEventListener('visibilitychange',preference,{signal});
       window.addEventListener('resize',resize,{signal});
       stopPreference=subscribeReducedMotion(win,preference);
       for(const surface of [canvas,history]){
@@ -181,6 +182,6 @@ export function createRecursiveField(root:HTMLElement,pool:ResizePool,initial:Re
       stopResize=pool.subscribe([root],resize);resize();
     },
     clear,
-    dispose(){if(disposed)return;disable();disposed=true;heads.clear();readyCount=0;},
+    dispose(){if(disposed)return;disable();disposed=true;visibility.dispose();heads.clear();readyCount=0;},
   };
 }

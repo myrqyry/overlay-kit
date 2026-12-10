@@ -1,4 +1,6 @@
+import {restoreLookKits,type LookKit} from './look-kits';
 import {normalizeOptions,OPTIONS_VERSION,type OverlayEditorView,type OverlayOptions} from './options';
+import {parseStageWorkspace,type StageWorkspace} from './stage-compositions';
 
 export type EditorSettingsState=Record<OverlayEditorView,OverlayOptions>;
 export type EditorPresetRecords=Record<OverlayEditorView,Record<string,OverlayOptions>>;
@@ -9,6 +11,8 @@ export interface OverlayKitUserSettingsBackup {
   activeView:OverlayEditorView;
   settings:EditorSettingsState;
   presets:EditorPresetRecords;
+  stage?:StageWorkspace;
+  lookKits?:LookKit[];
 }
 
 const VIEWS=['wall','chat','avatars','events'] as const satisfies readonly OverlayEditorView[];
@@ -29,11 +33,15 @@ export function createEditorBackup(
   settings:EditorSettingsState,
   presets:EditorPresetRecords,
   activeView:OverlayEditorView,
+  stage?:StageWorkspace,
+  lookKits?:readonly LookKit[],
 ):OverlayKitUserSettingsBackup{
   return {
     version:OPTIONS_VERSION,
     kind:'overlay-kit-user-settings',
     activeView,
+    ...(stage?{stage:parseStageWorkspace(stage)}:{}),
+    ...(lookKits!==undefined?{lookKits:restoreLookKits(lookKits)}:{}),
     settings:{
       wall:normalizeOptions(settings.wall),
       chat:normalizeOptions(settings.chat),
@@ -62,6 +70,7 @@ export function parseEditorBackup(value:unknown):OverlayKitUserSettingsBackup{
     if(!isObject(value.settings[view])||!isObject(value.presets[view]))
       throw new Error('Expected overlay settings in the user settings backup.');
   }
+  if(value.lookKits!==undefined&&!Array.isArray(value.lookKits))throw Error("Invalid look kits in backup.");
   return createEditorBackup(
     {
       wall:normalizeOptions(value.settings.wall),
@@ -76,5 +85,7 @@ export function parseEditorBackup(value:unknown):OverlayKitUserSettingsBackup{
       events:normalizePresetRecord(value.presets.events),
     },
     legacyPusherActive?'wall':value.activeView as OverlayEditorView,
+    value.stage===undefined?undefined:parseStageWorkspace(value.stage),
+    value.lookKits===undefined?undefined:restoreLookKits(value.lookKits),
   );
 }

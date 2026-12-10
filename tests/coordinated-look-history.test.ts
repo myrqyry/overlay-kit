@@ -1,0 +1,41 @@
+import {expect,it} from 'vitest';
+import {createEditorHistory} from '../src/editor-history';
+import {createCoordinatedHistory} from '../src/coordinated-history';
+import {DEFAULT_OPTIONS} from '../src/options';
+import {lookPreviewSettings,applyLookKit,BUILTIN_LOOK_KITS} from '../src/look-kits';
+const initial={wall:{...DEFAULT_OPTIONS},chat:{...DEFAULT_OPTIONS},avatars:{...DEFAULT_OPTIONS},events:{...DEFAULT_OPTIONS}};
+it('undoes and redoes a whole look through the existing per-layer history without duplicate entries',()=>{
+ const histories={wall:createEditorHistory(initial.wall),chat:createEditorHistory(initial.chat)};
+ const group=createCoordinatedHistory(histories);
+ const after={wall:{...initial.wall,wallSize:72},chat:{...initial.chat,font:36}};
+ expect(group.record(after,'Look')).toEqual(['wall','chat']);
+ expect(group.status('undo')).toMatchObject({label:'Look',available:true});
+ expect(group.navigate('undo')).toEqual({wall:initial.wall,chat:initial.chat});
+ expect(histories.wall.canUndo()).toBe(false);
+ expect(group.navigate('redo')).toEqual(after);
+ expect(histories.chat.undoLabel()).toBe('Look');
+});
+it('refuses partial undo when another edit is on top and recovers after ordinary undo',()=>{
+ const histories={wall:createEditorHistory(initial.wall),chat:createEditorHistory(initial.chat)};
+ const group=createCoordinatedHistory(histories);
+ const after={wall:{...initial.wall,wallSize:72},chat:{...initial.chat,font:36}};
+ group.record(after,'Look');
+ histories.chat.record({...after.chat,font:40},{label:'Font'});
+ expect(group.status('undo')).toMatchObject({available:false,blocked:['chat']});
+ expect(group.navigate('undo')).toBeUndefined();
+ expect(histories.wall.undoLabel()).toBe('Look');
+ histories.chat.undo();
+ expect(group.navigate('undo')).toEqual({wall:initial.wall,chat:initial.chat});
+ expect(group.navigate('redo')).toEqual(after);
+ group.clear();
+ expect(group.status('undo').available).toBe(false);
+});
+it('look preview uses selected appearance but suppresses reactive effects only in the disposable copy',()=>{
+ const base={...initial,wall:{...initial.wall,wallCueGroup:7,wallTriggerRules:'raid -> confetti 8s',wallChorus:true},chat:{...initial.chat,chatCueGroup:7,chatTriggerRules:'!hype -> pulse @mods 6s'}};
+ const selected=applyLookKit(base,BUILTIN_LOOK_KITS[0]);
+ const draft=lookPreviewSettings(selected,'original');
+ expect(draft.wall).toMatchObject({wallStyle:'cut-paper',wallCueGroup:0,wallTriggerRules:'',wallChorus:false});
+ expect(draft.chat).toMatchObject({font:28,chatCueGroup:0,chatTriggerRules:''});
+ expect(selected.wall.wallCueGroup).toBe(7);
+ expect(selected.wall.wallTriggerRules).toBe('raid -> confetti 8s');
+});

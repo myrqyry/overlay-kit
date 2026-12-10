@@ -9,6 +9,11 @@ export function normalizeViewerPlatform(value:unknown):ViewerPlatform|null{
 
 /** User-selected room slug. Validation is provider-aware but remains URL-safe. */
 export function normalizeViewerChannel(value:unknown,platform:ViewerPlatform='twitch'):string|null{
+  if(platform==='youtube'&&typeof value==='string'){
+    const name=value.trim();
+    if(/^@[a-z0-9._-]{3,30}$/i.test(name))return name.toLowerCase();
+    if(/^UC[a-zA-Z0-9_-]{22}$/.test(name))return name;
+  }
   return normalizeLiveChannel(value,platform);
 }
 

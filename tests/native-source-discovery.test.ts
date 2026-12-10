@@ -25,6 +25,14 @@ describe('native discovery',()=>{
   expect(await discoverChatterino({platform:'youtube',channel:'abc'},false,fetcher)).toBeNull();
   expect(await discoverChatterino(source,false,async()=>new Response(null,{status:403}))).toBeNull();
  });
+ it('preserves YouTube video case and discovers native handles and TikTok rooms',async()=>{
+  const yt={platform:'youtube' as const,channel:'AbcdEF12_34'};
+  const fetcher=vi.fn(async()=>Response.json({...response,channel:'youtube:AbcdEF12_34'}));
+  expect(await discoverChatterino(yt,false,fetcher)).toBe(endpoint);
+  expect(fetcher).toHaveBeenCalledWith('http://127.0.0.1:5220/discover?channel=youtube%3AAbcdEF12_34',expect.anything());
+  expect(await discoverChatterino({...yt,channel:'abcdef12_34'},false,fetcher)).toBeNull();
+  expect(await discoverChatterinoCatalog(async()=>Response.json({service:'chatterino7-v1',version:1,transport:'sse',readOnly:true,catalogEnabled:true,channels:[],publicChannels:['youtube:@creator','youtube:AbcdEF12_34','tiktok:room.name']}))).toEqual({catalogEnabled:true,channels:[{platform:'youtube',channel:'@creator'},yt,{platform:'tiktok',channel:'room.name'}]});
+ });
  it('never starts direct chat while native is connected, and closes native before fallback',async()=>{
   vi.useFakeTimers();
   const status=vi.fn(),closed=vi.fn(),direct=vi.fn(()=>({dispose:vi.fn()}));

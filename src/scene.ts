@@ -39,7 +39,7 @@ export interface SceneItem<T> {
 }
 interface InternalItem<T> extends SceneItem<T> {
   element: HTMLElement;
-  timer: number;
+  expiresAt: number;
   dispose?: () => void;
   exit?: (done: () => void) => void | (() => void);
   exitCleanup?: () => void;
@@ -66,30 +66,85 @@ export function createScene<T>(options: SceneOptions<T>) {
   // events. Moderation and disposal must still be able to destroy them.
   const exiting = new Map<string, InternalItem<T>>();
   let disposed = false;
+  let nextTimer: number | null = null;
+  let scheduledAt = Infinity;
+  let earliest = Infinity;
+  let minimumDirty = false;
+  let batchDepth = 0;
+  let lastNow = -Infinity;
 
-  const remove = (id: string): boolean => {
+  const now = () => (lastNow = Math.max(lastNow, clock.now()));
+  const forgetDeadline = (item: InternalItem<T>) => {
+    if (item.expiresAt === earliest) minimumDirty = true;
+  };
+  const rememberDeadline = (item: InternalItem<T>) => {
+    earliest = Math.min(earliest, item.expiresAt);
+  };
+  // Admission/refresh never changes eviction order. Only rescan when a
+  // minimum is invalidated; ordinary later admissions keep the same handle.
+  const reschedule = () => {
+    if (batchDepth) return;
+    if (minimumDirty) {
+      earliest = Infinity;
+      for (const item of active.values()) rememberDeadline(item);
+      minimumDirty = false;
+    }
+    if (nextTimer !== null && !disposed && scheduledAt === earliest) return;
+    if (nextTimer !== null) clock.clearTimeout(nextTimer);
+    nextTimer = null;
+    scheduledAt = Infinity;
+    if (disposed || earliest === Infinity) return;
+    scheduledAt = earliest;
+    nextTimer = clock.setTimeout(() => {
+      nextTimer = null;
+      scheduledAt = Infinity;
+      batch(() => {
+        const deadline = now();
+        // Snapshot due identities: exit/dispose callbacks may synchronously
+        // moderate, refresh or admit other items.
+        const due = [...active.values()].filter(item => item.expiresAt <= deadline);
+        due.sort((a, b) => a.expiresAt - b.expiresAt);
+        for (const item of due) {
+          if (active.get(item.id) === item && item.expiresAt <= deadline) expire(item.id);
+        }
+      });
+    }, Math.max(0, Math.ceil(earliest - now())));
+  };
+  const batch = <R>(run: () => R): R => {
+    batchDepth++;
+    try { return run(); }
+    finally { batchDepth--; reschedule(); }
+  };
+
+  let fragment:DocumentFragment|undefined;
+  let domChanged=false;
+  const beforeDomChange=()=>{
+    if(!fragment||!domChanged)options.beforeDomChange?.();
+    if(fragment)domChanged=true;
+  };
+  const afterDomChange=()=>{if(!fragment)options.afterDomChange?.();};
+  const remove = (id: string): boolean => batch(() => {
     const item = active.get(id) ?? exiting.get(id);
     if (!item) return false;
-    active.delete(id);
+    if (active.delete(id)) forgetDeadline(item);
     exiting.delete(id);
-    clock.clearTimeout(item.timer);
     item.exitCleanup?.();
-    options.beforeDomChange?.();
+    beforeDomChange();
     item.element.remove();
-    options.afterDomChange?.();
+    afterDomChange();
     item.dispose?.();
     return true;
-  };
+  });
   const expire = (id: string): void => {
     const item = active.get(id);
     if (!item) return;
     if (!item.exit) { remove(id); return; }
     active.delete(id);
-    clock.clearTimeout(item.timer);
+    forgetDeadline(item);
     exiting.set(id, item);
-    const cleanup = item.exit(() => { remove(id); });
+    const cleanup = item.exit(() => { if (exiting.get(id) === item) remove(id); });
     // An exit callback may finish synchronously (e.g. reduced motion).
-    if (exiting.has(id)) {
+    if (exiting.get(id) === item) {
       if (cleanup) item.exitCleanup = cleanup;
     } else cleanup?.();
     // Never let exit animations create an unbounded second queue.
@@ -115,31 +170,58 @@ export function createScene<T>(options: SceneOptions<T>) {
       remove(oldest);
     }
   };
-  return {
+  const scene = {
     emit(event: { id: string; value: T }): boolean {
-      if (disposed || !event.id || active.has(event.id) || exiting.has(event.id)) return false;
-      if (active.size >= config.maxActive) {
-        if (config.overflow === 'drop-new') return false;
-        const oldest = active.keys().next().value;
-        if (oldest !== undefined) retireOverflow(oldest);
-      }
-      const view = options.render(event.value, event.id);
-      const enteredAt = clock.now();
-      options.beforeDomChange?.();
-      options.root.append(view.element);
-      options.afterDomChange?.();
-      const timer = clock.setTimeout(() => { expire(event.id); }, config.ttlMs);
-      active.set(event.id, { ...event, ...view, enteredAt, timer });
-      return true;
+      return batch(() => {
+        if (disposed || !event.id || active.has(event.id) || exiting.has(event.id)) return false;
+        if (active.size >= config.maxActive) {
+          if (config.overflow === 'drop-new') return false;
+          const oldest = active.keys().next().value;
+          if (oldest !== undefined) retireOverflow(oldest);
+        }
+        const view = options.render(event.value, event.id);
+        const enteredAt = now();
+        beforeDomChange();
+        (fragment??options.root).append(view.element);
+        afterDomChange();
+        const item = { ...event, ...view, enteredAt, expiresAt: now() + config.ttlMs };
+        active.set(event.id, item);
+        rememberDeadline(item);
+        return true;
+      });
+    },
+    /** The caller has already bounded the pending admissions to capacity.
+     * Preserve mounted exits, but attach surviving new elements together. */
+    emitMany(entries:readonly {id:string;value:T}[]):{id:string;value:T}[] {
+      if(!entries.length||disposed)return [];
+      if(fragment)return entries.filter(entry=>scene.emit(entry));
+      const admitted:{id:string;value:T}[]=[];
+      return batch(()=>{
+        const next=options.root.ownerDocument.createDocumentFragment();
+        fragment=next;domChanged=false;
+        try {
+          for(const entry of entries)if(scene.emit(entry))admitted.push(entry);
+        } finally {
+          fragment=undefined;
+          if(next.childNodes.length)options.root.append(next);
+          if(domChanged)options.afterDomChange?.();
+          domChanged=false;
+        }
+        return admitted;
+      });
     },
     remove,
+    hasAny(id:string):boolean {return active.has(id)||exiting.has(id);},
+    activeCount():number {return active.size;},
     /** Immediate moderation of live AND already-retiring items. */
     removeMatching(matches: (item: SceneItem<T>) => boolean): number {
-      let count = 0;
-      for (const item of [...active.values(), ...exiting.values()]) {
-        if (matches(item) && remove(item.id)) count++;
-      }
-      return count;
+      return batch(() => {
+        let count = 0;
+        for (const item of [...active.values(), ...exiting.values()]) {
+          if (matches(item) && remove(item.id)) count++;
+        }
+        return count;
+      });
     },
     has(id:string):boolean { return active.has(id); },
     /** Refresh lifetime and/or move the existing live element to newest. */
@@ -148,14 +230,16 @@ export function createScene<T>(options: SceneOptions<T>) {
       const item=active.get(id);
       if(!item)return false;
       if(settings.refresh){
-        clock.clearTimeout(item.timer);
-        item.timer=clock.setTimeout(()=>expire(id),config.ttlMs);
+        forgetDeadline(item);
+        item.expiresAt=now()+config.ttlMs;
+        rememberDeadline(item);
+        reschedule();
       }
       if(settings.bump){
-        options.beforeDomChange?.();
+        beforeDomChange();
         active.delete(id);active.set(id,item);
         options.root.append(item.element);
-        options.afterDomChange?.();
+        afterDomChange();
       }
       return true;
     },
@@ -167,13 +251,13 @@ export function createScene<T>(options: SceneOptions<T>) {
       edit(item.value,item.element);
       return true;
     },
-    clear(): void { for (const id of [...active.keys(), ...exiting.keys()]) remove(id); },
+    clear(): void { batch(() => { for (const id of [...active.keys(), ...exiting.keys()]) remove(id); }); },
     configure(patch: Partial<SceneConfig>): void {
       if (disposed) return;
       const next = { ...config, ...patch };
       check(next);
       config = next;
-      trim();
+      batch(trim);
     },
     config(): SceneConfig { return { ...config }; },
     snapshot(): SceneItem<T>[] {
@@ -182,8 +266,9 @@ export function createScene<T>(options: SceneOptions<T>) {
     dispose(): void {
       if (disposed) return;
       disposed = true;
-      for (const id of [...active.keys(), ...exiting.keys()]) remove(id);
+      batch(() => { for (const id of [...active.keys(), ...exiting.keys()]) remove(id); });
     },
   };
+  return scene;
 }
 export type OverlayScene<T> = ReturnType<typeof createScene<T>>;

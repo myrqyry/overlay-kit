@@ -46,9 +46,11 @@ try{
  assert.equal(result.voices[0].state,'running');assert.ok(result.voices[0].peak>.05&&result.voices[0].peak<=.8);
  assert.ok(result.voices[0].duration<1);
  const frame=page.frameLocator('#events-preview');
+ await page.locator('#inspector-test').click();
  await page.locator('#send-sample').click();
  await page.waitForTimeout(800);
  assert.equal(await frame.locator('body').evaluate(()=>window.audioProbe.contexts),0);
+ await page.locator('#inspector-design').click();
  await page.locator('#opt-eventSound').selectOption('off');
  await page.locator('#event-audition').click();
  await page.locator('#event-audition-status').getByText('Muted by sound or volume setting',{exact:true}).waitFor();

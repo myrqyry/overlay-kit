@@ -69,3 +69,7 @@ coalescing and stopping with an in-flight relay write, response validation,
 and scoped deletion. All 799 tests across 153 files passed; typecheck,
 Pages/normal/portable builds and both existing live browser profile smokes
 passed. No new dependency, native process or deployment.
+
+## Optional local OBS program-scene profiles
+
+The local relay can select an existing named profile according to the active OBS program scene. This is an explicitly enabled host configuration and requires `obsScene=1` on each local stable source URL; ordinary local and browser-only profiles remain unchanged. See [local OBS scene-aware profiles](obs-scenes.md) for mapping, pause behavior and setup.

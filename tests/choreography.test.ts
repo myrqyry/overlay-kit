@@ -75,3 +75,64 @@ it('uses the existing event audio owner only when idle and enabled',async()=>{
   overlay.resume();overlay.configure({sound:'off'});expect(overlay.playCueChime()).toBe(false);
  }finally{overlay.dispose();}
 });
+it('transports only validated optional chimes and uses the existing idle Events audio owner',async()=>{
+ const {createEventOverlay}=await import('../src/events');
+ vi.useFakeTimers();vi.setSystemTime(10000);
+ const heard:unknown[]=[];
+ const wall=createChoreographyBus({...scope,view:'wall'},()=>{},Channel);
+ const follower=createChoreographyBus({...scope,view:'events'},c=>heard.push(c),Channel);
+ const wire=new Channel(follower.channelName);
+ const audio={play:vi.fn(()=> 'played' as const),audition:vi.fn(async()=> 'played' as const),unlock:vi.fn(async()=>true),stop:vi.fn(),dispose:vi.fn()};
+ const o=createEventOverlay(document.createElement('div'),{audio,sound:'off',volume:25});
+ try{
+  expect(wall.publish('twitch:garden','command:sound','command',{...cue,sound:'marimba'})).toBe(true);
+  expect(heard[0]).toMatchObject({sound:'marimba'});
+  vi.advanceTimersByTime(300);
+  wire.postMessage({type:'cue',version:1,room:'twitch:garden',id:'bad',kind:'command',key:'!hype',effect:'pulse',startedAt:10000,durationMs:6000,sound:'https://invalid'});
+  expect(heard).toHaveLength(1);
+  expect(o.playCueChime('marimba')).toBe(true);expect(audio.play).toHaveBeenCalledWith('marimba',25);
+  expect(o.playCueChime('off')).toBe(false);
+  o.receive({schemaVersion:1,producer:'chatbus',source:{platform:'twitch',channelName:'garden',origin:'live'},event:{type:'raid',id:'raid',occurredAtMs:10000,receivedAtMs:10000},measurements:{count:20}});
+  expect(o.playCueChime('marimba')).toBe(false);
+ }finally{o.dispose();wall.dispose();follower.dispose();wire.close();vi.useRealTimers();}
+});
+it('protects coordinated deadlines, allows immediate higher priority, and rejects invalid wire priorities',()=>{
+ vi.useFakeTimers();vi.setSystemTime(10000);
+ const seen:unknown[]=[];
+ const chat=createChoreographyBus({...scope,view:'chat'},c=>seen.push(c),Channel);
+ const wire=new Channel(chat.channelName);
+ const packet={type:'cue',version:1,room:'twitch:garden',effect:'confetti',durationMs:4000};
+ const send=(id:string,kind:string,key:string,priority?:number)=>wire.postMessage({...packet,id,kind,key,startedAt:Date.now(),...(priority!==undefined?{priority}:{})});
+ try{
+  send('a','command','!hype',1);expect(seen.at(-1)).toMatchObject({priority:1});
+  vi.advanceTimersByTime(10);
+  send('raid','event','raid',3);expect(seen.at(-1)).toMatchObject({key:'raid',priority:3});
+  vi.advanceTimersByTime(250);
+  const before=seen.length;
+  send('b','command','!hype',1);send('c','chorus','chorus',2);send('bad','command','!hype',3);
+  expect(seen).toHaveLength(before);
+  vi.advanceTimersByTime(3750);expect(seen.at(-1)).toBeNull();
+  send('b','command','!hype',1);expect(seen.at(-1)).toBeNull(); // no replay
+  send('fresh','command','!hype');expect(seen.at(-1)).toMatchObject({key:'!hype'});
+ }finally{chat.dispose();wire.close();expect(vi.getTimerCount()).toBe(0);vi.useRealTimers();}
+});
+
+it('accepts priority-two TikTok activity only for a TikTok room and protects provider celebrations',()=>{
+ vi.useFakeTimers();vi.setSystemTime(10000);
+ const received:unknown[]=[];
+ const s={...scope,rooms:['tiktok:garden','twitch:garden']};
+ const wall=createChoreographyBus({...s,view:'wall'},()=>{},Channel);
+ const chat=createChoreographyBus({...s,view:'chat'},c=>received.push(c),Channel);
+ try{
+  const activity={...cue,key:'tiktok-like',priority:2 as const};
+  expect(wall.publish('twitch:garden','fake','event',activity)).toBe(false);
+  expect(wall.publish('tiktok:garden','like','event',activity)).toBe(true);
+  expect(received.at(-1)).toMatchObject({key:'tiktok-like',priority:2});
+  expect(wall.publish('twitch:garden','raid','event',{...cue,key:'raid',priority:3})).toBe(true);
+  expect(received.at(-1)).toMatchObject({key:'raid',priority:3});
+  vi.advanceTimersByTime(300);
+  expect(wall.publish('tiktok:garden','like2','event',activity)).toBe(true);
+  expect(received.at(-1)).toMatchObject({key:'raid'});
+  expect(wall.publish('tiktok:garden','bad','event',{...activity,priority:3})).toBe(false);
+ }finally{wall.dispose();chat.dispose();vi.useRealTimers();}
+});

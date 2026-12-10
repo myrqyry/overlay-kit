@@ -72,6 +72,7 @@ try{
  assert.equal(new URL(await studio.locator('#avatars-url').evaluate(e=>e.href)).searchParams.get('avatarSocialCelebrations'),'1');
  // Studio fixture is isolated; use a synthetic source preview, not the live fixture.
  await studio.bringToFront();await studio.locator('#avatars-preview').scrollIntoViewIfNeeded();
+ await studio.locator('#inspector-test').click();
  await studio.locator('#send-avatar-celebration').click();
  await studio.waitForFunction(()=>document.querySelector('#avatars-preview').contentWindow.sparkStarts>=1,null,{timeout:5000});
  assert.deepEqual(errors,[]);

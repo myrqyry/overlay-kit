@@ -21,6 +21,7 @@ export function connectBrowserLiveSource(
  youtubeApiKeyOverride?:string,
  twitch?:TwitchWorkerCredential,
  onAuthorizationLost?:()=>void,
+ needsCosmetics:()=>boolean=()=>true,
 ){
  const youtubeApiKey=selection.platform==='youtube'?(youtubeApiKeyOverride??readBrowserYouTubeApiKey()):undefined;
  if(selection.platform==='youtube'&&!source&&!youtubeApiKey){
@@ -48,7 +49,7 @@ export function connectBrowserLiveSource(
   }
  },source?()=>createTwitchBadgeCatalog(async()=>[]):createTwitchBadgeCatalog,
  source?undefined:createUserCosmeticsResolver,source?()=>createKickBadgeCatalog(async()=>({})):()=>createKickBadgeCatalog(undefined,loadBrowserKickRoles),
- source?undefined:loadTwitchSourcePortrait,source?undefined:fetchKickUserAvatar,source?undefined:fetchTwitchUserAvatar);
+ source?undefined:loadTwitchSourcePortrait,source?undefined:fetchKickUserAvatar,source?undefined:fetchTwitchUserAvatar,needsCosmetics);
  const dispose=()=>{if(disposed)return;disposed=true;mixer.close();};
  if(selection.platform!=='youtube'&&!supportsBrowserPublicChat(selection.platform)){
   onStatus?.({platform:selection.platform,channel:selection.channel,state:'error',emotes:'idle',badges:'idle',error:'This provider requires a local relay'});

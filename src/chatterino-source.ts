@@ -1,3 +1,5 @@
+import {nativeScope,parseNativeScope} from './native-chat-scope';
+import {parseAudienceEnvelope} from './audience-envelope';
 import type {ChatEvent,SocialSignalV1,NamePaint} from '@myrqyry/chatbus';
 import {fromChatbusEvent,fromChatbusSignal,type OverlayLiveEvent} from './live';
 import {projectNamePaint} from './chatbus';
@@ -11,12 +13,19 @@ export function readChatterinoEndpoint(hash:string):string|null|undefined {
  const params=new URLSearchParams(hash.startsWith('#')?hash.slice(1):hash);
  if(!params.has('chatterino'))return undefined;
  const values=params.getAll('chatterino');
- if(values.length!==1||values[0]!.length>256)return null;
+ if(values.length!==1||values[0]!.length>2048)return null;
  try{
   const url=new URL(values[0]!);
   if(url.protocol!=='http:'||url.hostname!=='127.0.0.1'||url.username||url.password||
      !url.port||Number(url.port)<1024||url.pathname!=='/events'||url.hash||
-     [...url.searchParams.keys()].length!==1||! /^[a-f0-9]{64}$/.test(url.searchParams.get('token')??''))return null;
+     url.searchParams.getAll('token').length!==1||! /^[a-f0-9]{64}$/.test(url.searchParams.get('token')??''))return null;
+  const keys=[...url.searchParams.keys()];
+  if(keys.some(k=>k!=='token'&&k!=='channels')||url.searchParams.getAll('channels').length>1)return null;
+  if(url.searchParams.has('channels')){
+   const scopes=url.searchParams.get('channels')!.split(',');
+   if(scopes.length<2||scopes.length>8||new Set(scopes).size!==scopes.length||
+      scopes.some(scope=>!parseNativeScope(scope)))return null;
+  }
   return url.href;
  }catch{return null;}
 }
@@ -26,7 +35,7 @@ const time=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)
 const image=(v:unknown):v is string=>{
  if(!text(v,2048))return false;
  try{const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password&&!u.search&&!u.hash&&!u.port&&
- (u.hostname==='d3aqoihi2n8ty8.cloudfront.net'&&u.pathname.startsWith('/actions/')||['jtvnw.net','twitchcdn.net','7tv.app','7tv.io','betterttv.net','frankerfacez.com','kick.com','kickcdn.com','twimg.com']
+ (u.hostname==='d3aqoihi2n8ty8.cloudfront.net'&&u.pathname.startsWith('/actions/')||['yt3.ggpht.com','yt4.ggpht.com','yt3.googleusercontent.com'].includes(u.hostname)||['jtvnw.net','twitchcdn.net','7tv.app','7tv.io','betterttv.net','frankerfacez.com','kick.com','kickcdn.com','twimg.com','tiktokcdn.com','tiktokcdn-us.com','tiktokcdn-eu.com','byteoversea.com','ibytedtos.com','muscdn.com','byteimg.com']
  .some(s=>u.hostname===s||u.hostname.endsWith('.'+s)));}catch{return false;}
 };
 const paintColor=(v:unknown):boolean=>typeof v==='number'&&Number.isInteger(v)&&v>=-0x80000000&&v<=0xffffffff;
@@ -67,7 +76,7 @@ const emote=(v:unknown):boolean=>{
  const a=record(v);return !!a&&text(a.id,2048)&&!!a.id&&text(a.code,256)&&!!a.code&&image(a.url)&&
  (a.modifierFlags===undefined||(a.provider==='ffz'&&time(a.modifierFlags)&&a.modifierFlags<=0xffffffff))&&
  (a.modifier===undefined||(a.provider==='ffz'&&['hidden','overlay'].includes(String(a.modifier))))&&
- images(a.images)&&(a.altUrls===undefined||(Array.isArray(a.altUrls)&&a.altUrls.length<=8&&a.altUrls.every(image)))&&typeof a.zeroWidth==='boolean'&&['twitch','kick','7tv','bttv','ffz','emoji','custom'].includes(String(a.provider));
+ images(a.images)&&(a.altUrls===undefined||(Array.isArray(a.altUrls)&&a.altUrls.length<=8&&a.altUrls.every(image)))&&typeof a.zeroWidth==='boolean'&&['twitch','kick','youtube','tiktok','7tv','bttv','ffz','emoji','custom'].includes(String(a.provider));
 };
 function validMessage(v:unknown,selection:ViewerSource):boolean{
  const m=record(v);if(!m||!text(m.id,256)||!m.id||m.platform!==selection.platform||
@@ -94,7 +103,7 @@ function validMessage(v:unknown,selection:ViewerSource):boolean{
  * Scope all message and moderation IDs to the explicitly selected room. */
 export function projectChatterinoEvent(data:string,selection:ViewerSource):
  {event:OverlayLiveEvent|null;signal:SocialSignalV1|null}|null{
- if(data.length>65536||!['twitch','kick'].includes(selection.platform))return null;
+ if(data.length>65536||nativeScope(selection)!==selection.platform+':'+selection.channel)return null;
  try{
   const value=record(JSON.parse(data));
   if(!value||value.platform!==selection.platform||value.channelName!==selection.channel||
@@ -102,8 +111,11 @@ export function projectChatterinoEvent(data:string,selection:ViewerSource):
   const dataFields=record(value.data);
   const actor=record(value.user);
   if(value.user!==undefined&&(!actor||actor.platform!==selection.platform||!text(actor.username,100)||!actor.username))return null;
+  const publicProvider=selection.platform==='youtube'||selection.platform==='tiktok';
+  const paid=selection.platform==='youtube'&&value.type==='donation'&&dataFields?.kind==='super-chat'&&text(dataFields.formattedAmount,64)&&!!dataFields.formattedAmount;
+  if(publicProvider&&!['message','donation','follow','message-delete','system'].includes(String(value.type)))return null;
   if(value.type==='message'||value.message!==undefined){
-   if(!['message','cheer','subscription'].includes(String(value.type))||!validMessage(value.message,selection))return null;
+   if((!paid&&!['message','cheer','subscription'].includes(String(value.type)))||!validMessage(value.message,selection))return null;
    const message=record(value.message)!;
    const fragments=message.fragments as Record<string,unknown>[];
    const cheers=fragments.filter(f=>f.type==='cheermote');
@@ -118,7 +130,14 @@ export function projectChatterinoEvent(data:string,selection:ViewerSource):
    if(!dataFields||(dataFields.streamId!==undefined&&!text(dataFields.streamId,128))||(dataFields.title!==undefined&&!text(dataFields.title,200))||(dataFields.startedAt!==undefined&&!text(dataFields.startedAt,64)))return null;
   }else if(value.type==='donation'){
    const gift=record(dataFields?.kickGift);
-   if(selection.platform!=='kick'||!actor||!gift||!time(gift.amount)||gift.amount===0)return null;
+   if(!actor)return null;
+   if(selection.platform==='youtube'){
+    if(!['super-chat','super-sticker'].includes(String(dataFields?.kind))||!text(dataFields?.formattedAmount,64)||!dataFields.formattedAmount)return null;
+   }else if(selection.platform==='tiktok'){
+    if(!text(dataFields?.giftName,128)||!dataFields.giftName||!time(dataFields.count)||dataFields.count<1||dataFields.count>1000000)return null;
+   }else if(selection.platform!=='kick'||!gift||!time(gift.amount)||gift.amount===0)return null;
+  }else if(value.type==='follow'){
+   if(selection.platform!=='tiktok'||!actor)return null;
   }else if(value.type==='reward-redemption'){
    const reward=record(dataFields?.reward);
    if(!actor||!reward||!text(reward.title,100)||!reward.title||
@@ -134,7 +153,10 @@ export function projectChatterinoEvent(data:string,selection:ViewerSource):
   }else if(value.type==='user-timeout'||value.type==='user-ban'){
    const name=record(value.user)?.username;if(!text(name,100)||!name)return null;
   }else if(value.type==='system'){
-   if(dataFields?.kind==='identity-update'){
+   if(publicProvider&&!['chat-clear-user','overlay-clear'].includes(String(dataFields?.kind)))return null;
+   if(dataFields?.kind==='chat-clear-user'){
+    if(!publicProvider||!text(dataFields.targetUserId,128)||!dataFields.targetUserId||value.user!==undefined)return null;
+   }else if(dataFields?.kind==='identity-update'){
     const id=dataFields.messageId;
     if(!text(id,256)||!id||id.startsWith('automod_')||value.message!==undefined||value.user!==undefined)return null;
     if(dataFields.namePaint===null)return {event:{type:'identity',messageId:selection.platform+':'+selection.channel+':'+id,namePaint:null},signal:null};
@@ -143,10 +165,10 @@ export function projectChatterinoEvent(data:string,selection:ViewerSource):
     return {event:{type:'identity',messageId:selection.platform+':'+selection.channel+':'+id,namePaint:paint},signal:null};
    }
    if(dataFields?.kind==='overlay-clear')return {event:{type:'clear',sourceId:selection.platform+':'+selection.channel},signal:null};
-   if(!['chat-clear','host','user-unbanned'].includes(String(dataFields?.kind)))return null;
+   if(!['chat-clear','chat-clear-user','host','user-unbanned'].includes(String(dataFields?.kind)))return null;
   }else return null;
   const raw=value as unknown as ChatEvent;
-  let event=fromChatbusEvent(raw);
+  let event=fromChatbusEvent(paid&&raw.message?{...raw,type:'message'}:raw);
   const key=selection.platform+':'+selection.channel;
   if(event?.type==='message')event={type:'message',message:{...event.message,id:key+':'+event.message.id,sourceId:key}};
   else if(event?.type==='delete')event={...event,messageId:key+':'+event.messageId};
@@ -161,12 +183,20 @@ export function connectChatterinoSource(endpoint:string,selection:ViewerSource,
   platform:selection.platform,channel:selection.channel,state,emotes:'idle',badges:'idle',error});
  let closed=false,connected=false;
  const safe=readChatterinoEndpoint('#chatterino='+encodeURIComponent(endpoint));
- if(!safe||!['twitch','kick'].includes(selection.platform)){
+ const scope=nativeScope(selection);
+ if(!safe||!scope||scope!==selection.platform+':'+selection.channel){
   status('error','Invalid native Chatterino source');return {dispose(){}};
  }
  status('connecting');
  let stream:EventSource;
- try{const scoped=new URL(safe);scoped.searchParams.set("channel",selection.platform+":"+selection.channel.toLowerCase());stream=new EventSource(scoped.href);}catch{status('error','Could not open local Chatterino event stream');return {dispose(){}};}
+ try{
+  const scoped=new URL(safe);
+  const grant=scoped.searchParams.get('channels');
+  if(grant!==null&&!grant.split(',').includes(scope)){
+   status('error','Channel is outside the native Chatterino grant');return {dispose(){}};
+  }
+  scoped.searchParams.set("channel",scope);stream=new EventSource(scoped.href);
+ }catch{status('error','Could not open local Chatterino event stream');return {dispose(){}};}
  stream.onopen=()=>{if(!closed){connected=true;status('connected');}};
  stream.onmessage=(packet)=>{
   if(closed||typeof packet.data!=='string')return;
@@ -176,6 +206,43 @@ export function connectChatterinoSource(endpoint:string,selection:ViewerSource,
   if(parsed.event)onEvent(parsed.event);
   if(parsed.signal)onSignal?.(parsed.signal);
  };
+ // Recovered chat is presentation-only: never re-run chat commands or
+ // social alert automation for events from a disconnected interval.
+ const replay=(packet:MessageEvent)=>{
+  if(closed||typeof packet.data!=='string')return;
+  const parsed=projectChatterinoEvent(packet.data,selection);
+  if(parsed?.event?.type==='message')onEvent({...parsed.event,replay:true});
+ };
+ const gap=()=>{
+  if(!closed)onEvent({type:'clear',sourceId:selection.platform+':'+selection.channel});
+ };
+ // State snapshots are observed provider evidence, not new broadcast
+ // transitions. Keep them out of chat and live alert/command automation.
+ const state=(packet:MessageEvent)=>{
+  if(closed||typeof packet.data!=='string'||packet.data.length>4096)return;
+  try{
+   const raw=record(JSON.parse(packet.data));
+   if(!raw||raw.platform!==selection.platform||raw.channelName!==selection.channel||
+      raw.origin!=='live'||!time(raw.timestamp)||raw.message!==undefined||raw.user!==undefined)return;
+   if(raw.type==='system'&&record(raw.data)?.kind==='state-invalidated'){
+    onSignal?.({schemaVersion:1,producer:'chatbus',source:{platform:selection.platform,channelName:selection.channel,origin:'replay'},
+      event:{type:'broadcast-state-reset',occurredAtMs:raw.timestamp,receivedAtMs:Date.now()}});
+    return;
+   }
+   if(!['stream-online','stream-offline','room-state','message-pin','message-unpin'].includes(String(raw.type)))return;
+   const parsed=projectChatterinoEvent(packet.data,selection);
+   if(parsed?.signal&&!parsed.event)onSignal?.({...parsed.signal,source:{...parsed.signal.source,origin:'replay'}});
+  }catch{/* malformed observation */}
+ };
+ const audience=(packet:MessageEvent)=>{
+  if(closed||typeof packet.data!=='string')return;
+  const envelope=parseAudienceEnvelope(packet.data,selection.platform+':'+selection.channel);
+  if(envelope)onEvent({type:'audience',envelope});
+ };
+ stream.addEventListener('synapse-audience-v1',audience);
+ stream.addEventListener('bridge-state',state);
+ stream.addEventListener('bridge-replay',replay);
+ stream.addEventListener('bridge-gap',gap);
  stream.onerror=()=>{if(!closed){connected=false;status('reconnecting','Waiting for the local Chatterino event stream');}};
- return {dispose(){if(closed)return;closed=true;stream.onopen=stream.onmessage=stream.onerror=null;stream.close();}};
+ return {dispose(){if(closed)return;closed=true;stream.onopen=stream.onmessage=stream.onerror=null;stream.removeEventListener('bridge-replay',replay);stream.removeEventListener('bridge-gap',gap);stream.removeEventListener('bridge-state',state);stream.removeEventListener('synapse-audience-v1',audience);stream.close();}};
 }

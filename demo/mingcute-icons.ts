@@ -2,7 +2,7 @@ import {renderIconBody,type IconDefinition} from '@mingcute/icons';
 import {
   BadgeIcon,BellRingingIcon,Chat3Icon,Copy2Icon,DashboardIcon,Delete2Icon,Emoji2Icon,ExternalLinkIcon,
   EyeIcon,FileExportIcon,FileImportIcon,FolderOpenIcon,FontIcon,GiftIcon,GridIcon,Group3Icon,
-  LayoutIcon,LinkIcon,LiveIcon,Magic1Icon,MoveIcon,PaletteIcon,ProfileIcon,RefreshAnticlockwise1Icon,RestoreIcon,
+  LayoutIcon,LinkIcon,LiveIcon,LockIcon,UnlockIcon,Magic1Icon,MoveIcon,PaletteIcon,ProfileIcon,RefreshAnticlockwise1Icon,RestoreIcon,
   SaveIcon,SearchIcon,Settings3Icon,ShieldIcon,SignalIcon,Sparkles2Icon,StarIcon,TextIcon,
   UnlinkIcon,User1Icon,
 } from '@mingcute/icons/core-regular';
@@ -20,6 +20,8 @@ const ICONS={
   external:ExternalLinkIcon,
   settings:Settings3Icon,
   link:LinkIcon,
+  lock:LockIcon,
+  unlock:UnlockIcon,
   unlink:UnlinkIcon,
   emoji:Emoji2Icon,
   chat:Chat3Icon,
