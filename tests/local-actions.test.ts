@@ -44,3 +44,9 @@ it('delivers only to explicitly subscribed local sources; never stores commands 
   expect((await post({...action,action:'bogus'})).status).toBe(400);
  }finally{await Promise.all(readers.map(r=>r.cancel()));await host.close();}
 });
+it('accepts only fixed Playalong visual reactions on wall targets',()=>{
+ expect(normalizeLocalAction({view:'wall',target:'main',action:'playalong-reaction',key:'heart'})).toEqual({view:'wall',target:'main',action:'playalong-reaction',key:'heart'});
+ expect(normalizeLocalAction({view:'chat',target:'main',action:'playalong-reaction',key:'heart'})).toBeNull();
+ expect(normalizeLocalAction({view:'wall',target:'main',action:'playalong-reaction',key:'clear'})).toBeNull();
+ expect(normalizeLocalAction({view:'wall',target:'main',action:'playalong-reaction',key:'https://example.org'})).toBeNull();
+});

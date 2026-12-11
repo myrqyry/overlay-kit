@@ -1,6 +1,6 @@
 import {profileKey} from './source-profiles';
 import type {OverlayEditorView} from './options';
-export type LocalActionName='pause'|'resume'|'skip'|'replay'|'clear'|'mute'|'unmute'|'test-command'|'test-event';
+export type LocalActionName='pause'|'resume'|'skip'|'replay'|'clear'|'mute'|'unmute'|'test-command'|'test-event'|'playalong-reaction';
 export type LocalAction={view:OverlayEditorView;target:string;action:LocalActionName;key?:string};
 export function normalizeLocalAction(value:unknown):LocalAction|null{
  if(!value||typeof value!=='object'||Array.isArray(value))return null;
@@ -9,6 +9,10 @@ export function normalizeLocalAction(value:unknown):LocalAction|null{
  const view=p.view as OverlayEditorView,action=p.action;
  if(typeof action!=='string')return null;
  const events=view==='events',triggers=view==='chat'||view==='wall';
+ if(action==='playalong-reaction'){
+  if(view!=='wall'||typeof p.key!=='string'||!['heart','spark','bounce'].includes(p.key))return null;
+  return {view,target:p.target as string,action,key:p.key};
+ }
  if(action==='test-command'||action==='test-event'){
   if(!triggers||typeof p.key!=='string'||!(action==='test-command'?/^![a-z][a-z0-9_-]{0,23}$/:/^(?:[a-z-]{1,32}|reward-redemption:[A-Za-z0-9_-]{1,128}|chorus:(?:[2-9]|1[0-9]|20))$/).test(p.key))return null;
   return {view,target:p.target as string,action,key:p.key};

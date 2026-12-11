@@ -469,6 +469,8 @@ Events sources can optionally display staff-authored `!pin text` / `!unpin` anno
 
 ### Local control dock
 
+Optional local Playalong reactions can render heart, spark or bounce artwork in explicitly enabled Emote Wall sources. See [the local action protocol](docs/local-actions.md#playalong-reactions).
+
 Opt into a named local source target and control alert playback, audio mute, overlay clearing and configured trigger tests from an OBS custom dock or local HTTP buttons. See [local action protocol](docs/local-actions.md).
 
 ### Extended trigger recipes

@@ -4,6 +4,7 @@ import {createAudienceGlow} from '../src/audience-envelope';
 import {createLookReveal} from '../src/look-reveal';
 import {parentPortableStageTransport} from '../src/portable-stage-transport';
 import {createPlaybackHolds,subscribeLocalActions} from '../src/local-actions';
+import {playalongReaction} from '../src/playalong-reaction';
 import {subscribeObsSceneProfile} from '../src/obs-scene-profile';
 import {projectTriggerAppearance} from '../src/trigger-appearance';
 import {createEventChimes,type EventChimes} from '../src/event-chimes';
@@ -670,6 +671,12 @@ if(!managed&&!preview&&!portable&&import.meta.env.VITE_OVERLAY_BROWSER_ONLY!=='1
     consumer?.clear();chorus?.reset();triggerDirector?.clear();triggerPresentation?.show(null);followerPresentation?.show(null);chatAnnouncements?.clear();
     if(eventOverlay){eventOverlay.clear();playbackHolds?.restore();}
     break;
+   case 'playalong-reaction':{
+    if(!wallFeed||profileParams.get('playalong')!=='1')break;
+    const message=playalongReaction(action.key);
+    if(message)wallFeed.receive(filterEmoteArtwork(message,options[emoteSafetyKey]));
+    break;
+   }
    case 'test-command':case 'test-event':testTrigger(action.action==='test-command'?'command':'event',action.key);break;
   }
  },state=>{root.dataset.controlState=state;});
