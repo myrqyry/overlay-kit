@@ -29,22 +29,24 @@ export function createEmoteAtlasRenderer(options:{document:Document;assets:reado
   const groups=new Map<string,Group>();
   const active=new Set<Group>();
   let pixels=0,instances=0,pending:number|undefined,disposed=false,detach:(()=>void)|undefined;
-  for(const asset of options.assets.slice(0,MAX_ASSETS)){
+  const registerAsset=(asset:EmoteAtlasAsset,ownedBlob=false)=>{
+    if(disposed||groups.size>=MAX_ASSETS)return false;
     const atlas=parseEmoteAtlas(asset.manifest),image=asset.image;
     if(!atlas||typeof asset.sourceUrl!=='string'||!asset.sourceUrl||asset.sourceUrl.length>2048||
       groups.has(asset.sourceUrl)||!image.complete||image.naturalWidth!==atlas.width||image.naturalHeight!==atlas.height||
-      pixels+atlas.width*atlas.height>MAX_PIXELS)continue;
+      pixels+atlas.width*atlas.height>MAX_PIXELS)return false;
     let url:URL;
-    try{url=new URL(image.currentSrc||image.src,doc.baseURI);}catch{continue;}
-    if((url.protocol!=='http:'&&url.protocol!=='https:')||url.origin!==doc.location?.origin||url.username||url.password||
-      url.hash||url.href.length>2048)continue;
+    try{url=new URL(image.currentSrc||image.src,doc.baseURI);}catch{return false;}
+    if((url.protocol!=='http:'&&url.protocol!=='https:'&&!(ownedBlob&&url.protocol==='blob:'))||url.origin!==doc.location?.origin||url.username||url.password||
+      url.hash||url.href.length>2048)return false;
     let end=0;
     const ends=atlas.frames.map(f=>end+=f.durationMs);
     // GIF loop counts repeat after the initial pass; APNG/WebP count plays.
     const cycles=atlas.loop===0?Infinity:atlas.loop===null?1:atlas.loop+(atlas.sourceFormat==='GIF'?1:0);
     groups.set(asset.sourceUrl,{atlas,url:url.href,ends,cycles,start:0,sprites:new Set()});
-    pixels+=atlas.width*atlas.height;
-  }
+    pixels+=atlas.width*atlas.height;return true;
+  };
+  for(const asset of options.assets.slice(0,MAX_ASSETS))registerAsset(asset);
   let reduced=prefersReducedMotion(win);
   const position=(sprite:Sprite,group:Group,index:number)=>{
     if(sprite.last===index)return;
@@ -102,7 +104,7 @@ export function createEmoteAtlasRenderer(options:{document:Document;assets:reado
       else sync(clock.now());
     }};
   };
-  return {renderArtwork,dispose(){
+  return {renderArtwork,registerAsset,dispose(){
     if(disposed)return;disposed=true;cancel();detach?.();detach=undefined;
     for(const group of active)group.sprites.clear();
     active.clear();groups.clear();instances=0;

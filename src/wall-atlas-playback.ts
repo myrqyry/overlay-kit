@@ -1,3 +1,5 @@
+import {prepareBrowserHalfAtlas,type BrowserHalfAtlas} from './browser-half-frames';
+import {parseApprovedEmoteSource} from '@myrqyry/chatbus/browser';
 import type {OverlayOptions} from './options';
 import type {EmoteArtwork} from './chatbus';
 import {createEmoteArtwork} from './renderers';
@@ -13,11 +15,34 @@ function quality(settings:Settings):Quality{
 export function createWallAtlasPlayback(root:HTMLElement){
  const doc=root.ownerDocument,win=doc.defaultView;
  let current:Quality='original',generation=0,abort:AbortController|undefined;
+ const attempted=new Set<string>(),owned:BrowserHalfAtlas[]=[];
+ let queue:string[]=[],busy=false;
  let renderer:ReturnType<typeof createEmoteAtlasRenderer>|undefined,disposed=false;
  const local=doc.location?.protocol==='http:'&&doc.location.hostname==='127.0.0.1';
  const fallback=(art:EmoteArtwork,size:number)=>({element:createEmoteArtwork(art,size)});
  const setState=(state:string)=>{root.dataset.wallAtlasState=state;};
- const release=()=>{generation++;abort?.abort();abort=undefined;renderer?.dispose();renderer=undefined;};
+ const release=()=>{generation++;abort?.abort();abort=undefined;renderer?.dispose();renderer=undefined;
+  queue=[];attempted.clear();busy=false;delete root.dataset.wallAtlasPrepared;for(const asset of owned.splice(0))asset.dispose();
+ };
+ const pump=()=>{
+  if(busy||!queue.length||current!=='auto-half'||!abort||disposed)return;
+  const epoch=generation,source=queue.shift()!,controller=new AbortController(),parent=abort.signal;
+  const cancel=()=>controller.abort();parent.addEventListener('abort',cancel,{once:true});
+  busy=true;const timer=win!.setTimeout(cancel,8000);
+  void prepareBrowserHalfAtlas(doc,source,controller.signal).then(result=>{
+   if(disposed||epoch!==generation||controller.signal.aborted||!renderer?.registerAsset(result.asset,true)){result.dispose();return;}
+   owned.push(result);root.dataset.wallAtlasPrepared=String(owned.length);
+  }).catch(()=>{/* Preserve the original provider image on unsupported data or CORS. */}).finally(()=>{
+   win!.clearTimeout(timer);parent.removeEventListener('abort',cancel);
+   if(epoch===generation){busy=false;pump();}
+  });
+ };
+ const enqueue=(art:EmoteArtwork)=>{
+  if(current!=='auto-half'||!abort||art.animated!==true||art.overlays.length||art.modifiers.length||
+    art.provider==='unicode-emoji'||art.provider==='twitch-gif'||attempted.has(art.url)||attempted.size>=16)return;
+  const url=parseApprovedEmoteSource(art.url);if(!url||url.search)return;
+  attempted.add(art.url);queue.push(art.url);pump();
+ };
  async function load(mode:Quality,signal:AbortSignal,epoch:number){
   const response=await fetch('/api/emote-atlases',{signal,credentials:'same-origin',redirect:'error'});
   if(!response.ok)throw Error('Prepared cache unavailable');
@@ -53,7 +78,7 @@ export function createWallAtlasPlayback(root:HTMLElement){
   setState('ready');
  }
  return {
-  renderArtwork(art:EmoteArtwork,size:number){return renderer?.renderArtwork(art,size)??fallback(art,size);},
+  renderArtwork(art:EmoteArtwork,size:number){enqueue(art);return renderer?.renderArtwork(art,size)??fallback(art,size);},
   /** Return whether existing wall items must be retired before switching owners. */
   configure(settings:Settings,clear:()=>void){
    if(disposed)return;
@@ -61,6 +86,10 @@ export function createWallAtlasPlayback(root:HTMLElement){
    if(mode===current)return;
    clear();release();current=mode;
    if(mode==='original'){setState('original');return;}
+   if(mode==='auto-half'){
+    if(!win||typeof ImageDecoder==='undefined'||!globalThis.crypto?.subtle){setState('unavailable');return;}
+    abort=new AbortController();renderer=createEmoteAtlasRenderer({document:doc,assets:[]});setState('browser');return;
+   }
    if(!local||!win){setState('unavailable');return;}
    const controller=new AbortController();abort=controller;const epoch=generation;
    setState('loading');

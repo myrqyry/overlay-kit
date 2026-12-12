@@ -800,3 +800,33 @@ actual loopback host and opens production Wall and Studio pages:
 pnpm build
 pnpm exec tsx tests/manual/wall-atlas-cache-smoke.mts
 ```
+
+#### Browser half frames (optional)
+
+In Emote Wall → Artwork → Animation playback, **Browser half frames**
+(`wallAnimationQuality=auto-half`) prepares eligible, explicitly animated
+emotes directly in a compatible secure-context browser using WebCodecs
+ImageDecoder and a local canvas. No prepared cache or server is needed.
+The first appearance retains the original image; subsequent appearances
+can reuse the generated half-frame atlas and its shared animation phase.
+Alternate frames are retained and omitted durations merged, preserving
+the decoder's playback time. Prepared textures are limited to 64 pixels
+on the longest frame edge, so larger artwork may lose detail.
+
+This opt-in path accepts approved emote CDN URLs without query strings,
+with CORS-readable GIF, APNG or animated WebP bytes and no redirects.
+One preparation runs at a time, at most 16 distinct attempts per wall
+session, with a 2 MiB input budget, 512-pixel source dimensions,
+120 frames, 16 megapixels decoded source budget and eight-second
+cancellation deadline. Original playback remains available on unsupported
+browsers, missing animation evidence, CORS or decoding errors, layered
+or modified artwork, and incompatible effects. No proxy fallback is used.
+Generated object URLs are session-local and revoked when the mode changes
+or the wall is disposed; nothing is persisted or uploaded. This still
+decodes every source frame to recover its timing, and does not establish
+a measured CPU or GPU improvement.
+
+The production wall browser test supplies an APNG fixture through an
+approved CDN URL, verifies actual retained pixels, reuse and zero local
+cache requests. Real provider CORS, GIF/WebP runtime conversion, native
+OBS CEF and performance under live traffic are not yet qualified.
