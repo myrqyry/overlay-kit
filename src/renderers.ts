@@ -195,6 +195,7 @@ export interface ChatAppearance {
   lineHeight?: number;
   backgroundAlpha?: number;
   messageBackground?: 'theme' | 'user-color' | 'name-paint';
+  themeFrame?:import('./broadcast-frames').BroadcastFrame;
   /** Paint-only blur radius. Never applied to text, emotes or the outline. */
   messagePaintBlur?: number;
   messageOutline?: number;
@@ -1204,6 +1205,7 @@ function identityBackground(message:DisplayMessage,appearance:ChatAppearance,roo
   const style=appearance.stylePack??'plain';
   if(!['plain','paper','phosphor'].includes(style))return;
   const mode=root.dataset.messageBackground;
+  if(mode==='theme'&&appearance.themeFrame&&appearance.themeFrame!=='original')return;
   if(mode==='user-color')return safeColor(message.user.color);
   if(mode==='name-paint')return;
   if((appearance.stylePack??'plain')==='plain')return safeColor(appearance.themeBackground)??'#10121b';
@@ -1336,7 +1338,7 @@ export function updateChatVisualAppearance(root:HTMLElement,message:DisplayMessa
   if(changed.has('textColorSource'))setChatMessageTextColor(root,message,appearance);
   if(changed.has('badgeOrder')||changed.has('ffzBotPair'))setChatBadgeImages(root,message.user.badges,appearance,message.user.color);
   if(changed.has('platformStripe'))syncPlatformStripe(root,message,appearance);
-  if(has('identityContrast','stylePack','backgroundAlpha','background','messageBackground','messagePaintBlur','themeBackground'))syncChatIdentityContrast(root,message,appearance);
+  if(has('identityContrast','stylePack','backgroundAlpha','background','messageBackground','messagePaintBlur','themeBackground','themeFrame'))syncChatIdentityContrast(root,message,appearance);
   if(has('showReplies','showMessageTraits','showCheerBits'))syncChatMetadata(root,message,appearance);
   if(has('showChannel'))syncChatChannel(root,message,appearance);
   if(has('showTimestamp','timestampFormat','timestampLocale'))syncChatTimestamp(root,message,appearance);

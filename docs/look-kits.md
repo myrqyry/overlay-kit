@@ -1,8 +1,7 @@
 # Look Kits
 
 Open **Composite → Look Kits…**. Choose a curated look or capture the
-current appearance as a named custom kit. The dialog shows four layer
-summaries with palette swatches, material/typeface and movement.
+current appearance as a named custom kit. The dialog shows a visual gallery of built-in kits, plus four layer summaries with palette swatches, material/typeface and movement. Select a gallery tile (or use the existing menu), then preview or apply it. Each layer summary also has an Apply button for just that layer.
 Applying a kit commits the selected look across all four overlays,
 including currently disabled layers. Save captures the committed look,
 not an uncommitted inspector draft. Names are unique within the custom
@@ -15,6 +14,54 @@ monospace chat), and Daydream (lavender, ink-wash wall and calm motion).
 Chat uses its existing Classic renderer with palette, typography and
 motion controls: previously retired Paper and Phosphor chat styles
 remain retired. Events retain their existing supported material choices.
+
+## Retro broadcast collection
+
+Five additional coordinated looks combine local CSS framing with the
+existing palette, font, animation, avatar and wall options:
+
+| Look | Visual family |
+| --- | --- |
+| Memory Card | PS1-era RPG panels, inspired by [PSone.css](https://micah5.github.io/PSone.css/) |
+| Pixel Quest | 8-bit game interfaces, inspired by [NES.css](https://nostalgic-css.github.io/NES.css/) |
+| Classic Desktop | Beveled 1990s desktop controls, inspired by [98.css](https://jdan.github.io/98.css/) |
+| Glass Horizon | Blue glass-like gradients and highlights, inspired by [7.css](https://khang-nd.github.io/7.css/) |
+| Neon Interface | Angular-tech palette and luminous rails, inspired by [Augmented UI](https://augmented-ui.com/) |
+
+These are original Overlay Kit CSS interpretations, not vendored copies
+of those projects, their fonts, logos, artwork or JavaScript. No external
+framework requests are required. The gallery tiles are static CSS samples;
+Preview look opens the existing animated, isolated rehearsal stage.
+
+Chat and Events each expose an independent Theme frame option. Chat's
+frame decorates theme-colored cards and scales the rim and inset shadows
+with the existing background opacity. Custom user-color/paint fills and
+crisp-key keep their normal rendering. The frame colors are not treated
+as a measured uniform background for username contrast. Event framing
+applies to Soft alerts and Soft persistent widgets, including their
+progress bars; other materials and crisp-key retain precedence. Explicit
+alert accent choices retain their own heading treatment. Wall and Avatars
+use the existing materials, colors, motion and creature settings; the
+frame does not replace either renderer.
+
+The new keys are captured in Look Kits, survive source URL round-trips
+and default to Original when loading a saved kit created before these
+keys existed. Apply a single layer or the whole coordinated look using
+the same grouped history. Audio, stage geometry, live source selection,
+admission and choreography remain untouched. Now Playing and custom
+third-party stylesheet imports are not part of this collection.
+
+The browser regression opens all five real stage auditions, checks
+distinct computed Chat and Events gradients, confirms audition does not
+change committed source links, exercises layer-only/full apply and undo,
+and verifies transparent Chat, crisp-key and non-Soft event material
+precedence. Native OBS CEF and the complete range of persistent widget
+types have not been independently exercised for these new frames.
+
+```sh
+pnpm build
+pnpm exec tsx tests/manual/broadcast-look-gallery-smoke.mts
+```
 
 Kits capture only explicitly allowlisted visual settings, including
 resolved per-overlay palette values, typography, material, motion,
@@ -98,3 +145,52 @@ The Chromium stage smoke observes actual browser animations across
 all four layers, verifies stagger timing, completion, retained content
 and stage geometry. Unit tests verify validation, cancellation,
 crisp-key and reduced-motion bypass.
+
+
+## On-demand upstream CSS
+
+The **Theme frame** menus in Chat and Events also offer **PSone.css · on demand**
+and **98.css · on demand**. Choose either independently or use its complete
+Look Kit in the gallery. These are separate from the locally authored
+Memory Card and Classic Desktop looks, which remain available offline.
+
+Only the selected library is requested, directly by the source or preview
+browser. There is no server-side request, proxy, dependency installation, or
+backend service requirement. Gallery thumbnails use the local fallback
+appearance until an actual source or audition selects the upstream provider.
+
+The browser fetches a fixed HTTPS commit URL with no credentials or referrer,
+limits the response to 64 KiB, verifies SHA-256, and parses declarations using
+a detached CSSOM stylesheet that is never attached to the document.
+The adapters extract selected panel colors, gradients, border, radius,
+shadow and progress styling; 98.css custom properties are resolved from
+its root declarations. The original values become scoped Overlay Kit frame
+tokens. Chat adapts the decoration to existing background opacity;
+native Events and persistent widget progress bars retain their renderer
+geometry. Fonts, remote artwork, icon data, global selectors, keyframes
+and layout declarations are deliberately not imported.
+
+A successful download is cached in browser localStorage by library and
+content digest. It is checked again before reuse. Browser-origin/profile
+storage is independent; an OBS browser source on a different origin or
+profile may need its own first download. If storage is unavailable the
+active document still renders the downloaded theme. If network, integrity,
+CSS parsing or secure-context support fails, the corresponding local
+Memory Card / Classic Desktop frame stays active. Reload or reselect
+to retry. No arbitrary stylesheet URLs are accepted in this first version.
+
+Source revisions, license and notices:
+[PSone.css](https://github.com/micah5/PSone.css/tree/c0c302577c2e8d3bbfb82c65d5ba34c4f03b58fc),
+[98.css](https://github.com/jdan/98.css/tree/b1d7a907371bbe523d6f64e3af97f714fdbd6d6a).
+Both are MIT. Full texts are in `public/css-provider-licenses.txt` and
+embedded in portable exports. No upstream stylesheet bodies are bundled.
+
+```sh
+pnpm build
+pnpm exec tsx tests/manual/external-theme-smoke.mts
+```
+
+This manual regression uses the real pinned upstream URLs in Chromium
+with a local static preview (no live host), then blocks the upstream
+network and confirms verified cache playback and integrity fallback.
+Native OBS and actual hosted deployment remain separately unqualified.

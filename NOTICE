@@ -50,3 +50,9 @@ The upstream license is preserved at licenses/colorway/LICENSE (also served
 as colorway-license.txt); the snapshot
 retains per-variant credits. No Colorway implementation or native assets are
 imported, and upstream material is not relicensed under ELv2.
+
+Optional on-demand CSS theme providers: PSone.css (micah5) and 98.css
+(Jordan Scales), MIT. Exact upstream source revisions and full license
+texts are recorded in public/css-provider-licenses.txt. Browser-side
+acquisition and mapping use only selected visual declarations. Upstream
+fonts, icon images and global styles are not installed or rendered.

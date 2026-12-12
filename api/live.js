@@ -3490,6 +3490,7 @@ function normalizeYouTubeLiveChatMessage(resource, context = {}) {
       user: bannedUser,
       data: {
         banType: banned?.banType,
+        ...user?.id && user.id !== bannedUser?.id ? { moderator: { platform: user.platform, id: user.id, username: user.username, displayName: user.displayName, roles: user.roles } } : {},
         durationSeconds: banned?.banDurationSeconds
       }
     };
@@ -3625,10 +3626,12 @@ async function resolveYouTubeLiveChat(videoId, options) {
   if (!response.ok) throw await responseError(response, "YouTube video lookup");
   const payload = await response.json();
   const item = payload.items?.[0];
+  if (item?.id !== void 0 && item.id !== normalizedVideoId) throw Error("YouTube video lookup identity mismatch");
   const liveChatId = item?.liveStreamingDetails?.activeLiveChatId;
   if (!liveChatId) throw new Error(`YouTube video has no active live chat: ${normalizedVideoId}`);
   return {
     videoId: normalizedVideoId,
+    ...item?.id === normalizedVideoId && /^[A-Za-z0-9_-]{11}$/.test(normalizedVideoId) && typeof item.snippet?.channelId === "string" && /^UC[A-Za-z0-9_-]{22}$/.test(item.snippet.channelId) && typeof liveChatId === "string" && liveChatId.length <= 512 ? { verifiedBroadcast: { videoId: normalizedVideoId, channelId: item.snippet.channelId, liveChatId } } : {},
     liveChatId,
     channelId: item?.snippet?.channelId,
     channelName: item?.snippet?.channelTitle
@@ -3671,11 +3674,14 @@ async function connectYouTubeChat(options) {
     channelName: options.channelName
   } : await resolveYouTubeLiveChat(options.videoId, options);
   if (options.signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
+  if (resolved.verifiedBroadcast && options.channelId !== void 0 && options.channelId !== resolved.verifiedBroadcast.channelId)
+    throw Error("YouTube channel does not match verified video");
   const liveChat = {
     ...resolved,
     channelId: options.channelId ?? resolved.channelId,
     channelName: options.channelName ?? resolved.channelName
   };
+  const verifiedBroadcast = liveChat.verifiedBroadcast && { ...liveChat.verifiedBroadcast };
   const controller = new AbortController();
   let closed = false;
   const close = () => {
@@ -3709,6 +3715,7 @@ async function connectYouTubeChat(options) {
     lastPollAt = 0;
   };
   const eventKey = (item) => {
+    if (item.snippet?.type === "tombstone") return `${item.id}:tombstone`;
     if (item.snippet?.type === "giftEvent") {
       return `${item.id}:gift:${item.snippet.giftEventDetails?.giftMetadata?.comboCount ?? 0}`;
     }
@@ -3720,6 +3727,7 @@ async function connectYouTubeChat(options) {
   const remember = (item) => {
     const key = eventKey(item);
     if (seen.has(key)) return false;
+    if (item.snippet?.type !== "tombstone" && seen.has(`${item.id}:tombstone`)) return false;
     seen.add(key);
     while (seen.size > DEDUPE_MAX) {
       const oldest = seen.values().next().value;
@@ -3769,6 +3777,7 @@ async function connectYouTubeChat(options) {
         const pageItems = [...payload.items ?? [], ...payload.activePollItem && current?.type !== "poll" ? [payload.activePollItem] : []];
         const shouldEmit = !firstPage || options.emitInitialHistory !== false;
         for (const item of pageItems) {
+          if (item.snippet?.liveChatId !== void 0 && item.snippet.liveChatId !== liveChat.liveChatId) continue;
           if (!item.id || !remember(item)) continue;
           const event = normalize(item);
           if (!event) continue;
@@ -3781,7 +3790,14 @@ async function connectYouTubeChat(options) {
             }
             continue;
           }
-          if (shouldEmit) options.onEvent(event);
+          if (shouldEmit) {
+            const evidence = verifiedBroadcast && item.snippet?.liveChatId === verifiedBroadcast.liveChatId && Number.isFinite(Date.parse(item.snippet.publishedAt ?? "")) ? { ...verifiedBroadcast } : void 0;
+            options.onEvent({
+              ...event,
+              origin: firstPage ? "replay" : "live",
+              ...evidence ? { data: { ...event.data && typeof event.data === "object" ? event.data : {}, youtubeBroadcast: evidence } } : {}
+            });
+          }
         }
         if (activePoll && activePoll.id !== currentActive?.id) {
           if (current?.type === "poll" && current.id === activePoll.id && current.data.phase === "end") {

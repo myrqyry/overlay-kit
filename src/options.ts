@@ -1,3 +1,4 @@
+import {BROADCAST_FRAME_CHOICES,type BroadcastFrame} from './broadcast-frames';
 import type {WallMotionModifiers} from './wall-motion-modifiers';
 import {DEFAULT_WALL_MOTION_MODIFIERS} from './wall-motion-modifiers';
 import {normalizeSpeechVoice} from './event-speech';
@@ -57,6 +58,7 @@ export interface OverlayOptions extends WallMotionModifiers {
   eventFont:number;
   eventPosition:'top'|'center'|'bottom';
   eventStyle:EventStyle;
+  eventFrame:BroadcastFrame;
   eventAccent:EventAccent;
   eventFamily:EventFamily;
   eventMotion:EventEntrance;
@@ -135,6 +137,7 @@ export interface OverlayOptions extends WallMotionModifiers {
   wallSize: number;
   wallEmojiService: WallEmojiService;
   wallGifs:boolean;
+  wallAnimationQuality: "original" | "atlas" | "half" | "static";
   wallIgnoredUsers:string;
   motion: 'still' | 'float' | 'bounce' | 'burst' | 'orbit' | 'sway' | 'flutter' | 'collide' | 'figure-eight' | 'pendulum' | 'zigzag' | 'gravity' | 'fling-stick' | 'fling-away' | 'custom';
   wallEnter: WallEntrance;
@@ -196,6 +199,7 @@ export interface OverlayOptions extends WallMotionModifiers {
   /** Historical Horizontal Strip single/double choice, retained for migration. */
   stripRows: 'single' | 'double';
   chatStyle: BuiltinChatStyle;
+  chatFrame:BroadcastFrame;
   spacing: number;
   padding: number;
   /** A per-message pixel cap. Zero leaves the selected layout unchanged. */
@@ -282,6 +286,7 @@ const definitions = [
   {key:'wallPalette', defaultValue:'theme',query:'wallPalette',section:'Wall • Artwork',kind:'select',label:'Colorway palette',hint:'Colorway accents for wall halo, triggers and cue particles. Emote artwork retains its actual source colors.',choices:[{value:"theme",label:"Use control room theme"},...COLORWAY_CHOICES]},
   {key:'avatarPalette', defaultValue:'theme',query:'avatarPalette',section:'Avatars • Population',kind:'select',label:'Colorway palette',hint:'Theme thought bubbles and viewer nameplates without replacing each viewer’s creature colors.',choices:[{value:"theme",label:"Use control room theme"},...COLORWAY_CHOICES]},
   {key:'chatPalette', defaultValue:'theme', previewMode:'commit-visual',query:'chatPalette',section:'Chat • Styling',kind:'select',label:'Colorway palette',hint:'Apply Colorway colors to chat bubbles; viewer paints retain their own appearance.',choices:[{value:"theme",label:"Use control room theme"},...COLORWAY_CHOICES]},
+  {key:'eventFrame',defaultValue:'original',query:'eventFrame',section:'Events • Presentation',kind:'select',label:'Theme frame',hint:'Decorate soft alert and widget surfaces. Other event materials and crisp-key retain precedence. On-demand libraries download directly in this browser and cache a verified copy.',choices:BROADCAST_FRAME_CHOICES},
   {key:'eventStyle', defaultValue:'soft',query:'eventStyle',section:'Events • Presentation',kind:'select',label:'Appearance',hint:'Background and typography treatment.',choices:choices(...EVENT_STYLES)},
   {key:'eventAccent', defaultValue:'theme',query:'eventAccent',section:'Events • Presentation',kind:'select',label:'Accent',hint:'Heading, rim and glow color, independent of the appearance and event type.',choices:choices(...EVENT_ACCENTS)},
   {key:'eventFamily', defaultValue:'system',query:'eventFamily',section:'Events • Presentation',kind:'select',label:'Typeface',hint:'Font family for both the heading and message, independent of text size.',choices:choices(...EVENT_FAMILIES)},
@@ -364,8 +369,10 @@ const definitions = [
   {key:'chatPacingRate', defaultValue:0,query:'chatPacingRate',section:'Chat • Capacity',kind:'range',label:'Readable message pace',hint:'0 is unlimited. Sample ordinary bursts at this rate (messages/sec), without buffering. Replies, channel mentions, highlighted/reward messages, paid cheers and moderator/broadcaster roles bypass pacing; other filters and capacity still apply.',min:0,max:30,step:1,unit:'/s'},
   { key:'max', defaultValue:40, query:'max', section:'Chat • Capacity', kind:'range', label:'Maximum chat messages', hint:'Oldest chat messages leave when the cap is reached.', min:1, max:300, step:1 },
   { key:'ttl', defaultValue:15, query:'ttl', section:'Chat • Capacity', kind:'range', label:'Chat message lifetime', hint:'Seconds before chat expires a message.', min:1, max:600, step:1, unit:'s' },
+  {key:'chatFrame',defaultValue:'original',query:'chatFrame',section:'Chat • Artwork',kind:'select',label:'Theme frame',hint:'CSS decoration for theme-colored chat cards. On-demand libraries download directly in this browser and cache a verified copy. Preserves transparent and custom-colored cards and crisp-key.',choices:BROADCAST_FRAME_CHOICES},
   { key:'chatEmojiService', defaultValue:'system', query:'emoji', section:'Chat • Artwork', kind:'select', label:'Emoji artwork service', hint:'System uses native emoji (Apple artwork on Apple devices). Google Noto, Twemoji and OpenMoji use hosted images; distinct from channel emotes.', choices:[{value:'system',label:'System emoji (native)'},{value:'noto',label:'Google Noto Color Emoji'},{value:'twemoji',label:'Twemoji'},{value:'openmoji',label:'OpenMoji'}] },
   { key:'size', defaultValue:48, previewMode:'live-range', query:'size', section:'Chat • Artwork', kind:'range', label:'Chat emote height', hint:'Height of emotes inside chat messages.', min:12, max:180, step:1, unit:'px' },
+  {key:'wallAnimationQuality',defaultValue:'original',query:'wallAnimationQuality',section:'Wall • Artwork',kind:'select',label:'Animation playback',hint:'Use locally prepared atlases when available. Uncached or unsupported artwork retains original playback, including in static prepared mode. Requires local host cache configuration.',choices:[{value:'original',label:'Original animation'},{value:'atlas',label:'Prepared atlas'},{value:'half',label:'Half-frame atlas'},{value:'static',label:'Prepared first frame'}]},
   { key:'wallGifs', defaultValue:false, query:'wallGifs', section:'Wall • Artwork',kind:'toggle',label:'Twitch subscriber GIFs',hint:'Optional: let Twitch GIPHY subscriber GIFs float on the wall as bounded image items. Off by default. Does not promote pasted GIF links or media from other providers.' },
   { key:'wallEmojiService', defaultValue:'off', query:'wallEmoji', section:'Wall • Artwork', kind:'select', label:'Unicode emoji on wall', hint:'Add Unicode emoji from chat text alongside emotes. System uses the host native font (Apple artwork only on Apple devices). Off preserves current behavior.', choices:[{value:'off',label:'Off'},{value:'system',label:'System emoji (native)'},{value:'noto',label:'Google Noto Color Emoji'},{value:'twemoji',label:'Twemoji'},{value:'openmoji',label:'OpenMoji'}] },
   { key:'wallStyle', defaultValue:'original', query:'wallStyle', section:'Wall • Artwork', kind:'select', label:'Material', hint:'Unmodified, cut paper, ink wash, animated boiling ink, or silhouette-masked holo foil. Combines with color and edge treatments.', choices:listWallStylePacks().map(pack=>({value:pack.id,label:pack.name})) },

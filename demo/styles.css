@@ -1,3 +1,4 @@
+@import '../src/broadcast-frames.css';
 @import '../src/chat-motion.css';
 @import '../src/ffz-effects.css';
 @import '../src/chat-style-packs.css';
@@ -1648,3 +1649,14 @@ body.editor-surface .stage-layer-row button[data-layer-action=select]{justify-co
   max-width:min(calc(100% - 2 * var(--danmaku-padding,18px)),var(--chat-message-max-width,100%));
   min-width:0;
 }
+
+.look-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:8px;margin-block:10px}
+.look-gallery-tile{min-width:0;display:grid;gap:7px;text-align:left;padding:7px;background:transparent;border:1px solid var(--line);border-radius:8px;white-space:normal}
+.look-gallery-tile[aria-pressed=true]{outline:2px solid var(--cue-mint,#9ed6b8);outline-offset:-2px}
+.look-gallery-sample{display:grid;gap:7px;min-height:84px;align-content:center;min-width:0;padding:10px;background:#22313c;color:#fff;border:2px solid #849cab;border-radius:6px}
+.look-gallery-heading{color:var(--bf-accent,currentColor);font-size:8px;font-weight:600;letter-spacing:.08em}
+.look-gallery-sample strong{font-size:14px;line-height:1.1}
+.look-gallery-meter{display:block;height:7px;background:#14172680;border:1px solid currentColor}
+.look-gallery-meter>span{display:block;width:72%;height:100%;background:var(--bf-accent,currentColor)}
+.look-gallery-tile[data-broadcast-frame=psone] .look-gallery-sample,.look-gallery-tile[data-broadcast-frame=pixel] .look-gallery-sample,.look-gallery-tile[data-broadcast-frame=hud] .look-gallery-sample{font-family:monospace}
+.look-kit-layer>button{justify-self:start;font-size:11px}

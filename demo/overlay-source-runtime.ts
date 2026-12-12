@@ -1,3 +1,5 @@
+import {createExternalThemePlayback} from '../src/external-theme-playback';
+import {createWallAtlasPlayback} from '../src/wall-atlas-playback';
 import {topicsForView} from '../src/live-topics';
 import {bindProductionMorph} from '../src/production-morph';
 import {createAudienceGlow} from '../src/audience-envelope';
@@ -84,6 +86,9 @@ const rehearsal=isolatedRulePreview&&new URLSearchParams(sourceSearch).get('stag
 applyBroadcastInsets(surface,sourceBroadcastInsets(options,view));
 const sourceCrisp=(value:OverlayOptions)=>view==='chat'?value.chatCrispKey:view==='events'?value.eventCrispKey:false;
 applyCrispKey(surface,sourceCrisp(options),view!=='chat'||options.backgroundAlpha>0);
+const framePlayback=createExternalThemePlayback(surface);
+const syncFrame=(value:OverlayOptions)=>framePlayback.configure(view==='chat'?value.chatFrame:view==='events'?value.eventFrame:'original');
+syncFrame(options);
 const profileParams=new URLSearchParams(sourceSearch),profileName=profileParams.get('profile');
 const sourcePalette=(v:OverlayOptions)=>view==='chat'?v.chatPalette:view==='events'?v.eventPalette:view==='wall'?v.wallPalette:view==='avatars'?v.avatarPalette:'original';
 let paletteHandle=applyColorway(surface,sourcePalette(options));
@@ -93,7 +98,7 @@ const displayFilter=(value:OverlayOptions)=>createChatDisplayFilter({hideCommand
 let chatDisplay=displayFilter(options);
 const emoteSafetyKey=view==='wall'?'wallEmoteSafety':view==='avatars'?'avatarEmoteSafety':'chatEmoteSafety';
 const chatSettings=(saved:OverlayOptions)=>{const value=crispChatOptions(saved);return ({
-  kickRoleArtwork:localKickArtwork,
+  kickRoleArtwork:localKickArtwork,themeFrame:value.chatCrispKey?'original' as const:value.chatFrame,
   themeBackground:value.chatStyle==='plain'?findColorway(value.chatPalette)?.palette.dock.slice(0,7):undefined,
   maxActive:value.max,pacingRate:value.chatPacingRate,ttlMs:value.ttl*1000,fontSize:value.font,usernameSize:value.usernameSize,identityContrast:value.identityContrast,textColorSource:value.textColorSource,emoteSize:value.size,
   googleFont:value.googleFont,fontWeight:value.fontWeight,letterSpacing:value.letterSpacing,showBadges:value.showBadges,emojiService:value.chatEmojiService,
@@ -183,7 +188,9 @@ if(!preview&&(eventOverlay||view==='chat'||view==='wall')){
   window.addEventListener('keydown',unlockEventAudio,{capture:true});
 }
 const chatFeed = view==='chat' ? createChatFeed(root,{...chatSettings(options),batching:!preview}) : null;
-const wallFeed = view==='wall' ? createEmoteWall(root,{...wallSettings(options),batching:!preview}) : null;
+const atlasPlayback=view==='wall'?createWallAtlasPlayback(root):null;
+const wallFeed = view==='wall' ? createEmoteWall(root,{...wallSettings(options),batching:!preview,renderArtwork:atlasPlayback?.renderArtwork}) : null;
+atlasPlayback?.configure(options,()=>wallFeed?.clear());
 const avatarScene = view==='avatars' ? createAvatarScene(root,avatarSettings(options)) : null;
 const consumer = chatFeed ?? wallFeed ?? avatarScene;
 const audienceGlow=wallFeed?createAudienceGlow(root):null;
@@ -482,7 +489,7 @@ const applySettings=(next:OverlayOptions)=>{
   const previous=options;
   if(next[emoteSafetyKey]!==previous[emoteSafetyKey])triggerDirector?.cancelArtwork();
   const previousAppearance=projected(previous),nextAppearance=projected(next);
-  options=next;
+  options=next;syncFrame(next);
   applyCrispKey(surface,sourceCrisp(next),view!=='chat'||next.backgroundAlpha>0);
   configureAnnouncements(next);
   const previousInsets=sourceBroadcastInsets(previous,view),nextInsets=sourceBroadcastInsets(next,view);
@@ -499,6 +506,7 @@ const applySettings=(next:OverlayOptions)=>{
     const before=wallSettings(previousAppearance),after=wallSettings(nextAppearance);
     const patch=diffPreviewSettings(before,after);
     if(JSON.stringify(before.safeZone)===JSON.stringify(after.safeZone))delete patch.safeZone;
+    atlasPlayback?.configure(next,()=>wallFeed.clear());
     if(Object.keys(patch).length)wallFeed.configure(patch);
 
   } else if(avatarScene){
@@ -691,7 +699,7 @@ const dispose=()=>{
   cueBus?.dispose();followerPresentation?.dispose();triggerDirector?.dispose();triggerPresentation?.dispose();triggerAudio?.dispose();
   window.removeEventListener('pointerdown',unlockEventAudio,true);window.removeEventListener('keydown',unlockEventAudio,true);
   actionSubscription?.dispose();sourceProfile?.dispose();
-  consumer?.dispose(); eventOverlay?.dispose();hypeWidget?.dispose();engagementWidget?.dispose();pinWidget?.dispose();streamWidget?.dispose();milestoneWidget?.dispose();widgetMaterial?.dispose();widgetHost?.remove();paletteHandle.dispose();
+  consumer?.dispose();atlasPlayback?.dispose(); eventOverlay?.dispose();hypeWidget?.dispose();engagementWidget?.dispose();pinWidget?.dispose();streamWidget?.dispose();milestoneWidget?.dispose();widgetMaterial?.dispose();widgetHost?.remove();paletteHandle.dispose();
   window.removeEventListener('message',onPreviewSignal);
   window.removeEventListener('message',onSimulatedChat);
   window.removeEventListener('message',onPreviewTrigger);window.removeEventListener('message',onRehearsalPacket);
@@ -699,7 +707,7 @@ const dispose=()=>{
   window.removeEventListener('message',onStageAppearance);
   window.removeEventListener('message',onPreviewAssetsReset);
   applyBroadcastInsets(surface,{top:0,right:0,bottom:0,left:0});
-  applyCrispKey(surface,false);
+  applyCrispKey(surface,false);framePlayback.dispose();
   delete root.dataset.stageRelay;delete root.dataset.cueTransport;
 };
 if(managed){

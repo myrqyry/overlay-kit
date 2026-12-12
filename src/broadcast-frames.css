@@ -1,0 +1,90 @@
+/* Original scoped interpretations of retro UI families. No third-party assets.
+ * Tokens are shared by the real source and the small gallery sample. */
+[data-broadcast-frame="psone"] {
+ --bf-top:#424ab2;--bf-bottom:#080e4b;--bf-rim:#d8d9e5;--bf-text:#fff9e8;--bf-accent:#98ffde;
+ --bf-shadow:inset 0 0 0 1px #f7f7ff,inset 0 0 0 3px #787c9a,2px 3px 0 #060923b0;
+ --bf-radius:4px;--bf-border:2px solid var(--bf-rim);
+}
+[data-broadcast-frame="pixel"] {
+ --bf-top:#272a3b;--bf-bottom:#171a28;--bf-rim:#f6deac;--bf-text:#fff0cd;--bf-accent:#b6e875;
+ --bf-shadow:inset 0 0 0 2px #121623,inset 0 0 0 4px #f6deac66,4px 4px 0 #10121c;
+ --bf-radius:0;--bf-border:3px solid var(--bf-rim);
+}
+[data-broadcast-frame="desktop"] {
+ --bf-top:#dedbd4;--bf-bottom:#c0c0c0;--bf-rim:#eee;--bf-text:#181b24;--bf-accent:#142d79;
+ --bf-shadow:inset 2px 2px 0 #fff,inset -2px -2px 0 #56565e,2px 2px 0 #20202a;
+ --bf-radius:0;--bf-border:2px solid #9b9a97;
+}
+[data-broadcast-frame="aero"] {
+ --bf-top:#396c9c;--bf-bottom:#172e50;--bf-rim:#ddf4ff;--bf-text:#fff;--bf-accent:#b6f5ff;
+ --bf-shadow:inset 0 1px 0 #fff,inset 0 0 0 2px #d8f6ff66,0 4px 14px #10294e70;
+ --bf-radius:10px;--bf-border:1px solid #d8f6ff;
+}
+[data-broadcast-frame="hud"] {
+ --bf-top:#132e3c;--bf-bottom:#090f1e;--bf-rim:#50f5df;--bf-text:#d9fff9;--bf-accent:#f5bd58;
+ --bf-shadow:inset 5px 0 0 #50f5df,inset -2px 0 0 #50f5df66,0 0 12px #50f5df30;
+ --bf-radius:2px;--bf-border:1px solid #50f5df;
+}
+/* Resolve alpha-dependent shadows on the card, not the ancestor. */
+[data-broadcast-frame="psone"] .overlay-chat-message { --bf-chat-shadow:inset 0 0 0 3px color-mix(in srgb,#787c9a calc(var(--chat-bg-alpha,.72)*100%),transparent); }
+[data-broadcast-frame="pixel"] .overlay-chat-message { --bf-chat-shadow:inset 0 0 0 4px color-mix(in srgb,#f6deac66 calc(var(--chat-bg-alpha,.72)*100%),transparent); }
+[data-broadcast-frame="desktop"] .overlay-chat-message { --bf-chat-shadow:inset 2px 2px 0 color-mix(in srgb,#fff calc(var(--chat-bg-alpha,.72)*100%),transparent),inset -2px -2px 0 color-mix(in srgb,#56565e calc(var(--chat-bg-alpha,.72)*100%),transparent); }
+[data-broadcast-frame="aero"] .overlay-chat-message { --bf-chat-shadow:inset 0 1px 0 color-mix(in srgb,#fff calc(var(--chat-bg-alpha,.72)*100%),transparent); }
+[data-broadcast-frame="hud"] .overlay-chat-message { --bf-chat-shadow:inset 5px 0 0 color-mix(in srgb,#50f5df calc(var(--chat-bg-alpha,.72)*100%),transparent); }
+/* Theme fills only. Alpha-zero chat does not acquire any box decoration.
+ * Event material selection and crisp-key remain authoritative. */
+.overlay-surface[data-view="chat"][data-broadcast-frame]:not([data-crisp-key="true"]) :is(#overlay-root,.stage-layer-root)[data-chat-style="plain"] .overlay-chat-message[data-message-background="theme"] {
+ background-color:transparent!important;
+ background-image:linear-gradient(var(--bf-angle,145deg),color-mix(in srgb,var(--bf-top) calc(var(--chat-bg-alpha,.72)*100%),transparent),color-mix(in srgb,var(--bf-bottom) calc(var(--chat-bg-alpha,.72)*100%),transparent))!important;
+ color:var(--bf-text);
+
+ outline:2px solid color-mix(in srgb,var(--bf-rim) calc(var(--chat-bg-alpha,.72)*100%),transparent);
+ outline-offset:-2px;
+ box-shadow:var(--bf-chat-shadow,none)!important;
+}
+[data-broadcast-frame]:not([data-crisp-key="true"]) :is(.overlay-events[data-style="soft"] .overlay-event-alert,[data-event-material="soft"] :is(.overlay-engagement-card,.overlay-hype-train-card)) {
+ background:var(--bf-panel-background,linear-gradient(145deg,var(--bf-top),var(--bf-bottom)));
+ color:var(--bf-text);border:var(--bf-border);border-radius:var(--bf-radius);
+ box-shadow:var(--bf-shadow);
+}
+[data-broadcast-frame="desktop"]:not([data-crisp-key="true"]) :is(.overlay-events[data-style="soft"] .overlay-event-alert,[data-event-material="soft"] :is(.overlay-engagement-card,.overlay-hype-train-card)) {
+ text-shadow:none;
+}
+[data-broadcast-frame]:not([data-crisp-key="true"]) :is(.overlay-events[data-style="soft"][data-accent="theme"] .overlay-event-heading,[data-event-material="soft"] :is(.overlay-engagement-card,.overlay-hype-train-card) :is(.overlay-hype-heading,.engagement-heading)) {
+ color:var(--bf-accent);
+}
+[data-broadcast-frame]:not([data-crisp-key="true"]) .overlay-persistent-widgets[data-event-material="soft"] {
+ --material-label:var(--bf-accent);--material-fill:var(--bf-accent);--material-track:var(--bf-bottom);--material-win:var(--bf-accent);
+}
+[data-broadcast-frame]:not([data-crisp-key="true"]) [data-event-material="soft"] progress {
+ accent-color:var(--bf-accent);
+}
+[data-broadcast-frame]:not([data-crisp-key="true"]) [data-event-material="soft"] progress::-webkit-progress-value {
+ background:var(--bf-accent);
+}
+[data-broadcast-frame] .look-gallery-sample {
+ color:var(--bf-text);background:linear-gradient(145deg,var(--bf-top),var(--bf-bottom));
+ border:var(--bf-border);border-radius:var(--bf-radius);box-shadow:var(--bf-shadow);
+}
+
+/* Reviewed upstream declarations are resolved in the browser, never applied as
+   a stylesheet. Preserve renderer geometry, alpha, material and crisp-key. */
+[data-broadcast-frame="psone-css"] .overlay-chat-message {
+ --bf-chat-shadow:inset 0 0 0 2px color-mix(in srgb,var(--bf-inner-rim) calc(var(--chat-bg-alpha,.72)*100%),transparent);
+}
+[data-broadcast-frame="98-css"] .overlay-chat-message {
+ --bf-chat-shadow:inset -1px -1px color-mix(in srgb,var(--bf-window-frame) calc(var(--chat-bg-alpha,.72)*100%),transparent),
+ inset 1px 1px color-mix(in srgb,var(--bf-button-face) calc(var(--chat-bg-alpha,.72)*100%),transparent),
+ inset -2px -2px color-mix(in srgb,var(--bf-button-shadow) calc(var(--chat-bg-alpha,.72)*100%),transparent),
+ inset 2px 2px color-mix(in srgb,var(--bf-button-highlight) calc(var(--chat-bg-alpha,.72)*100%),transparent);
+}
+.overlay-surface[data-view="chat"]:is([data-broadcast-frame="psone-css"],[data-broadcast-frame="98-css"]):not([data-crisp-key="true"]) :is(#overlay-root,.stage-layer-root)[data-chat-style="plain"] .overlay-chat-message[data-message-background="theme"] {
+ border-radius:var(--bf-radius)!important;
+}
+.overlay-surface[data-view="chat"][data-broadcast-frame="98-css"]:not([data-crisp-key="true"]) :is(#overlay-root,.stage-layer-root)[data-chat-style="plain"] .overlay-chat-message[data-message-background="theme"] {outline:none;text-shadow:none!important;}
+[data-broadcast-frame="psone-css"]:not([data-crisp-key="true"]) :is(.overlay-events[data-style="soft"] .overlay-event-alert,[data-event-material="soft"] :is(.overlay-engagement-card,.overlay-hype-train-card)) {
+ box-shadow:inset 0 0 0 2px var(--bf-inner-rim),var(--bf-shadow);
+}
+[data-broadcast-frame="98-css"]:not([data-crisp-key="true"]) :is(.overlay-events[data-style="soft"] .overlay-event-alert,[data-event-material="soft"] :is(.overlay-engagement-card,.overlay-hype-train-card)) {text-shadow:none;}
+:is([data-broadcast-frame="psone-css"],[data-broadcast-frame="98-css"]):not([data-crisp-key="true"]) [data-event-material="soft"] progress::-webkit-progress-bar {background:var(--bf-track);}
+:is([data-broadcast-frame="psone-css"],[data-broadcast-frame="98-css"]):not([data-crisp-key="true"]) [data-event-material="soft"] progress::-webkit-progress-value {background:var(--bf-progress-fill);}

@@ -469,8 +469,6 @@ Events sources can optionally display staff-authored `!pin text` / `!unpin` anno
 
 ### Local control dock
 
-Optional local Playalong reactions can render heart, spark or bounce artwork in explicitly enabled Emote Wall sources. See [the local action protocol](docs/local-actions.md#playalong-reactions).
-
 Opt into a named local source target and control alert playback, audio mute, overlay clearing and configured trigger tests from an OBS custom dock or local HTTP buttons. See [local action protocol](docs/local-actions.md).
 
 ### Extended trigger recipes
@@ -496,3 +494,309 @@ Overlay Kit's original project material is **source-available under the [Elastic
 Streamers may use and self-host it on monetized streams. You may modify and redistribute covered software subject to ELv2, including keeping licensing and attribution notices and identifying modified copies. Providing others with substantial Overlay Kit functionality as a hosted or managed service is not permitted under ELv2, even if that service is free. Separate commercial licensing requires written permission from the relevant rights holder.
 
 The source release does not bundle third-party npm implementation code; the normal installation fetches pinned packages directly. See [NOTICE](NOTICE) for project attribution and third-party boundaries, [third-party notices](THIRD_PARTY_NOTICES.txt) for dependency license texts, and [release readiness](docs/release-readiness.md) for source distribution guidance. Third-party dependencies, platform artwork and remote cosmetics retain their own terms; this license does not grant rights to those materials. The full license text governs in case of any discrepancy.
+
+
+### Optional Streamer.bot input on the local host
+
+The existing local Overlay Kit dev/live server can use an explicitly configured
+Streamer.bot room in place of its native provider connection. Nothing changes
+for static Pages, portable sources, hosted deployments, or unconfigured rooms.
+
+Set `OVERLAY_STREAMERBOT_CONFIG` in the trusted local server environment to
+JSON with the following fields (example values only):
+
+```json
+{"platform":"youtube","channelName":"Your channel","channelId":"UC1234567890123456789012","videoId":"AbCdEfGhI12","url":"ws://127.0.0.1:8080/","password":"YOUR_LOCAL_PASSWORD"}
+```
+
+For Twitch or Kick, set platform and channelName to the selected provider and
+broadcaster login, omit videoId, and optionally pin the numeric channelId.
+For YouTube both the exact channel ID and case-sensitive video ID are required.
+Omit url for the loopback default; non-loopback endpoints require WSS.
+Never put credentials in source URLs, VITE_ variables, or tracked files.
+
+Restart the existing local host and connect the matching room from the studio.
+The existing /live socket serves all overlay views; no separate companion
+installation is needed. The feed stays connected when the editor/viewers
+close and ends when the host removes the source. The local status endpoint
+advertises only the configured platform/target, never credentials.
+Only authenticated, explicitly live events are admitted. Native moderation
+and emote-catalog parity is incomplete. Configuring Kick Streamer.bot input
+alongside official Kick webhook coordination is rejected rather than merging
+overlapping streams. The SDK integration is tested with a loopback fixture,
+not an actual Streamer.bot installation.
+
+### Optional Streamer.bot-compatible output (local host)
+
+To use an existing Streamer.bot-compatible Twitch, Kick or YouTube chat widget without the
+Streamer.bot application, enable the read-only compatibility output on the
+local Overlay Kit host. In the trusted host environment, set
+`OVERLAY_STREAMERBOT_OUTPUT` to JSON with these fields (example values):
+
+```json
+{"room":{"channelName":"yourchannel","channelId":"12345678"},"password":"YOUR_LOCAL_PASSWORD","port":8080,"origins":["https://your-trusted-widget.example"]}
+```
+
+For Kick, set room.platform to "kick" and use the native Chatbus channel ID.
+For YouTube, set room.platform to "youtube", room.videoId to the exact
+case-sensitive broadcast ID, room.channelId to the broadcaster UC channel
+ID, and room.channelName to a display label. YouTube output requires the
+existing official Data API reader with OAuth or an API key. The video
+lookup and message chat ID must agree; initial history, mismatched
+broadcasts and unofficial public-reader events are not exported.
+Restart the local host and connect that channel normally. Configure the
+widget to connect to `ws://127.0.0.1:8080/` with the configured password.
+Only exact allowlisted browser origins and authenticated clients are admitted.
+Native clients without an Origin header still require authentication.
+The port must be free. Omit origins to allow native clients only. A browser
+may independently block an insecure WebSocket from an HTTPS page.
+
+This output taps the existing native connection, not a second provider
+session. It delivers explicitly live modern Twitch chat, deletion, ban, timeout and
+follow notifications plus Twitch subscriptions, resubscriptions, individual
+gifts, cheers, raids and custom reward redemptions, or Kick chat, follows, new and renewed subscriptions, individual and mass gifts, and verified YouTube chat, Super Chats, Super Stickers,
+new memberships, membership milestones, gift purchases and receipts, bans and timeouts, with
+matching room and event identities. Alerts project known fields only;
+Twitch aggregate gifts, Twitch anonymous actors, unknown reward types and private reward
+input are not exported. Widgets requiring missing counters or other
+unsupported metadata may not work.
+Kick alert output requires the existing authenticated official webhook receiver
+and verified native channel binding. Public subscription notices lack the
+identities required for export; no additional provider connection is created.
+Subscription dates and complete gift recipients must be supplied by Kick.
+Anonymous gifts retain a null gifter; a multi-recipient delivery emits one
+MassGiftSubscription rather than multiple duplicate purchase alerts.
+Chat messages export ordered text/emote parts for Twitch, Kick and
+YouTube, plus positional arrays for Twitch and YouTube. Existing native
+and 7TV/BTTV/FFZ fragments retain their supported CDN images and zero-width
+layers. Unknown assets, hidden modifiers and ambiguous positions remain
+text; no additional emote fetch is performed. Exact vendor-specific
+provider labels and real third-party widget rendering remain unverified.
+Older Twitch widgets can explicitly set the top-level output configuration
+field `"payloadSchema":"legacy-twitch"`. This selects the pre-1.0.7 nested
+chat payload, legacy deletion and follow events only. Omit the field to
+retain the modern event set. Legacy mode does not support Kick or YouTube,
+and no per-client automatic schema negotiation is provided. Unknown
+legacy fields (such as numeric roles or subscription tenure) are omitted.
+Only one configured output room is advertised per listener. It does not
+support executing actions, sending chat, complete emote/legacy payload parity, or
+remaining YouTube events (including deletion) yet. Native YouTube deletion tombstones are retained, but the Streamer.bot deletion payload is undocumented. Missing required upstream evidence suppresses delivery. Streamer.bot
+input and compatibility output for the same room are refused to prevent
+feedback. No output listener is created unless explicitly configured; it
+is never part of the static/hosted browser edition. Do not expose the
+listener publicly or put its password in tracked files or overlay URLs.
+
+#### Independent widget qualification
+
+[Remote Streamerbot Chat](https://github.com/ChrisTitusTech/remote-streamerbot-chat)
+at commit `05fadfcf1a70295f344dceb2234e0c176af18314` was qualified in
+Chromium against the authenticated modern Twitch listener. Chat text,
+inline emote rendering, duplicate/replay filtering, message deletion
+and ban removal passed, along with rendered subscription, resubscription,
+individual gift, raid, cheer and reward redemption alerts. Subscription
+tier and raid actor aliases preserve compatibility with its mixed field
+spellings; gift recipient labels fall back to the known login. Its documented password setting was populated
+with a fixture-only password; widget handlers and its bundled SDK
+were unchanged. Separate YouTube and Kick listener tests also pass. YouTube renders chat
+with the verified message ID, ban removal and all six paid/membership
+alert labels, including gift count and milestone months. Kick renders
+five alert labels, including subscription duration and validated gift
+counts; duplicates and unsupported public alerts are suppressed.
+The widget does not render Kick chat or YouTube monetary amounts in its
+ticker, and those visual capabilities are not qualified. These tests
+publish normalized fixtures, not production account events.
+The widget requests other platforms too, which are
+intentionally unavailable on a single-room Twitch listener. External
+HTTP requests were blocked, image loading used a fixture, and desktop
+notifications were replaced by a local no-op endpoint.
+
+To repeat, obtain the exact reviewed upstream checkout separately and
+run from Overlay Kit:
+```sh
+STREAMERBOT_WIDGET_DIR=/path/to/reviewed/remote-streamerbot-chat pnpm exec tsx tests/manual/streamerbot-third-party-smoke.mts
+```
+The harness checks hashes of the reviewed HTML and bundled JavaScript,
+uses an isolated browser context and a loopback-only listener, and
+restricts network access. It does not install or configure the widget
+in OBS. Set PLAYWRIGHT_ENTRY or BROWSER_BIN if using a different local
+Playwright or Chromium installation.
+
+Hype Meter (commit `8cec1380745069bf7702705f06255b21a1fe572f`)
+was source-reviewed but not qualified: its Authenticate request sends
+a plaintext password instead of the challenge response. No server-side
+authentication bypass is provided. LCARS Chat Overlay could not be
+cloned at its listed upstream URL. No claims of complete alert parity,
+legacy third-party rendering, or production-account qualification are made.
+
+#### Native OBS qualification
+
+The same pinned Remote Streamerbot Chat widget also passes in the actual
+Linux OBS 32.2.0 browser source (CEF Chromium 127), through Overlay Kit's
+local host and one controlled native source. The probe verifies loopback
+WebCrypto authentication, visible chat DOM, replay/duplicate filtering,
+message deletion, ban removal, six Twitch alert labels, and no delivery
+after source removal. It uses a fresh temporary HOME/XDG profile and
+scene collection, Xvfb, safe mode and software GL. Only the widget's
+documented fixture password and a DOM observation script are injected;
+its event handlers and bundled SDK remain unchanged. A restrictive CSP
+blocks external resources, desktop notifications are a local no-op,
+and no stream, recording, production account or persistent OBS setting
+is used. The YouTube and Kick modes also pass with separate isolated OBS
+instances and one host-owned source each: YouTube chat, broadcast-scope
+filtering, ban removal and six paid/membership alert labels; Kick's
+coordinated official-event path, five alert labels, duration and gift
+counts, duplicate suppression and source removal. These are controlled
+fixtures, not live provider connections. Native emote image loading,
+GPU compositing, Kick chat rendering, YouTube monetary amount rendering
+and OBS on other operating systems remain unqualified.
+
+```sh
+STREAMERBOT_WIDGET_DIR=/path/to/reviewed/remote-streamerbot-chat pnpm exec tsx tests/manual/streamerbot-third-party-obs-smoke.mts twitch
+# Repeat with youtube and kick in place of twitch.
+```
+
+#### Offline animated emote atlas preparation
+
+For artwork you already have locally, the optional development utility
+uses Python 3 and Pillow (tested with Pillow 10.2.0). It accepts GIF,
+PNG/APNG and WebP, preserving composited transparency and per-frame
+durations. It does not download artwork or change the existing emote
+renderer.
+
+```sh
+python3 scripts/emote-atlas.py emote.webp prepared/emote --size 64 --half-frames
+```
+
+Create the parent directory first and choose a new output directory.
+The utility produces `atlas.png` (RGBA, padded frame cells) and
+`atlas.json` (version 1, source SHA-256, source format and frame count,
+frame dimensions, ordered coordinates and durations). `--size` limits
+the longest frame edge without upscaling; `--half-frames` retains frames
+0, 2, 4, … and adds each omitted frame's duration to the preceding
+retained frame. The total playback duration is unchanged relative to
+the full conversion. Missing or nonpositive durations use 100 ms.
+The manifest preserves source-format loop metadata as-is (null when
+absent); loop conventions differ between formats. APNG poster images
+are not counted as animation frames.
+
+Input and output budgets limit local resource use: 32 MiB encoded
+input, 1 megapixel per source frame, 64 megapixels of decoded source
+frames, 512 animation frames, and a 2048-pixel default maximum atlas
+edge (4096 maximum configurable). Oversized or invalid inputs fail
+rather than produce partial output; existing output directories are
+never overwritten. This is an offline preparation tool for owned or
+permitted artwork, not a browser feature or a network image service.
+The opt-in programmatic renderer described below consumes these atlases.
+The optional local prepared cache described below is integrated. Automatic provider download/conversion and GPU performance gains are not implemented or measured.
+
+To test the utility:
+```sh
+python3 -B -m unittest discover -s tests -p test_emote_atlas.py
+```
+
+#### Prepared atlas playback (library API)
+
+An application may explicitly preload a prepared, same-origin PNG and
+register its manifest against the exact original emote URL. No automatic
+provider downloads, manifest fetching, or wire format changes are involved.
+
+```ts
+import { createEmoteAtlasRenderer, createEmoteWall } from '@myrqyry/overlay-kit';
+
+const image = new Image();
+image.src = '/prepared/emote/atlas.png';
+await image.decode();
+// manifest is the locally loaded, versioned atlas.json.
+const atlas = createEmoteAtlasRenderer({
+  document,
+  assets: [{ sourceUrl: originalEmoteUrl, manifest, image }],
+});
+const wall = createEmoteWall(root, {
+  renderArtwork: atlas.renderArtwork,
+  motion: 'still',
+});
+// When this wall is retired:
+wall.dispose();
+atlas.dispose();
+```
+
+The renderer validates frame bounds, non-overlapping padded cells, frame
+count, source metadata, durations and loaded image dimensions. Matching
+sprites share one animation clock and phase per active atlas, preserve
+variable frame timing, stop at the final frame for finite loops, and
+pause on the first frame under reduced motion. The last removed sprite
+releases its scheduling and media-query subscription. Limits are 64
+registration candidates, 32 megapixels of accepted atlas textures and
+512 active atlas sprites per renderer. Unknown, invalid, explicitly
+static, layered, modified, Unicode emoji and GIPHY artwork continue
+through the original image renderer.
+
+This API is intended for ordinary wall paths and material treatments.
+Image-specific effects such as recursive trails need original image nodes;
+assemble/shatter may use their existing fallback, and echo clones do
+not independently animate atlas frames. Use the original renderer when
+those effects are required. The library API does not change default image rendering or provider asset selection. The optional local cache and editor integration are described below. The caller owns
+the preloaded local assets and must ensure their association with the
+original URL is correct. No native CEF or GPU throughput improvement
+is claimed.
+
+The manual test builds a real half-frame atlas with Pillow, loads it in
+Chromium, renders through the wall, verifies screenshot pixels and
+transparency, and checks reduced-motion and moderation cleanup:
+```sh
+node tests/manual/emote-atlas-render-smoke.mjs
+```
+
+#### Local prepared emote cache and Emote Wall settings
+
+The local host can optionally serve a persistent directory of prepared
+artwork. Keep it outside the repository and public build directories.
+Use local copies of artwork you are allowed to use, and supply their
+exact original provider image URLs. Registration does not fetch those
+URLs or prove the supplied pixels belong to the provider.
+
+```sh
+mkdir -p "$HOME/.cache/overlay-kit/emote-atlases"
+python3 scripts/emote-atlas.py /path/to/emote.webp "$HOME/.cache/overlay-kit/emote-atlases" --cache-source-url 'https://cdn.7tv.app/emote/EMOTE_ID/2x.webp'
+python3 scripts/emote-atlas.py /path/to/emote.webp "$HOME/.cache/overlay-kit/emote-atlases" --cache-source-url 'https://cdn.7tv.app/emote/EMOTE_ID/2x.webp' --half-frames
+OVERLAY_EMOTE_ATLAS_CACHE="$HOME/.cache/overlay-kit/emote-atlases" pnpm live
+```
+
+Replace the example URL with the exact one selected for your emote.
+The same environment variable works with `pnpm dev`. Prepare new
+entries before starting the host; the host reads an immutable startup
+snapshot and does not watch the directory. Existing prepared entries
+are not overwritten by the utility. The local read-only cache accepts
+approved Chatbus CDN URLs without query strings, validates manifests,
+checks PNG signatures and dimensions, and serves only registered assets
+by their content hashes. At most 128 entries, 32 MiB of encoded PNGs
+and 32 megapixels of atlas geometry are admitted per host snapshot.
+The browser admits at most 64 entries for its selected mode. No cache
+route is enabled by default, and no provider downloads are triggered.
+
+In Studio, open **Emote Wall → Artwork → Animation playback**:
+
+- Original animation (default): existing image rendering, no cache request.
+- Prepared atlas: use the matching full-frame atlas.
+- Half-frame atlas: use the matching half-frame atlas.
+- Prepared first frame: hold the first frame of an available prepared atlas.
+
+The choice is preserved in presets and OBS source URLs
+(`wallAnimationQuality=atlas|half|static`). On the local HTTP loopback
+host (127.0.0.1), selected modes load the cache before using it for new
+emotes. Until it is ready, or for missing, unsupported or invalid
+artwork, original image playback remains the fallback. In particular,
+Prepared first frame does **not** guarantee all incoming emotes are
+static; use the separate artwork safety filter for known-static-only
+admission. The hosted and portable paths do not contact a local cache.
+Layered or modified artwork, Unicode emoji and subscriber GIFs remain
+on the original renderer. Recursive trails, Echo Print, Assemble and
+Shatter use original playback. Switching effective playback mode clears
+the wall rather than retaining sprites owned by a disposed clock.
+
+The end-to-end test prepares real local images, serves them through the
+actual loopback host and opens production Wall and Studio pages:
+```sh
+pnpm build
+pnpm exec tsx tests/manual/wall-atlas-cache-smoke.mts
+```

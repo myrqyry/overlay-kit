@@ -27,7 +27,7 @@ if(chunks.length!==1||css.length!==1||outputs.length!==2||chunks[0].imports.leng
 const code=chunks[0].code.replace(/<\/script/gi,'<\\/script');
 const styles=String(css[0].source).replace(/@import\s+url\(["']?https:\/\/fonts\.googleapis\.com\/css2\?family=Bricolage[^;]+;/g,'').replace(/@import\s*["']https:\/\/fonts\.googleapis\.com\/css2\?family=Bricolage[^;]+;/g,'').replace(/<\/style/gi,'<\\/style');
 const notices=JSON.stringify(readFileSync(resolve(root,'THIRD_PARTY_NOTICES.txt'),'utf8')).replaceAll('<','\\u003c');
-const license=JSON.stringify(['LICENSE','NOTICE','public/colorway-license.txt'].map(file=>readFileSync(resolve(root,file),'utf8'))).replaceAll('<','\\u003c');
+const license=JSON.stringify(['LICENSE','NOTICE','public/colorway-license.txt','public/css-provider-licenses.txt'].map(file=>readFileSync(resolve(root,file),'utf8'))).replaceAll('<','\\u003c');
 const html='<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Overlay Kit — Local source</title><style>'+styles+'</style></head><body class="overlay-surface" data-view="__OVERLAY_VIEW__" data-portable-query="__OVERLAY_QUERY__"><main id="overlay-root" aria-label="Overlay"></main><script type="application/json" id="overlay-license">'+license+'</script><script type="application/json" id="overlay-notices">'+notices+'</script><script>'+code+'</script></body></html>';
 writeFileSync(destination,html);
 console.log('Portable overlay template: '+Buffer.byteLength(html)+' bytes');

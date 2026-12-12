@@ -13,7 +13,7 @@ automatically synced fork.
 
 The snapshot includes shared Kick role-artwork discovery and the browser-safe
 ./kick-artwork export. Overlay Kit does not maintain a duplicate provider
-lookup or sanitizer. The snapshot also includes the bounded Chatterino identity badge catalog loader, current Shared Chat hydration and authorized Twitch pin polling. The snapshot is pinned to the published Chatbus revision; its archived source, manifest and notices match the public tree byte-for-byte.
+lookup or sanitizer. The snapshot also includes the bounded Chatterino identity badge catalog loader, current Shared Chat hydration and authorized Twitch pin polling. The snapshot is pinned to a published Chatbus revision; its archived source, manifest and notices match that commit byte-for-byte.
 
 The LICENSE and NOTICE are copied unmodified from Chatbus upstream, which
 now uses Elastic License 2.0. The archived source and manifest are also

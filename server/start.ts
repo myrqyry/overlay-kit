@@ -1,10 +1,13 @@
+import {readLocalStreamerbotOutput} from './streamerbot-output';
+import {readLocalStreamerbotConfig} from './streamerbot-source';
 import {readLinuxSystemMedia} from './system-media';
 import {readObsSceneConfig} from './obs-scenes';
 import {createStandaloneHost,readStandaloneKickConfig} from './standalone';
 const port = process.env.OVERLAY_PORT ? Number(process.env.OVERLAY_PORT) : 5219;
 if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid OVERLAY_PORT');
-const server = await createStandaloneHost({port,publicOrigin:process.env.OVERLAY_PUBLIC_ORIGIN,obs:readObsSceneConfig(process.env),localActions:process.env.OVERLAY_LOCAL_ACTIONS==='1',systemMedia:process.env.OVERLAY_SYSTEM_MEDIA==='1'?readLinuxSystemMedia:undefined,eventInspector:process.env.OVERLAY_EVENT_INSPECTOR==='1'},readStandaloneKickConfig());
+const server = await createStandaloneHost({streamerbot:readLocalStreamerbotConfig(),streamerbotOutput:readLocalStreamerbotOutput(),port,publicOrigin:process.env.OVERLAY_PUBLIC_ORIGIN,obs:readObsSceneConfig(process.env),localActions:process.env.OVERLAY_LOCAL_ACTIONS==='1',systemMedia:process.env.OVERLAY_SYSTEM_MEDIA==='1'?readLinuxSystemMedia:undefined,emoteAtlasCache:process.env.OVERLAY_EMOTE_ATLAS_CACHE,eventInspector:process.env.OVERLAY_EVENT_INSPECTOR==='1'},readStandaloneKickConfig());
 console.log('Overlay Kit live server: '+server.address);
+if(server.live.streamerbotOutputUrl)console.log('Read-only Streamer.bot compatibility: '+server.live.streamerbotOutputUrl);
 console.log('Sources: '+server.address+'/chat.html, '+server.address+'/wall.html, '+server.address+'/avatars.html, '+server.address+'/events.html');
 if(process.env.OVERLAY_SYSTEM_MEDIA==='1')console.log('Now playing setup: '+server.address+'/now-playing.html?setup=1');
 if(process.env.OVERLAY_EVENT_INSPECTOR==='1')console.log('Event inspector: '+server.address+'/event-inspector.html');

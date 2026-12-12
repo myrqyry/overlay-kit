@@ -29,6 +29,7 @@
     "./wall-motion.css": "./src/wall-motion.css"
   },
   "devDependencies": {
+    "@streamerbot/client": "2.0.2",
     "@types/node": "^24.0.0",
     "@types/ws": "^8.18.2",
     "esbuild": "0.28.2",

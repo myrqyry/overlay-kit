@@ -1,3 +1,5 @@
+import {createCompanionRoomPool} from '../companion/rooms';
+import {matchesStreamerbotRoom,validateCompanionStreamerbotConfig,type CompanionStreamerbotConfig} from '../companion/streamerbot-config';
 import type { IncomingMessage, ServerResponse, Server as HttpServer } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -60,8 +62,25 @@ const defaultConnect: RelayConnector = async (spec, callbacks) => {
 };
 
 export function attachChatbusRelayServer(options: ChatbusRelayServerOptions): ChatbusRelayServer {
-  const relayPath = options.path ?? '/api/chatbus/live';
   const connector = options.connect ?? defaultConnect;
+  return attachResolvedChatbusRelayServer({
+    ...options,
+    connect: (spec, callbacks, signal) => {
+      const scopedSignal = spec.options.signal ? AbortSignal.any([spec.options.signal, signal]) : signal;
+      const scopedSpec = { ...spec, options: { ...spec.options, signal: scopedSignal } } as ChatBusConnectionSpec;
+      return connector(scopedSpec, callbacks);
+    },
+  });
+}
+
+// Internal host seam: resolve to the host's own typed room descriptor rather
+// than pretending a non-native provider is a direct ChatBusConnectionSpec.
+export function attachResolvedChatbusRelayServer<Room>(options:
+  Omit<ChatbusRelayServerOptions, 'resolveConnection' | 'connect'> & {
+    resolveConnection(request: RelayConnectRequest): Room | Promise<Room>;
+    connect(room: Room, callbacks: RelayCallbacks, signal: AbortSignal): Promise<RelayConnection>;
+  }): ChatbusRelayServer {
+  const relayPath = options.path ?? '/api/chatbus/live';
   const maxBufferedBytes = options.maxBufferedBytes ?? 1024 * 1024;
   if (!Number.isSafeInteger(maxBufferedBytes) || maxBufferedBytes <= 0) {
     throw new RangeError('maxBufferedBytes must be a positive safe integer');
@@ -105,13 +124,11 @@ export function attachChatbusRelayServer(options: ChatbusRelayServerOptions): Ch
         const command = parseRelayCommand(String(raw));
         const spec = await options.resolveConnection({ platform: command.platform, target: command.target });
         if (!isCurrent()) return;
-        const signal = spec.options.signal ? AbortSignal.any([spec.options.signal, controller.signal]) : controller.signal;
-        const scopedSpec = { ...spec, options: { ...spec.options, signal } } as ChatBusConnectionSpec;
-        const handle = await connector(scopedSpec, {
+        const handle = await options.connect(spec, {
           onEvent: event => emit({ type: 'event', event }),
           onStateChange: state => emit({ type: 'state', state }),
           onError: error => emit({ type: 'error', message: error.message }),
-        });
+        }, controller.signal);
         if (!isCurrent()) { handle.close(); return; }
         connection = handle;
       } catch (error) {
@@ -167,17 +184,39 @@ function isLoopbackRequest(request: IncomingMessage): boolean {
 export interface LocalKickRelayOptions {
   server: HttpServer;
   emitInitialHistory: boolean;
+  streamerbot?: CompanionStreamerbotConfig;
   connect?: RelayConnector;
 }
 
 /** Mount on an existing local HTTP server. No additional service or port.
  * Reverse proxies must not forward the local control routes publicly. */
 export function attachLocalKickRelay(options: LocalKickRelayOptions) {
-  const relay = attachChatbusRelayServer({
+  const streamerbot = options.streamerbot === undefined ? undefined : validateCompanionStreamerbotConfig(options.streamerbot);
+  const platform = streamerbot?.platform ?? 'twitch';
+  const target = streamerbot?.platform === 'youtube' ? streamerbot.videoId : streamerbot?.channelName;
+  const room = streamerbot && target ? {platform,target} : undefined;
+  const pool = createCompanionRoomPool(async (selected,signal,cb) => {
+    if (!streamerbot || selected.kind !== 'streamerbot' || !matchesStreamerbotRoom(streamerbot,selected.platform,selected.target)) {
+      throw Error('Streamer.bot room not configured');
+    }
+    const {connectStreamerbot} = await import('../platforms/streamerbot');
+    return connectStreamerbot({...streamerbot,signal,onStateChange:cb.onStateChange,onError:cb.onError,
+      onEvent:event=>{if(event.origin==='live')cb.onEvent(event);}});
+  });
+  type LocalRoute = {kind:'native';spec:ChatBusConnectionSpec} | {kind:'streamerbot';platform:'twitch'|'kick'|'youtube';target:string};
+  const relay = attachResolvedChatbusRelayServer<LocalRoute>({
     server: options.server,
     authorizeUpgrade: isLoopbackRequest,
-    resolveConnection: request => resolveLocalKickRelayConnection(request, options.emitInitialHistory),
-    connect: options.connect,
+    resolveConnection: request => {
+      if(room && matchesStreamerbotRoom(streamerbot,request.platform,request.target)) return {kind:'streamerbot',...room};
+      return {kind:'native',spec:resolveLocalKickRelayConnection(request, options.emitInitialHistory)};
+    },
+    connect: async (selected,callbacks,signal) => {
+      if(selected.kind==='streamerbot')return pool.subscribe({...selected,key:'streamerbot:'+selected.platform+':'+selected.target},callbacks);
+      const spec=selected.spec;
+      const scopedSignal=spec.options.signal?AbortSignal.any([spec.options.signal,signal]):signal;
+      return (options.connect??defaultConnect)({...spec,options:{...spec.options,signal:scopedSignal}} as ChatBusConnectionSpec,callbacks);
+    },
   });
   let closed = false;
   return {
@@ -191,11 +230,11 @@ export function attachLocalKickRelay(options: LocalKickRelayOptions) {
         'X-Content-Type-Options': 'nosniff',
       });
       response.end(JSON.stringify(status === 200
-        ? { available: true, mode: 'local', protocol: RELAY_PROTOCOL_VERSION, platforms: ['kick'] }
+        ? { available: true, mode: 'local', protocol: RELAY_PROTOCOL_VERSION, platforms: room && room.platform !== 'kick' ? ['kick', room.platform] : ['kick'], ...(room ? {streamerbotRoom:room} : {}) }
         : { available: false }));
       return true;
     },
-    close() { if (!closed) { closed = true; relay.close(); } },
+    close() { if (!closed) { closed = true; relay.close(); pool.close(); } },
   };
 }
 

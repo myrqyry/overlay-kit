@@ -1,3 +1,4 @@
+import {applyBroadcastFrame} from '../src/broadcast-frames';
 import {suggestStagePlacement} from '../src/stage-placement';
 import {restoreStageSafeAreas,saveReservedRegion,removeReservedRegion,stageAreaWarnings,type StageSafeAreas,type SafeMargin} from '../src/stage-safe-areas';
 import {STAGE_TEMPLATES,applyStageTemplate,templateLayout} from '../src/stage-templates';
@@ -1485,8 +1486,42 @@ for(const direction of ['undo','redo'] as const)input('look-kit-'+direction).add
  commitLookChange(next,(direction==='undo'?'Undid ':'Redid ')+status.label);lookFeedback.textContent=(direction==='undo'?'Undid ':'Redid ')+status.label;
 });
 const chosenLook=():LookKit|undefined=>lookSelect.value.startsWith('builtin:')?BUILTIN_LOOK_KITS[Number(lookSelect.value.slice(8))]:lookKits.find(kit=>'saved:'+kit.name===lookSelect.value);
+function applyChosenLook(views?:readonly OverlayEditorView[]){
+ const kit=chosenLook();if(!kit)return;
+ cancelRangePreview();const next=applyLookKit(current,kit,views),changed=TAB_VIEWS.filter(view=>next[view]!==current[view]);
+ if(!changed.length){lookFeedback.textContent='Already using this look.';return;}
+ const label=kit.name+(views?.length===1?' · '+viewNames[views[0]!]:'');
+ lookHistory.record(next,'Look: '+label);
+ commitLookChange(next,'Applied look: '+label);
+ if(!views)lookDialog.close();else{showLook();lookFeedback.textContent='Applied '+label+'.';}
+}
+const lookGallery=input('look-gallery');
+function rebuildLookGallery(){
+ if(lookGallery.childElementCount){
+  for(const button of Array.from(lookGallery.querySelectorAll<HTMLButtonElement>('[data-look-gallery-choice]')))button.setAttribute('aria-pressed',String(lookSelect.value===button.dataset.lookGalleryChoice));
+  return;
+ }
+ BUILTIN_LOOK_KITS.forEach((kit,i)=>{
+  const button=document.createElement('button');button.type='button';button.className='look-gallery-tile';
+  button.dataset.lookGalleryChoice='builtin:'+i;button.setAttribute('aria-pressed',String(lookSelect.value===button.dataset.lookGalleryChoice));
+  applyBroadcastFrame(button,kit.look.chat.chatFrame);
+  const sample=document.createElement('span');sample.className='look-gallery-sample';sample.setAttribute('aria-hidden','true');
+  const heading=document.createElement('span');heading.className='look-gallery-heading';heading.textContent='NEW FOLLOWER';
+  const body=document.createElement('strong');body.textContent='Welcome!';
+  const meter=document.createElement('span');meter.className='look-gallery-meter';const fill=document.createElement('span');meter.append(fill);
+  sample.append(heading,body,meter);
+  const name=document.createElement('span');name.textContent=kit.name;
+  if(!button.dataset.broadcastFrame){
+   const theme=findColorway(kit.look.chat.chatPalette);
+   if(theme){sample.style.background=theme.palette.dock;sample.style.color=theme.palette.text;sample.style.borderColor=theme.palette.primary;}
+  }
+  button.append(sample,name);button.addEventListener('click',()=>{lookSelect.value=button.dataset.lookGalleryChoice!;showLook();});
+  lookGallery.append(button);
+ });
+}
 function showLook(){
  closeLookPreview();syncLookHistory();
+ rebuildLookGallery();
  const kit=chosenLook(),summary=input('look-kit-summary');summary.replaceChildren();
  lookPreview.disabled=!kit||!activeStageViews().length;
  lookApply.disabled=!kit;lookDelete.disabled=!kit||!lookSelect.value.startsWith('saved:');
@@ -1497,8 +1532,9 @@ function showLook(){
   const colors=document.createElement('span');colors.className='look-kit-swatches';
   if(theme)for(const color of [theme.palette.window,theme.palette.primary,theme.palette.text,theme.palette.selected]){const dot=document.createElement('span');dot.style.backgroundColor=color;colors.append(dot);}
   card.append(colors);
-  const style=document.createElement('span');style.textContent=(view==='wall'?value.wallStyle+' · '+value.wallColor+' · '+value.motion:view==='chat'?value.fontFamily+' · '+value.font+'px':view==='avatars'?value.avatarSpecies+' · '+value.avatarActivity:value.eventStyle+' · '+value.eventMotion).replaceAll('-',' ');card.append(style);
-  const palette=document.createElement('small');palette.textContent=theme?.name??'Original palette';card.append(palette);summary.append(card);
+  const style=document.createElement('span');style.textContent=(view==='wall'?value.wallStyle+' · '+value.wallColor+' · '+value.motion:view==='chat'?(value.chatFrame??'original')+' · '+value.fontFamily+' · '+value.font+'px':view==='avatars'?value.avatarSpecies+' · '+value.avatarActivity:(value.eventFrame??'original')+' · '+value.eventStyle+' · '+value.eventMotion).replaceAll('-',' ');card.append(style);
+  const palette=document.createElement('small');palette.textContent=theme?.name??'Original palette';card.append(palette);
+  const apply=document.createElement('button');apply.type='button';apply.dataset.applyLookView=view;apply.textContent='Apply '+viewNames[view];apply.addEventListener('click',()=>applyChosenLook([view]));card.append(apply);summary.append(card);
  }
 }
 function rebuildLooks(preferred=lookSelect.value){
@@ -1523,13 +1559,7 @@ lookDelete.addEventListener('click',()=>{
  try{persistLookKits(lookKits.filter(item=>item.name!==kit.name));rebuildLooks('');lookFeedback.textContent='Removed '+kit.name+'. Current appearance unchanged.';}
  catch(error){lookFeedback.textContent=error instanceof Error?error.message:'Could not remove look.';}
 });
-lookApply.addEventListener('click',()=>{
- const kit=chosenLook();if(!kit)return;
- cancelRangePreview();const next=applyLookKit(current,kit),changed=TAB_VIEWS.filter(view=>next[view]!==current[view]);
- if(!changed.length){lookFeedback.textContent='Already using this look.';return;}
- lookHistory.record(next,'Look: '+kit.name);
- commitLookChange(next,'Applied look: '+kit.name);lookDialog.close();
-});
+lookApply.addEventListener('click',()=>applyChosenLook());
 const STAGE_COMPOSITIONS_KEY='myrqyry-overlay-kit-stage-compositions-v1';
 let stageCompositions=restoreStageCompositions(loadObject(STAGE_COMPOSITIONS_KEY));
 const compositionsDialog=input<HTMLDialogElement>('stage-compositions-dialog');

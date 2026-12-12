@@ -1,3 +1,6 @@
+import {createEmoteAtlasCache} from './emote-atlas-cache';
+import {createStreamerbotCompatibilityServer,type CompatibilityOptions} from '@myrqyry/chatbus/streamerbot-server';
+import {createLocalStreamerbotSource,type CompanionStreamerbotConfig} from './streamerbot-source';
 import {createEventInspector} from './event-inspector';
 import {createSystemMediaReader} from './system-media';
 import {parseLiveTopics,eventTopic,signalTopic,acceptsTopic,type LiveTopic} from '../src/live-topics';
@@ -76,7 +79,13 @@ export interface LiveServerOptions {
   systemMedia?:()=>Promise<unknown>;
   /** Opt-in bounded local event delivery diagnostics. */
   eventInspector?:boolean;
+  /** Explicit prepared artwork directory; startup-only, local read-only. */
+  emoteAtlasCache?:string;
   source?:LiveSource;
+  /** Trusted local-only input override for one exact room. */
+  streamerbot?:CompanionStreamerbotConfig;
+  /** Optional read-only output of the existing native feed. */
+  streamerbotOutput?:CompatibilityOptions;
   /** Host-verified identity mappings; official delivery remains opt-in. */
   kickBindings?:readonly KickTransportBinding[];
   /** Explicit opt-in by a host with an independently configured receiver.
@@ -100,7 +109,19 @@ export interface LiveServerOptions {
   publicOrigin?:string;
 }
 export async function createLiveServer(options:LiveServerOptions = {}) {
+  if(options.streamerbot?.platform==='kick'&&(options.kickWebhookHost||options.kickBindings?.length)){
+    throw Error('Streamer.bot Kick input cannot be combined with official Kick receiver coordination');
+  }
+  if(options.streamerbotOutput&&options.streamerbot&&
+     (options.streamerbot.platform??'twitch')===(options.streamerbotOutput.room.platform??'twitch')&&
+     (options.streamerbot.platform==='youtube'
+       ?options.streamerbot.videoId===options.streamerbotOutput.room.videoId
+       :options.streamerbot.channelName.trim().toLowerCase()===options.streamerbotOutput.room.channelName.trim().toLowerCase())){
+    throw Error('Streamer.bot input and output cannot share the same room');
+  }
+  let compatibility:Awaited<ReturnType<typeof createStreamerbotCompatibilityServer>>|undefined;
   const roots = resolve(options.root ?? defaultRoot);
+  const atlasCache=options.emoteAtlasCache?createEmoteAtlasCache(options.emoteAtlasCache):undefined;
   const fonts=createGoogleFontProxy(roots,options.fontFetch);
   const kickClient=options.kickClient??readKickClientConfig();
   const oauth=createLocalOAuth({file:options.oauthFile??resolve(here,'../.oauth-accounts.json'),fetcher:options.oauthFetch,clients:{
@@ -136,7 +157,22 @@ export async function createLiveServer(options:LiveServerOptions = {}) {
   if(webhookHost&&(!kickClient||options.kickBindings?.length))throw Error('Kick webhook host requires app credentials and exclusive account binding');
   const kickSubscriptions=webhookHost&&kickClient?createKickSubscriptionHost({client:kickClient,file:webhookHost.ownershipFile,registry:webhookHost.registry,events:webhookHost.events,fetcher:options.oauthFetch}):undefined;
   const kickCoordinator=webhookHost||options.kickBindings?.length?createKickCoordinatedSource(baseSource,options.kickBindings??[]):undefined;
-  const liveSource=kickCoordinator?.source??baseSource;
+  const originalSource=kickCoordinator?.source??baseSource;
+  const nativeSource:LiveSource=options.streamerbotOutput?{
+    connect(input){
+      let closed=false;
+      const handle=originalSource.connect({...input,onEvent:event=>{
+        if(closed)return;
+        // A compatibility consumer is not a second source or an action engine.
+        try{compatibility?.publish(event);}catch{/* Never interrupt native chat. */}
+        input.onEvent(event);
+      }});
+      return {close(){if(closed)return;closed=true;handle.close();}};
+    },
+    emotes:(channel,platform)=>originalSource.emotes(channel,platform),
+  }:originalSource;
+  const streamerbot=options.streamerbot?createLocalStreamerbotSource(nativeSource,options.streamerbot):undefined;
+  const liveSource=streamerbot?.source??nativeSource;
   let kickIdentity:KickTransportBinding|undefined;
   let kickIdentityState:KickIdentityStatus['state']='unverified';
   let identityGeneration=0,identityAbort:AbortController|undefined,identityClosed=false,verifiedRevision=-1;
@@ -225,6 +261,19 @@ export async function createLiveServer(options:LiveServerOptions = {}) {
     const origin = req.headers.origin;
     const publicOrigin = options.publicOrigin?.replace(/\/$/, '');
     const sameOrigin = origin === address || Boolean(publicOrigin && origin === publicOrigin);
+    if(path==='/api/emote-atlases'||path.startsWith('/api/emote-atlases/')){
+      if(!atlasCache){reject(res,404);return;}
+      const host=req.headers.host,loopbackProxy=publicOrigin&&new URL(publicOrigin).hostname==='127.0.0.1'?publicOrigin:undefined;
+      if((host!==new URL(address).host&&(!loopbackProxy||host!==new URL(loopbackProxy).host))||
+        (origin&&origin!==address&&origin!==loopbackProxy)||req.headers['sec-fetch-site']==='cross-site'){reject(res,403);return;}
+      if(req.method!=='GET'){reject(res,405);return;}
+      if(path==='/api/emote-atlases'){sendJson(res,200,atlasCache.catalog);return;}
+      const id=path.slice('/api/emote-atlases/'.length);
+      const png=/^[a-f0-9]{64}$/.test(id)?atlasCache.get(id):undefined;
+      if(!png){reject(res,404);return;}
+      res.writeHead(200,{'content-type':'image/png','cache-control':'private, max-age=3600','x-content-type-options':'nosniff','cross-origin-resource-policy':'same-origin'});
+      res.end(png);return;
+    }
     if(path==='/api/live/inspector'){
       if(!inspector){reject(res,404);return;}
       const host=req.headers.host,loopbackProxy=publicOrigin&&new URL(publicOrigin).hostname==='127.0.0.1'?publicOrigin:undefined;
@@ -391,7 +440,8 @@ export async function createLiveServer(options:LiveServerOptions = {}) {
     }
     if (path === '/api/live/status' && req.method === 'GET') {
       sendJson(res,200,{service:'overlay-kit-live',mode:'local',platform:hub.status().platform??'twitch',
-        platforms:['twitch','kick','youtube','tiktok'],status:hub.status(),clients:sockets.size});
+        platforms:['twitch','kick','youtube','tiktok'],status:hub.status(),clients:sockets.size,
+        ...(streamerbot?{streamerbotRoom:streamerbot.room}:{})});
       return;
     }
     if (path.startsWith('/api/live/')) {
@@ -495,6 +545,20 @@ export async function createLiveServer(options:LiveServerOptions = {}) {
       ok();
     });
   });
+  const closeHost=async()=>{
+      identityClosed=true;clearInterval(kickReconcileTimer);clearKickIdentity(false);
+      await kickSubscriptions?.close();
+      systemMedia?.close();actions?.close();obsProfiles.close();profiles.close();stageLayouts.close();
+      hub.close();
+      await compatibility?.close();
+      for(const ws of sockets)ws.terminate();
+      await new Promise<void>(ok=>wss.close(()=>ok()));
+      await new Promise<void>(ok=>server.close(()=>ok()));
+  };
+  if(options.streamerbotOutput){
+    try{compatibility=await createStreamerbotCompatibilityServer(options.streamerbotOutput);}
+    catch(error){await closeHost();throw error;}
+  }
   if (options.restore !== false) {
     try {
       const data=JSON.parse(readFileSync(configPath,'utf8')) as {
@@ -522,16 +586,8 @@ export async function createLiveServer(options:LiveServerOptions = {}) {
     }
   }
   return {
-    address,hub,kickCoordinator,kickSubscriptions,
+    address,hub,kickCoordinator,kickSubscriptions,streamerbotOutputUrl:compatibility?.url,
     verifiedKickBinding:()=>kickIdentity?{...kickIdentity}:undefined,
-    close:async()=>{
-      identityClosed=true;clearInterval(kickReconcileTimer);clearKickIdentity(false);
-      await kickSubscriptions?.close();
-      systemMedia?.close();actions?.close();obsProfiles.close();profiles.close();stageLayouts.close();
-      hub.close();
-      for(const ws of sockets)ws.terminate();
-      await new Promise<void>(ok=>wss.close(()=>ok()));
-      await new Promise<void>(ok=>server.close(()=>ok()));
-    },
+    close:closeHost,
   };
 }

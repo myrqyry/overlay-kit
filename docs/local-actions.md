@@ -42,20 +42,6 @@ Example trigger request: `{"view":"wall","target":"main","action":"test-command"
 
 The response `{"delivered":1}` means the server wrote the command to one matching connected stream, not that the browser executed it. No subscribers returns 409; disabled integration 404; invalid request 400; disallowed host/origin/headers 403; rate limit 429. Commands are not persisted, queued for offline clients or replayed on reconnect. Runtime mute and manual holds last for that document, not across reloads. Repeated explicit button clicks are independent commands.
 
-## Playalong reactions
-
-For a local Wall source, append both `control=main` and `playalong=1`
-to its URL. With the local action host enabled, send the existing JSON
-POST protocol with this body:
-
-`{"view":"wall","target":"main","action":"playalong-reaction","key":"spark"}`
-
-Only heart, spark and bounce are supported. These use bundled artwork and
-the ordinary emote-wall safety and motion settings; they do not represent
-chat messages or execute configured triggers. Other views, arbitrary
-artwork URLs, sources without the opt-in and hosted/static Pages are not
-supported by this integration. No extra public network endpoint is added.
-
 ## Boundaries
 
 The server binds IPv4 loopback. The action routes validate the loopback Host and reject foreign browser origins; JSON POST requires the custom header. Native local HTTP clients without Origin are deliberately supported. This is a trusted-local-process boundary, not per-user authentication or a network API. Do not expose the endpoint via a tunnel, network proxy or public server. Hosted/static Pages, portable sources and Studio previews do not activate local actions. The static dock disables its controls outside HTTP loopback.

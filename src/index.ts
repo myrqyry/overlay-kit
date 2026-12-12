@@ -32,3 +32,5 @@ export * from './live';
 export * from './live-client';
 export * from './channel-choice';
 export * from './emote-safety';
+
+export * from './emote-atlas-renderer';

@@ -141,7 +141,7 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
     'resolveMentionColor',
   ] as const satisfies readonly (keyof ChatAppearance)[];
   const visualAppearanceKeys = [
-    'badgeOrder','ffzBotPair','platformStripe','showTimestamp','timestampFormat','timestampLocale','showChannel','jumboEmotes','identityContrast','stylePack','showReplies','showMessageTraits','showCheerBits','fontSize','usernameSize','textColorSource','googleFont','emoteSize','textAlign','background','textColor',
+    'badgeOrder','ffzBotPair','platformStripe','showTimestamp','timestampFormat','timestampLocale','showChannel','jumboEmotes','identityContrast','stylePack','themeFrame','showReplies','showMessageTraits','showCheerBits','fontSize','usernameSize','textColorSource','googleFont','emoteSize','textAlign','background','textColor',
     'fontFamily','fontWeight','letterSpacing','stroke','shadow','lineHeight','backgroundAlpha','themeBackground','messageBackground','messagePaintBlur','messageOutline','radius',
   ] as const satisfies readonly (keyof ChatAppearance)[];
   let renderMessage = settings.renderMessage;
