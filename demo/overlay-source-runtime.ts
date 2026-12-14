@@ -1,3 +1,4 @@
+import {createConnectedTriggerArtwork} from '../src/trigger-artwork';
 import {normalizeFormationText} from '../src/wall-spectacle-formations';
 import {createExternalThemePlayback} from '../src/external-theme-playback';
 import {createWallAtlasPlayback} from '../src/wall-atlas-playback';
@@ -239,6 +240,9 @@ const stopAudition=(owner?:string)=>{
   const wasActive=!!auditionCue;auditionCue=null;director?.dispose();
   if(wasActive)renderTriggerCue(true);
 };
+const previewArtwork=preview&&triggerView?createConnectedTriggerArtwork():null;
+const clearPreviewArtwork=()=>{previewArtwork?.clear();if(auditionCue?.artwork?.length)stopAudition();};
+const syncPreviewArtwork=(rooms:Iterable<string>)=>{if(previewArtwork?.sync(rooms))stopAudition();};
 const triggerDirector=triggerView
   ?createTriggerDirector(triggerView,
     triggerView==='chat'?options.chatTriggerRules:options.wallTriggerRules,
@@ -324,10 +328,11 @@ const handleChorus=(cue:EmoteChorusCue|null,trustedLive:boolean,commandFired:boo
 const receiveEvent = (event: OverlayLiveEvent,trustedLive=false) => {
   if(!admission.accept(event))return;
   if(trustedLive)pinWidget?.observeLocal(event);
-  if(event.type==='delete'||event.type==='clear'||event.type==='user-clear'){triggerDirector?.cancelArtwork();triggerDirector?.cancelChorus();}
+  if(event.type==='delete'||event.type==='clear'||event.type==='user-clear'){clearPreviewArtwork();triggerDirector?.cancelArtwork();triggerDirector?.cancelChorus();}
   let commandFired=false;
   if(event.type==='message'){
     if(event.replay&&view!=='chat')return;
+    if(trustedLive&&!event.replay)previewArtwork?.observe(messageRoom(event.message),event.message,options[emoteSafetyKey]);
     if(!event.replay&&(!wantsChoreography()||(view==='wall'&&trustedLive&&roomAllowed(messageRoom(event.message))))){
       if(triggerDirector?.receiveMessage(event.message,trustedLive?options[emoteSafetyKey]:undefined)&&trustedLive){
         commandFired=true;
@@ -358,6 +363,7 @@ const bridge = managed||isolatedRulePreview||portable||view==='events' ? null : 
 const liveFeeds:{dispose():void}[]=[];
 const sourceStates=new Map<string,WireLiveStatus['state']>();
 const anyLiveIntent=()=>[...sourceStates.values()].some(hasLiveSourceIntent);
+const syncHostedPreviewArtwork=()=>syncPreviewArtwork([...sourceStates].filter(([,state])=>state==='connected').map(([key])=>key));
 const seedPreview=()=>{
   if(!preview)return;
   if(eventOverlay){const sample=sampleSocialSignal(0);eventOverlay.receive(sample);milestoneWidget?.receive(sample,true);}
@@ -394,7 +400,7 @@ const receiveRaidShockwave=(signal:Parameters<NonNullable<typeof eventOverlay>['
 const receiveLiveSignal=(signal:Parameters<NonNullable<typeof eventOverlay>['receive']>[0])=>{
   if(!signal?.event||!signal.source)return;
   if(signal.event.type==='broadcast-state-reset'){
-    triggerDirector?.cancelArtwork();
+    clearPreviewArtwork();triggerDirector?.cancelArtwork();
     if(signal.source.channelName)invalidateSourceWidgets(signal.source.platform,signal.source.channelName,'none',signal.source.channelId);
     return;
   }
@@ -447,6 +453,7 @@ if(!managed)window.addEventListener('message',onPreviewSources);
     const shouldLive=sources.length
       ? sources.some(source=>hasLiveSourceIntent(source.state))
       : hasLiveSourceIntent(status.state);
+    syncPreviewArtwork((sources.length?sources:[status]).flatMap(s=>{const room=cueRoom(s.platform,s.channel);return room&&s.state==='connected'?[room]:[];}));
     if(!shouldLive){triggerDirector?.cancelArtwork();triggerDirector?.cancelChorus();chorus?.reset();}
     previewGate.connectivityChanged(shouldLive);
     if(status.widgetSnapshot){engagementAnnouncements?.clear();hypeWidget?.clear();engagementWidget?.clear();pinWidget?.clear();streamWidget?.clear();}
@@ -484,7 +491,7 @@ const startPreferredFeeds=(capability:PreferredLiveCapability|null)=>{
         // The mixer may report aggregate "connecting" for an actual reconnect.
         const state=sourceConnectionState(source,packet.value);
         if(sourceStates.get(key)!==state){
-          sourceStates.set(key,state);
+          sourceStates.set(key,state);syncHostedPreviewArtwork();
           if(state!=='connected'){pinWidget?.removeLocalSource(key);audienceGlow?.remove(key);}
           if(!hasLiveSourceIntent(state)){triggerDirector?.cancelArtwork();triggerDirector?.cancelChorus();chorus?.reset();}
           invalidateSourceWidgets(source.platform,source.channel,widgetRetention(source.platform,state));
@@ -492,7 +499,7 @@ const startPreferredFeeds=(capability:PreferredLiveCapability|null)=>{
         }
       }
     },onRemove:source=>{
-      const key=sourceKey(source);sourceStates.delete(key);audienceGlow?.remove(key);
+      const key=sourceKey(source);sourceStates.delete(key);syncHostedPreviewArtwork();audienceGlow?.remove(key);
       triggerDirector?.cancelArtwork();triggerDirector?.cancelChorus();chorus?.reset();consumer?.removeSource?.(key);invalidateSourceWidgets(source.platform,source.channel);
       previewGate.connectivityChanged(anyLiveIntent());
     }});
@@ -515,7 +522,7 @@ const applySettings=(next:OverlayOptions)=>{
   if(disposed)return;
   if(!next.wallAudienceGlow)audienceGlow?.reset();
   const previous=options;
-  if(next[emoteSafetyKey]!==previous[emoteSafetyKey])triggerDirector?.cancelArtwork();
+  if(next[emoteSafetyKey]!==previous[emoteSafetyKey]){clearPreviewArtwork();triggerDirector?.cancelArtwork();}
   const previousAppearance=projected(previous),nextAppearance=projected(next);
   options=next;syncFrame(next);
   applyCrispKey(surface,sourceCrisp(next),view!=='chat'||next.backgroundAlpha>0);
@@ -525,7 +532,7 @@ const applySettings=(next:OverlayOptions)=>{
   if(next[emoteSafetyKey]!==previous[emoteSafetyKey]){triggerDirector?.cancelChorus();consumer?.clear();chorus?.reset();chatAnnouncements?.clear();}
   setEffectivePalette(previousAppearance,nextAppearance);
   const ignoredKey=view==='wall'?'wallIgnoredUsers':view==='avatars'?'avatarIgnoredUsers':'chatIgnoredUsers';
-  if(next[ignoredKey]!==previous[ignoredKey]){chorus?.reset();triggerDirector?.cancelChorus();triggerDirector?.cancelArtwork();admission=createUserAdmissionFilter(next[ignoredKey]);}
+  if(next[ignoredKey]!==previous[ignoredKey]){clearPreviewArtwork();chorus?.reset();triggerDirector?.cancelChorus();triggerDirector?.cancelArtwork();admission=createUserAdmissionFilter(next[ignoredKey]);}
   if(next.chatHideCommands!==previous.chatHideCommands||next.chatHideEmoteOnly!==previous.chatHideEmoteOnly)chatDisplay=displayFilter(next);
   if(chatFeed){
     const patch=diffPreviewSettings(chatSettings(previousAppearance),chatSettings(nextAppearance));
@@ -659,10 +666,14 @@ const testTrigger=(type:unknown,key:unknown,argument?:unknown,director=triggerDi
     triggerView==='chat'?'chat':'wall').rules;
   const selected=configured.find(rule=>rule.kind===type&&(rule.key===key||rule.key==='chorus'&&key==='chorus:'+rule.minCount));if(!selected)return;
   const id='synthetic-trigger-'+(++syntheticTriggerId);
+  const art=()=>previewArtwork?.connected()
+    ?previewArtwork.artwork(options[emoteSafetyKey]).map(emote=>({type:'emote' as const,emote}))
+    :sampleMessage(0).parts.flatMap(p=>p.type==='emote'?[{...p,emote:{...p.emote,url:new URL(p.emote.url,location.href).href}}]:[]);
+
   if(selected.key==='chorus'){
     const message={...sampleMessage(0),id,sourceId:'preview:chorus'};
-    const part=message.parts.find(p=>p.type==='emote');
-    if(part?.type==='emote')director.receiveChorus({message,art:{...part.emote,url:new URL(part.emote.url,location.href).href},participants:selected.minCount!,thresholds:[selected.minCount!]},options[emoteSafetyKey]);
+    const part=art()[0]??{type:'emote' as const,emote:{id:'preview-no-art',code:'',url:'',animated:false,overlays:[],modifiers:[]}};
+    director.receiveChorus({message,art:part.emote,participants:selected.minCount!,thresholds:[selected.minCount!]},options[emoteSafetyKey]);
     return;
   }
   if(type==='command'){
@@ -671,7 +682,7 @@ const testTrigger=(type:unknown,key:unknown,argument?:unknown,director=triggerDi
     director.receiveMessage({
       id,timestamp:Date.now(),sourceId:'preview:trigger',
       user:{name:preview&&selected.access==='broadcaster'?'Preview broadcaster':'Preview moderator',username:'preview_mod',roles:preview&&selected.access==='broadcaster'?['broadcaster']:['moderator'],badges:[]},
-      parts:[{type:'text',text:key+(lettering?' '+lettering:'')},...(selected.emoteParticles?sampleMessage(0).parts.flatMap(p=>p.type==='emote'?[{...p,emote:{...p.emote,url:new URL(p.emote.url,location.href).href}}]:[]):[])],
+      parts:[{type:'text',text:key+(lettering?' '+lettering:'')},...(selected.emoteParticles?art():[])],
     },options[emoteSafetyKey]);
     return;
   }
@@ -750,7 +761,7 @@ const dispose=()=>{
   window.removeEventListener('message',onParentPacket);
   hostedFeeds?.dispose();window.removeEventListener('message',onPreviewSources);
   for(const feed of liveFeeds)feed.dispose(); bridge?.dispose();
-  stopAudition();cueBus?.dispose();followerPresentation?.dispose();triggerDirector?.dispose();triggerPresentation?.dispose();triggerAudio?.dispose();
+  previewArtwork?.clear();stopAudition();cueBus?.dispose();followerPresentation?.dispose();triggerDirector?.dispose();triggerPresentation?.dispose();triggerAudio?.dispose();
   window.removeEventListener('pointerdown',unlockEventAudio,true);window.removeEventListener('keydown',unlockEventAudio,true);
   actionSubscription?.dispose();sourceProfile?.dispose();
   consumer?.dispose();atlasPlayback?.dispose(); eventOverlay?.dispose();hypeWidget?.dispose();engagementWidget?.dispose();pinWidget?.dispose();streamWidget?.dispose();milestoneWidget?.dispose();widgetMaterial?.dispose();widgetHost?.remove();paletteHandle.dispose();

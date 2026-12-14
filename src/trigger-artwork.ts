@@ -30,3 +30,51 @@ export function signalParticleArtwork(signal:RichSocialSignal,mode:EmoteSafety){
  if(mode==='static-only')return [];
  return selectArtwork((parts??[]).flatMap(p=>p.type==='emote'&&!p.art.overlays.length&&!p.art.modifiers.length?[p.art]:[]),mode);
 }
+
+
+/** Ephemeral artwork from the currently connected preview rooms, independent
+ * of configured command rules. No chat text, user identity or storage. */
+export function createConnectedTriggerArtwork(){
+ const rooms=new Set<string>();
+ const recent=new Map<string,EmoteArtwork[]>();
+ return {
+  connected:()=>rooms.size>0,
+  sync(keys:Iterable<string>){
+   const next=new Set(keys);
+   const changed=next.size!==rooms.size||[...next].some(k=>!rooms.has(k));
+   if(!changed)return false;
+   for(const key of recent.keys())if(!next.has(key))recent.delete(key);
+   rooms.clear();for(const key of next)rooms.add(key);
+   return true;
+  },
+  observe(room:string|null,message:DisplayMessage,mode:EmoteSafety){
+   if(!room||!rooms.has(room))return;
+   const eligible=new Set(messageParticleArtwork(message,mode));
+   if(!eligible.size)return;
+   const latest=new Map<string,EmoteArtwork>();
+   for(const part of message.parts.slice(0,64)){
+    if(part.type!=='emote')continue;
+    const url=particleImageUrl(part.emote.url);
+    if(!url||!eligible.has(url)||latest.has(url))continue;
+    // Duplicate URLs may carry different safety metadata.
+    if(!messageParticleArtwork({...message,parts:[part]},mode).length)continue;
+    latest.set(url,part.emote);
+   }
+   for(const art of recent.get(room)??[]){const url=particleImageUrl(art.url);if(url&&latest.size<4&&!latest.has(url))latest.set(url,art);}
+   recent.delete(room);recent.set(room,[...latest.values()].slice(0,4));
+   if(recent.size>16)recent.delete(recent.keys().next().value!);
+  },
+  artwork(mode:EmoteSafety){
+   const choices=new Map<string,EmoteArtwork>();
+   for(const arts of [...recent.values()].reverse()){
+    for(const art of arts){
+     const urls=selectArtwork([art],mode);
+     if(urls[0]&&!choices.has(urls[0]))choices.set(urls[0],art);
+     if(choices.size>=4)return [...choices.values()];
+    }
+   }
+   return [...choices.values()];
+  },
+  clear(){recent.clear();},
+ };
+}

@@ -1,3 +1,4 @@
+import {createConnectedTriggerArtwork} from '../src/trigger-artwork';
 import {expect,it,vi} from 'vitest';
 import {createTriggerDirector,parseTriggerRules,serializeTriggerRules} from '../src/overlay-triggers';
 import {createTriggerPresentation} from '../src/trigger-presentation';
@@ -46,4 +47,23 @@ it('uses only exact validated social quote evidence, with no image on replay or 
   expect(d.receiveSignal(signal,'static-only')).toBe(true);expect(d.active()?.artwork).toBeUndefined();
   d.clear();d.receiveSignal({...signal,message:{id:'m',text:'mismatch'}},'flagged');expect(d.active()?.artwork).toBeUndefined();
  }finally{d.dispose();}
+});
+
+it('retains only bounded eligible artwork from currently connected rooms, independent of rule configuration',()=>{
+ const cache=createConnectedTriggerArtwork();
+ cache.observe('twitch:garden',message('offline',[art('offline')]),'off');
+ expect(cache.artwork('off')).toEqual([]);
+ cache.sync(['twitch:garden','kick:other']);
+ cache.observe('twitch:garden',message('one',[art('a'),art('flagged',{content:{sexual:true}}),art('b'),art('motion',{animated:true})]),'off');
+ cache.observe('kick:other',message('two',[art('c'),art('d')]),'off');
+ cache.observe('twitch:unconnected',message('three',[art('unconnected')]),'off');
+ expect(cache.artwork('off').map(a=>a.id)).toEqual(['c','d','a','b']);
+ expect(cache.artwork('static-only').map(a=>a.id)).toEqual(['c','d','a','b']);
+ cache.sync(['twitch:garden']);
+ expect(cache.artwork('off').map(a=>a.id)).toEqual(['a','b','motion']);
+ expect(cache.artwork('static-only').map(a=>a.id)).toEqual(['a','b']);
+ cache.clear();expect(cache.connected()).toBe(true);expect(cache.artwork('off')).toEqual([]);
+ cache.observe('twitch:garden',message('four',[art('fresh')]),'off');
+ cache.sync([]);expect(cache.connected()).toBe(false);
+ cache.sync(['twitch:garden']);expect(cache.artwork('off')).toEqual([]);
 });
