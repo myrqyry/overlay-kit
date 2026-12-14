@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {createServer} from 'vite';
+const root=resolve(import.meta.dirname,'../..');
+const {chromium}=await import(pathToFileURL(process.env.PLAYWRIGHT_ENTRY??resolve(root,'../neural-field-notes/node_modules/playwright/index.mjs')).href);
+const server=await createServer({root,cacheDir:'node_modules/.vite-repeat-combo',server:{host:'127.0.0.1',port:0,hmr:false},logLevel:'error'});
+let browser;
+try{
+ await server.listen();const base=server.resolvedUrls.local[0];
+ browser=await chromium.launch({executablePath:process.env.BROWSER_BIN??'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
+ const page=await browser.newPage({viewport:{width:520,height:640},deviceScaleFactor:1}),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/*',r=>r.request().url().startsWith(base)||r.request().url().startsWith('data:')?r.continue():r.abort());
+ await page.goto(base+'chat.html?live=0');
+ const evidence=await page.evaluate(async()=>{
+  const {createChatFeed}=await import('/src/views.ts');
+  const root=document.querySelector('#overlay-root');root.replaceChildren();
+  document.body.style.background='repeating-conic-gradient(#26343a 0% 25%,#2f3e43 0% 50%) 0 0/24px 24px';
+  const feed=createChatFeed(root,{repeatMode:'count',repeatScope:'channel',nameplateStyle:'floating',newLineAfterUsername:true,enter:'none',exit:'none',ttlMs:120000,fontSize:20,usernameSize:18,vertical:'top',align:'center',textAlign:'left',maxMessageWidth:380,uniformMessageWidth:true,backgroundAlpha:45,messageBackground:'user-color',messageOutline:2,shadow:'strong',stroke:1,showPlatformBadges:false,showBadges:false});
+  const groups=[{count:2,name:'Moss',color:'#80d9d0',text:'That was pretty good.'},{count:5,name:'Clover',color:'#d8dc93',text:'Wait, everyone saw that too?'},{count:10,name:'Fern',color:'#b79cf4',text:'Perfect timing!'},{count:25,name:'Aster',color:'#ff9aba',text:'CHAT IS IN SYNC'}];
+  const message=(g,i)=>({id:g.name+i,sourceId:'twitch:fixture',timestamp:Date.now(),user:{name:i?['Rain','Willow','Ash','Fox'][i%4]:g.name,username:i?'viewer'+i%4:g.name,color:g.color,badges:[]},parts:[{type:'text',text:g.text}]});
+  for(const g of groups)for(let i=0;i<g.count;i++)feed.receive(message(g,i));
+  const first=root.querySelector('[data-message-id=Moss0]');
+  const firstNumber=first.querySelector('.overlay-repeat-number');
+  const animation=firstNumber.getAnimations()[0];
+  const active=firstNumber.getAnimations().length;
+  await Promise.all(Array.from(root.querySelectorAll('.overlay-repeat-number')).flatMap(n=>n.getAnimations().map(a=>a.finished.catch(()=>{}))));
+  await new Promise(requestAnimationFrame);
+  const info=Array.from(root.querySelectorAll('.overlay-repeat-count')).map(b=>{
+   const r=b.getBoundingClientRect(),row=b.closest('.overlay-chat-message'),box=row.getBoundingClientRect(),body=row.querySelector('.overlay-message-content').getBoundingClientRect(),css=getComputedStyle(b);
+   return {text:b.textContent,tier:b.dataset.repeatTier,accent:css.getPropertyValue('--repeat-accent'),charge:css.getPropertyValue('--repeat-charge'),shadow:css.textShadow,stroke:css.webkitTextStrokeWidth,inside:r.left>=box.left-.5&&r.right<=box.right+.5,clear:r.bottom<=body.top+.5};
+  });
+  feed.refreshAppearance();
+  const noReplay=firstNumber.getAnimations().length===0;
+  feed.receive(message(groups[0],2));
+  const next=firstNumber.getAnimations()[0];
+  feed.receive(message(groups[0],3));
+  const replacement=firstNumber.getAnimations()[0];
+  const interrupted=next!==replacement&&next.playState==='idle'&&firstNumber.getAnimations().length===1;
+  feed.configure({repeatShowCount:false});
+  const canceled=replacement.playState==='idle';
+  feed.configure({repeatShowCount:true});
+  const restored=first.querySelector('.overlay-repeat-number').getAnimations().length===0;
+  window.comboTest={feed,message,g:groups[0],first};
+  return {active,finished:animation?.playState,info,noReplay,interrupted,canceled,restored};
+ });
+ console.log(evidence);
+ assert.equal(evidence.active,1);assert.ok(evidence.noReplay&&evidence.interrupted&&evidence.canceled&&evidence.restored);
+ assert.deepEqual(evidence.info.map(x=>x.tier),['base','combo','streak','hype']);
+ assert.deepEqual(evidence.info.map(x=>x.charge.trim()),['0%','34%','68%','100%']);
+ assert.ok(evidence.info.every(x=>x.inside&&x.clear&&x.shadow==='none'&&x.stroke==='0px'));
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await page.waitForFunction(()=>matchMedia('(prefers-reduced-motion: reduce)').matches);
+ const reduced=await page.evaluate(async()=>{
+  const {feed,message,g,first}=window.comboTest;feed.receive(message(g,4));
+  const n=first.querySelector('.overlay-repeat-number');return {native:matchMedia('(prefers-reduced-motion: reduce)').matches,animations:n.getAnimations().length,transform:getComputedStyle(n).transform};
+ });
+ console.log('Reduced:',JSON.stringify(reduced));assert.ok(reduced.native&&reduced.animations===0&&reduced.transform==='none');
+ if(process.env.COMBO_GALLERY)await page.screenshot({path:process.env.COMBO_GALLERY});
+ await page.evaluate(()=>window.comboTest.feed.dispose());
+ assert.deepEqual(errors,[]);
+ console.log('PASS: four real visual tiers, floating layout, sharp text, interruption, replay suppression, teardown and reduced motion');
+}finally{await browser?.close();await server.close();}

@@ -38,6 +38,30 @@ describe('chat repeat presentation',()=>{
   expect(row.hasAttribute('data-repeat-badge')).toBe(false);
   f.dispose();
  });
+ it('escalates the combo badge without replacing the row or participant chips',()=>{
+  const root=document.createElement('div');const f=createChatFeed(root,{repeatMode:'count',repeatScope:'channel'});
+  try{
+   const first=msg('1');first.user.color='#79dd99';f.receive(first);
+   f.receive(msg('2','hello','bob'));
+   const row=root.firstElementChild!,badge=row.querySelector<HTMLElement>('.overlay-repeat-count')!;
+   const number=badge.querySelector('.overlay-repeat-number');
+   expect(badge.dataset.repeatTier).toBe('base');
+   expect(badge.style.getPropertyValue('--repeat-accent')).toBe('#79dd99');
+   expect(number?.textContent).toBe('2');
+   const body=row.querySelector('.overlay-message-content');
+   for(let i=3;i<=25;i++){
+    f.receive(msg(String(i)));
+    if(i===5||i===10||i===25)expect(badge.dataset.repeatTier).toBe(i===5?'combo':i===10?'streak':'hype');
+   }
+   expect(badge.textContent).toBe('×25');
+   expect(badge.querySelector('.overlay-repeat-number')).toBe(number);
+   expect(row.querySelector('.overlay-message-content')).toBe(body);
+   expect(badge.getAttribute('aria-label')).toBe('25 repeated messages from 2 chatters');
+   f.configure({repeatShowCount:false});expect(root.querySelector('.overlay-repeat-count')).toBeNull();
+   f.configure({repeatShowCount:true});expect(root.querySelector<HTMLElement>('.overlay-repeat-count')?.dataset.repeatTier).toBe('hype');
+   expect(root.firstElementChild).toBe(row);
+  }finally{f.dispose();}
+ });
  it('counts in place, isolates room and sender, and handles member deletion',()=>{
   const root=document.createElement('div');const f=createChatFeed(root,{repeatMode:'count',deleteEffect:'none'});
   f.receive(msg('1'));f.receive(msg('2','other'));f.receive(msg('3'));

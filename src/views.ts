@@ -403,7 +403,11 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
     grouped.delete(id);
     repeats.forget(group.scope,id);
   };
-  const paintRepeat=(id:string,element:HTMLElement,updateNames=true)=>{
+  const stopRepeatPop=(element:HTMLElement)=>{
+    const number=element.querySelector<HTMLElement>('.overlay-repeat-number');
+    number?.getAnimations?.().forEach(animation=>animation.cancel());
+  };
+  const paintRepeat=(id:string,element:HTMLElement,updateNames=true,increment=false)=>{
     const group=grouped.get(id);
     if(updateNames&&rowPresentation.has(element)){
       const visible=group&&layoutSettings.repeatStackNames!==false&&group.observation.uniqueSenderCount>1;
@@ -413,17 +417,46 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
         visible?Math.max(0,group.observation.uniqueSenderCount-1-names.length):0);
     }
     let badge=element.querySelector<HTMLElement>('.overlay-repeat-count');
-    if(!group||layoutSettings.repeatShowCount===false){badge?.remove();delete element.dataset.repeatBadge;if(updateNames)geometry.invalidate(element);return;}
+    if(!group||layoutSettings.repeatShowCount===false){
+      if(badge){stopRepeatPop(element);badge.remove();}
+      delete element.dataset.repeatBadge;
+      if(updateNames)geometry.invalidate(element);
+      return;
+    }
     if(!badge){
-      badge=document.createElement('span');
+      badge=element.ownerDocument.createElement('span');
       badge.className='overlay-repeat-count';
+      badge.setAttribute('role','img');
+      const multiplier=element.ownerDocument.createElement('span');
+      multiplier.className='overlay-repeat-multiplier';multiplier.textContent='×';
+      const number=element.ownerDocument.createElement('span');
+      number.className='overlay-repeat-number';
+      badge.append(multiplier,number);
       element.prepend(badge);
     }
     element.dataset.repeatBadge='true';
     const {count,uniqueSenderCount}=group.observation;
-    badge.textContent='×'+count;
+    const number=badge.querySelector<HTMLElement>('.overlay-repeat-number')!;
+    const changed=number.textContent!==String(count);
+    const accent=safeColor(group.names.values().next().value?.color);
+    if(accent)badge.style.setProperty('--repeat-accent',accent);
+    else badge.style.removeProperty('--repeat-accent');
+    badge.dataset.repeatTier=count>=25?'hype':count>=10?'streak':count>=5?'combo':'base';
+    if(changed)number.textContent=String(count);
     badge.setAttribute('aria-label',count+' repeated messages from '+uniqueSenderCount+' chatters');
-    if(updateNames)geometry.invalidate(element);
+    // Keep the card, nameplate and multiplier still. Only a real increment
+    // gets a short pop; settings refresh or restoring the badge does not.
+    if(increment&&changed){
+      stopRepeatPop(element);
+      // A discrete increment can read the current native preference directly.
+      // Unlike frame-loop consumers, it does not need a cached subscription.
+      const reduced=element.ownerDocument.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      if(element.isConnected&&!reduced&&typeof number.animate==='function'){
+        number.animate([{transform:'scale(.82)'},{transform:'scale(1.12)',offset:.55},{transform:'scale(1)'}],
+          {duration:220,easing:'cubic-bezier(.2,.7,.3,1)'});
+      }
+    }
+    if(updateNames||changed)geometry.invalidate(element);
   };
   const repeatInput=(message:DisplayMessage)=>{
     // Do not collapse replies, reward/paid messages, or special message traits.
@@ -526,9 +559,10 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
       rowPresentation.set(element,{applied:appearance,stopMotion});
       return {
         element,
-        dispose: () => {release();untrackTimestamp(element);rowPresentation.delete(element);geometry.remove(element);releaseGroup(msg.id);stopMotion();stopFloatingNameplateNotch(element);unregisterMentions(msg.id);},
+        dispose: () => {release();untrackTimestamp(element);rowPresentation.delete(element);geometry.remove(element);releaseGroup(msg.id);stopRepeatPop(element);stopMotion();stopFloatingNameplateNotch(element);unregisterMentions(msg.id);},
         exit: (done: () => void) => {
           untrackTimestamp(element);
+          stopRepeatPop(element);
           stopScramble(); // Restore the real text before natural letter exit.
           stopTypewriter();
           if(layoutSettings.layout==='danmaku'){done();return;}
@@ -601,7 +635,7 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
               group.members.set(message.id,{id:message.user.id,username:message.user.username});
               aliases.set(message.id,id);
               if(grew)reflow.beforeChange();
-              scene.patch(id,(_value,element)=>paintRepeat(id,element,grew));
+              scene.patch(id,(_value,element)=>paintRepeat(id,element,grew,true));
               if(grew){reflow.afterChange();schedulePrune();}
               scene.touch(id,{refresh:layoutSettings.repeatMode!=='count',bump:layoutSettings.repeatMode==='bump'});
               observeAuthor(message,scene);
@@ -678,6 +712,7 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
         }
         // Structural changes retain scene ownership but replace presentation.
         state.stopMotion();
+        stopRepeatPop(element);
         const next=createChatMessageElement(message,{...appearance,enter:'none',letterEnter:'none',
           resolveMentionColor:identity=>resolveMention(message,identity)});
         stopFloatingNameplateNotch(element);

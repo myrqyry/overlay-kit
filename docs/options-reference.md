@@ -148,7 +148,7 @@ Use the control room to generate a complete source URL; the tables describe appe
 | Repeat window | `repeatWindow` | `15` | 1–120 s; step 1 | Seconds of inactivity before a new repeat group begins. |
 | Stack repeat usernames | `repeatNames` | `1` | 0 / 1 | For everyone-in-channel repeats, list additional distinct chatters beneath the shared message. |
 | Additional username limit | `repeatNameLimit` | `4` | 1–50; step 1 | Maximum number of additional names under a repeated message. Remaining chatters appear as +N more. |
-| Show repeat badge | `repeatCount` | `1` | 0 / 1 | Show a large numeric message count on the repeated bubble. Additional chatters are shown separately. |
+| Show repeat badge | `repeatCount` | `1` | 0 / 1 | Show an accent-tinted combo counter on the repeated bubble. It gains intensity at 5, 10 and 25 repeats and briefly pops on each increment (honors reduced motion). Additional chatters are shown separately. |
 
 ### Layout
 

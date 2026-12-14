@@ -496,7 +496,14 @@
 /* Bubble-level corner badge. Give it a separate slot rather than letting
    it wrap with the message text or collide with a floating nameplate. */
 .overlay-repeat-count {
-  display:block;
+  --repeat-accent:#c6d1dd;
+  --repeat-rim:48%;
+  --repeat-tint:12%;
+  --repeat-charge:0%;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:.10em;
   width:max-content;
   max-width:100%;
   margin:0 0 .15em auto;
@@ -504,18 +511,68 @@
   z-index:4;
   pointer-events:none;
   min-width:1.65em;
-  padding:.12em .44em;
-  border:1px solid currentColor;
-  border-radius:999px;
-  background:color-mix(in srgb,currentColor 14%,transparent);
+  padding:.12em .45em .17em;
+  border:1px solid #98a9ba;
+  border-color:color-mix(in srgb,var(--repeat-accent) var(--repeat-rim),#536475);
+  border-radius:.55em;
+  color:#f8fbff;
+  background:#202a36;
+  background:linear-gradient(168deg,rgba(255,255,255,.14),transparent 52%),
+    color-mix(in srgb,var(--repeat-accent) var(--repeat-tint),#17212b);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.20),0 2px 5px rgba(0,0,0,.32);
   font-size:1.15em;
   font-weight:800;
   line-height:1.2;
+  letter-spacing:0;
   text-align:center;
   white-space:nowrap;
   overflow:hidden;
-  text-overflow:ellipsis;
   font-variant-numeric:tabular-nums;
+  text-shadow:none;
+  -webkit-text-stroke-width:0;
+}
+.overlay-repeat-multiplier {
+  color:#dce7f0;
+  color:color-mix(in srgb,var(--repeat-accent) 55%,#fff);
+  font-size:.72em;
+  font-weight:650;
+  flex:none;
+}
+.overlay-repeat-number {
+  display:block;
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  font-weight:850;
+}
+@media (prefers-reduced-motion: reduce) {
+  .overlay-repeat-number {transform:none!important;}
+}
+.overlay-repeat-count[data-repeat-tier="combo"] {
+  --repeat-rim:75%;--repeat-tint:20%;--repeat-charge:34%;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.24),
+    0 2px 5px rgba(0,0,0,.32),0 0 .35em color-mix(in srgb,var(--repeat-accent) 30%,transparent);
+}
+.overlay-repeat-count[data-repeat-tier="streak"] {
+  --repeat-rim:90%;--repeat-tint:27%;--repeat-charge:68%;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.3),
+    0 2px 5px rgba(0,0,0,.32),0 0 .5em color-mix(in srgb,var(--repeat-accent) 42%,transparent);
+}
+.overlay-repeat-count[data-repeat-tier="hype"] {
+  --repeat-rim:100%;--repeat-tint:35%;--repeat-charge:100%;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.4),
+    0 2px 5px rgba(0,0,0,.32),0 0 .65em color-mix(in srgb,var(--repeat-accent) 52%,transparent);
+}
+/* A tiny charge rail under the digits adds a score-counter feel without
+   introducing text, layout changes, animated gradients or extra nodes. */
+.overlay-repeat-count::after {
+  content:"";
+  position:absolute;
+  inset:auto .45em .07em;
+  height:2px;
+  border-radius:99px;
+  background:linear-gradient(to right,var(--repeat-accent) var(--repeat-charge),
+    rgba(255,255,255,.11) var(--repeat-charge));
 }
 
 /* In two-line layouts, share the top row with the identity, leaving the
