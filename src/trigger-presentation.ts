@@ -76,7 +76,7 @@ export function createTriggerPresentation(
           scene.append(part);
         }
       }
-      if(isWallSpectacle(cue.effect))mountWallSpectacle(scene,cue.effect,cue.durationMs,cue.artwork??[]);
+      if(isWallSpectacle(cue.effect))mountWallSpectacle(scene,cue.effect,cue.durationMs,cue.artwork??[],cue.formationText);
       surface.append(scene);
       options.onVisual?.(cue.effect);
     },

@@ -107,12 +107,14 @@ describe('complete visual specimen entrances and natural exits',()=>{
      const wrong=new Event('animationend',{bubbles:true});
      Object.defineProperty(wrong,'animationName',{value:'wall-in-blur-focus'});
      visual.dispatchEvent(wrong);
-     expect(root.childElementCount).toBe(1);
+     expect(root.querySelectorAll('[data-wall-item]')).toHaveLength(1);
      const done=new Event('animationend',{bubbles:true});
      Object.defineProperty(done,'animationName',{value:'wall-out-'+effect});
      visual.dispatchEvent(done);
-     expect(root.childElementCount).toBe(0);
+     expect(root.querySelectorAll('[data-wall-item]')).toHaveLength(0);
+     expect(root.querySelectorAll('[data-wall-paper-resource]')).toHaveLength(1);
      wall.dispose();
+     expect(root.childElementCount).toBe(0);
      expect(vi.getTimerCount()).toBe(0);
    });
  }

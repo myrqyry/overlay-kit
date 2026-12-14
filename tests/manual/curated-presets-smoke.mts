@@ -64,7 +64,7 @@ try{
   await chooseRecipe('event-template-recipe',recipe.id);
   assert.equal((await urlSettings('events')).eventTemplates,normalizeOptions({eventTemplates:recipe.templates}).eventTemplates);
  }
- console.log('PASS all eleven recipe buttons update only the intended fields');
+ console.log('PASS all twelve recipe buttons update only the intended fields');
  await page.locator('#edit-avatars').click();
  await page.locator('#avatars-preview[data-preview-ready=true]').waitFor();
  await page.locator('#avatars-preview').scrollIntoViewIfNeeded();

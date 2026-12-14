@@ -55,8 +55,10 @@ describe('image-adapted text specimen entrances', () => {
       // Entrance must release its wrapper filters and clip after completing.
       expect(css).toMatch(new RegExp(`animation: wall-in-${effect}[^;]*backwards;`));
       wall.removeMessage(packet.id);
-      expect(root.childElementCount).toBe(0);
+      expect(root.querySelectorAll('[data-wall-item]')).toHaveLength(0);
+      expect(root.querySelectorAll('[data-wall-paper-resource]')).toHaveLength(1);
       wall.dispose();
+      expect(root.childElementCount).toBe(0);
     });
   }
 

@@ -49,7 +49,7 @@ Format: trigger [>= integer] -> effect [@permission] [cd:Ns] [sound:name] [art:e
 | rain | Both | 18 blue falling streaks |
 | holo-foil, ink-wash | Wall | Temporarily activate existing local wall material packs |
 | bounce | Wall | Temporarily use the existing Bounce motion mode |
-| fireworks, spiral, fountain, conga, pyramid, fling-stick, rain-bounce | Wall | Choreographed emote or abstract particle spectacles |
+| fireworks, spiral, fountain, conga, pyramid, fling-stick, rain-bounce, small-pyramid, wave, heart, code-lines, coaster, stampede, cube, gg, domino, march, pyramid-collapse, pinball, dance, orbit, text | Wall | Choreographed emote or abstract particle spectacles |
 
 All effects restore the **latest configured base style or motion** on expiry, supersession, clear or disposal. Only one active cue is displayed per browser source. Presentation mounts as a pointer-events-none sibling to the view and never changes message IDs, lifetimes or moderation behavior.
 
@@ -63,9 +63,9 @@ A palette action in a coordinated publishing Wall changes that Wall's appearance
 
 ## Emote-powered particles
 
-Add `art:emotes` to a confetti or rain rule (Chat or Wall), or to any of the seven Wall spectacles below. Non-particle effects reject the clause. Without it, the original abstract particles remain unchanged. An admitted live command can use the base emote images in its own normalized message; a live social alert can use exact, validated, unlayered quote artwork when available. A missing image or a failed image request leaves an abstract particle. Studio Test command uses its own local sample image; ordinary synthetic event tests without quote evidence retain abstract particles.
+Add `art:emotes` to a confetti or rain rule (Chat or Wall), or to any of the twenty-two Wall spectacles below. Non-particle effects reject the clause. Without it, confetti and rain retain their abstract particles; Wall spectacles use a bundled static smile emote. An admitted live command can use the base emote images in its own normalized message; a live social alert can use exact, validated, unlayered quote artwork when available. A missing or failed spectacle image falls back to the bundled static smile; confetti/rain retain the abstract particle. Studio Test command uses its own local sample image; ordinary synthetic event tests without quote evidence use the appropriate fallback.
 
-The source considers a bounded number of fragments, chooses up to four distinct absolute HTTP(S) artwork URLs without credentials, and cycles them through the existing 22 confetti or 18 rain particles, or 28–36 Wall spectacle sprites. The original animation and clipping are retained; image dimensions are bounded by the particle CSS and no provider lookup, image proxy, extra timer or animation loop is introduced. Particles use base artwork only, not FFZ modifiers or stacked layers. Known flagged or hidden artwork is excluded even when normal chat filtering is off. Static-only mode requires explicit nonanimated command artwork, and does not use projected event quotes because original effect flags may be absent. Reduced-motion sources do not request particle images while that preference is active; the existing CSS hides particles if the preference changes.
+The source considers a bounded number of fragments, chooses up to four distinct absolute HTTP(S) artwork URLs without credentials, and cycles them through the existing 22 confetti or 18 rain particles, or up to 60 Wall spectacle sprites. The original animation and clipping are retained; image dimensions are bounded by the particle CSS and no provider lookup, image proxy, extra timer or animation loop is introduced. Particles use base artwork only, not FFZ modifiers or stacked layers. Known flagged or hidden artwork is excluded even when normal chat filtering is off. Static-only mode requires explicit nonanimated command artwork, and does not use projected event quotes because original effect flags may be absent. Reduced-motion sources do not request particle images while that preference is active; the existing CSS hides particles if the preference changes.
 
 Replay and generic bridge messages cannot supply image particles. Choreography packets never include image URLs: the local publishing source can show emotes, and followers retain their own ordinary cue presentation. Artwork is discarded on cue replacement, expiry, configuration changes and disposal. Moderation, artwork-policy/ignored-user changes, source removal, source-membership changes and loss of live intent conservatively cancel active artwork cues; this can also cancel a cue for an unrelated moderated message. Cancellation retains the director's existing deduplication and cooldown state. Image loading uses no-referrer requests; the browser controls remote image decoding, caching and resource limits. Known metadata is not a guarantee of safe or static images. This mode does not provide a separate named channel-emote picker.
 
@@ -129,4 +129,30 @@ Open Chat or Wall → Commands and channel events → Visual rule builder. The s
 
 ## Wall spectacle effects
 
-The Wall visual rule editor offers fireworks, spiral, fountain, conga, pyramid, fling-stick and rain-bounce. These are opt-in stage-relative choreographed trajectories rather than physical collisions or normal emote movement. They use the existing cue duration, moderation, safe-zone clipping and artwork eligibility. For example, use `raid >= 20 -> fireworks art:emotes 6s` or `!fling -> fling-stick @mods art:emotes 5s`.
+The Wall visual rule editor offers fireworks, spiral, fountain, conga, pyramid, fling-stick, rain-bounce, small-pyramid, wave, heart, code-lines, coaster, stampede, cube, gg, domino, march, pyramid-collapse, pinball, dance, orbit and text. These are opt-in stage-relative choreographed trajectories rather than physical collisions or normal emote movement. They use the existing cue duration, moderation, safe-zone clipping and artwork eligibility. For example, use `raid >= 20 -> fireworks art:emotes 6s` or `!fling -> fling-stick @mods art:emotes 5s`.
+
+
+### Command action collection
+
+In **Wall → Triggers → Commands and channel events**, select **Wall Command Actions (silent)** in the trigger recipe picker and explicitly replace the draft. This enables twenty-two moderator-only commands with 15-second per-command cooldowns and eight-second durations. Change the role gates or individual rules if you want viewers to participate. No default live rules are enabled by the update.
+
+| Command | Choreography |
+|---|---|
+| `!pyramid` / `!small-pyramid` | Bottom-up seven-row (28) / five-row (15) triangular formation, hold, disperse |
+| `!fireworks` | Single rocket launch, common-origin radial burst, falling sparks |
+| `!spiral` / `!fountain` | Spiraling bloom / rising and falling fountain |
+| `!conga` / `!stampede` | Rhythmic lines / rushing herd |
+| `!wave` / `!heart` | Coordinated wave / pulsing heart outline |
+| `!code-lines` / `!coaster` | Cascading columns / rolling track |
+| `!fling-stick` / `!rain-bounce` | Fling to edges / falling and bouncing |
+| `!cube` | 26 emotes form a hollow rotating cube with perspective scaling |
+| `!gg` | 34 emotes form a fixed two-letter pixel-art GG |
+| `!domino` | 24 emotes tip sequentially in two connected rows, holding the fallen pose |
+| `!march` | 30 emotes advance in five coordinated ranks |
+| `!pyramid-collapse` | 28 emotes assemble, hold, tumble into a scattered pile, and fade |
+| `!pinball` | 24 emotes ricochet through reflected paths, with independent spin |
+| `!dance` | 24 emotes sway, lean and hop in synchronized ranks |
+| `!orbit` | A larger central emote and two counter-rotating elliptical rings |
+| `!text HI` | Assemble one to four ASCII letters or digits from a 3×5 emote alphabet |
+
+A spectacle with `art:emotes` first uses eligible artwork attached to its command, then recent eligible base emote artwork from the same room (up to four distinct URLs; at most 16 room entries, 60-second freshness). Only admitted, non-replay messages with the source's safety mode feed the cache. Moderation, disconnect, filter changes, rule changes and clearing revoke the cache. If no eligible art is available, a local static smile is used. The cube is a perspective-projected arrangement of flat sprites, not a mesh renderer; domino and collapse are authored choreography, not collision simulation. GG is a fixed formation; the separate text action supports one to four ASCII letters/digits (case-insensitive, GG when omitted). Invalid arguments are rejected rather than truncated. Arguments must be in the first text fragment; optional emote art can follow. Text commands retain the configured role gate and do not forward their arguments to synchronized follower views. Text formation uses at most 60 sprites and fits the viewport width. Pinball is authored reflected motion, not a game simulation. The other new formations share one 17-pose CSS timeline. Spectacles remain bounded temporary cue sprites, not reservations of ordinary active wall items; base image only, not stacked modifiers. They use the existing trigger director, priority, cooldown and stage clipping; no additional animation loop or external service. Studio previews remain silent.

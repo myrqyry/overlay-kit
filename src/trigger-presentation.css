@@ -220,3 +220,126 @@
  100%{opacity:0;transform:translate3d(calc(var(--sp-x4)*1cqw),calc(var(--sp-y4)*1cqh),0) rotate(calc(var(--sp-r4)*1deg)) scale(var(--sp-s4))}
 }
 @media(prefers-reduced-motion:reduce){.overlay-spectacle-path{display:none;animation:none}}
+
+
+ /* The pyramid is built bottom-up. Slot spacing uses the short viewport axis
+    and the same size as the artwork, so portrait/landscape do not distort it. */
+.overlay-spectacle-path:is([data-spectacle-role="pyramid"],[data-spectacle-role="pyramid-collapse"]){
+ --sp-step:clamp(18px,6.2cqmin,55px);
+ --sp-target-x:calc(50cqw + var(--sp-slot-x)*var(--sp-step));
+ --sp-target-y:calc(54cqh + var(--sp-slot-y)*var(--sp-step));
+ animation-name:overlay-pyramid-build;
+}
+@keyframes overlay-pyramid-build{
+ 0%{opacity:0;transform:translate3d(calc(var(--sp-x0)*1cqw),94cqh,0) scale(.6)}
+ 8%{opacity:1}
+ 38%{opacity:1;transform:translate3d(var(--sp-target-x),var(--sp-target-y),0) scale(1)}
+ 43%{opacity:1;transform:translate3d(var(--sp-target-x),var(--sp-target-y),0) scale(1.08,.92)}
+ 48%,84%{opacity:1;transform:translate3d(var(--sp-target-x),var(--sp-target-y),0) scale(1)}
+ 100%{opacity:0;transform:translate3d(var(--sp-target-x),calc(var(--sp-target-y) + 10cqmin),0) scale(.75)}
+}
+.overlay-spectacle-path[data-spectacle-role="rocket"]{animation-name:overlay-firework-launch;}
+@keyframes overlay-firework-launch{
+ 0%{opacity:0;transform:translate3d(50cqw,96cqh,0) scale(.55)}
+ 8%{opacity:1}
+ 95%{opacity:1;transform:translate3d(50cqw,42cqh,0) scale(1)}
+ 100%{opacity:0;transform:translate3d(50cqw,42cqh,0) scale(1.35)}
+}
+.overlay-spectacle-path[data-spectacle-role="spark"]{animation-name:overlay-firework-burst;}
+@keyframes overlay-firework-burst{
+ 0%{opacity:1;transform:translate3d(50cqw,42cqh,0) scale(.25)}
+ 25%{opacity:1;transform:translate3d(calc(50cqw + var(--sp-burst-x)*.75cqmin),calc(42cqh + var(--sp-burst-y)*.75cqmin),0) scale(.9)}
+ 58%{opacity:1;transform:translate3d(calc(50cqw + var(--sp-burst-x)*1cqmin),calc(42cqh + var(--sp-burst-y)*1cqmin + 6cqmin),0) scale(.82)}
+ 100%{opacity:0;transform:translate3d(calc(50cqw + var(--sp-burst-x)*1.1cqmin),calc(42cqh + var(--sp-burst-y)*1.1cqmin + 22cqmin),0) scale(.4)}
+}
+@media(prefers-reduced-motion:reduce){.overlay-spectacle-path[data-spectacle-role]{display:none;animation:none}}
+
+
+/* Formation actions share the existing cue lifetime. All path coordinates
+   remain compositor transforms; there are no per-sprite JS clocks. */
+.overlay-spectacle-path[data-spectacle-role="gg"]{
+ width:clamp(16px,6.2cqmin,54px);
+ --sp-step:clamp(10px,7.1cqmin,62px);
+ --sp-target-x:calc(50cqw + var(--sp-slot-x)*var(--sp-step));
+ --sp-target-y:calc(50cqh + var(--sp-slot-y)*var(--sp-step));
+ animation-name:overlay-pyramid-build;
+}
+.overlay-spectacle-path[data-spectacle-role="pyramid-collapse"]{
+ animation-name:overlay-pyramid-collapse;
+}
+@keyframes overlay-pyramid-collapse{
+ 0%{opacity:0;transform:translate3d(calc(var(--sp-x0)*1cqw),94cqh,0) scale(.6)}
+ 8%{opacity:1}
+ 38%{opacity:1;transform:translate3d(var(--sp-target-x),var(--sp-target-y),0) scale(1)}
+ 43%{opacity:1;transform:translate3d(var(--sp-target-x),var(--sp-target-y),0) scale(1.08,.92)}
+ 48%,62%{opacity:1;transform:translate3d(var(--sp-target-x),var(--sp-target-y),0) scale(1)}
+ 77%{opacity:1;transform:translate3d(calc(50cqw + var(--sp-collapse-x)*var(--sp-step)*.65),calc(76cqh - var(--sp-slot-y)*var(--sp-step)*.18),0) rotate(calc(var(--sp-collapse-r)*.6deg)) scale(.85)}
+ 89%{opacity:.85;transform:translate3d(calc(50cqw + var(--sp-collapse-x)*var(--sp-step)),88cqh,0) rotate(calc(var(--sp-collapse-r)*1deg)) scale(.7,.5)}
+ 100%{opacity:0;transform:translate3d(calc(50cqw + var(--sp-collapse-x)*var(--sp-step)),94cqh,0) rotate(calc(var(--sp-collapse-r)*1deg)) scale(.6)}
+}
+.overlay-spectacle-path[data-spectacle-role="domino"]{width:clamp(16px,5.8cqmin,52px);animation-name:overlay-domino-tip;transform-origin:50% 90%}
+@keyframes overlay-domino-tip{
+ 0%,12%{opacity:1;transform:translate3d(calc(var(--sp-x0)*1cqw),calc(var(--sp-y0)*1cqh),0) scale(.82,1.12)}
+ 62%{opacity:1;transform:translate3d(calc(var(--sp-x0)*1cqw + var(--sp-tip)*.07cqmin),calc(var(--sp-y0)*1cqh + 2cqmin),0) rotate(calc(var(--sp-tip)*1deg)) scale(.82,1.12)}
+ 100%{opacity:1;transform:translate3d(calc(var(--sp-x0)*1cqw + var(--sp-tip)*.07cqmin),calc(var(--sp-y0)*1cqh + 3cqmin),0) rotate(calc(var(--sp-tip)*1deg)) scale(.82,1.12)}
+}
+.overlay-spectacle-path[data-spectacle-role="cube"]{width:clamp(16px,6.4cqmin,56px);animation-name:overlay-cube-rotate;}
+.overlay-spectacle-path[data-spectacle-role="march"]{width:clamp(16px,6.2cqmin,54px);animation-name:overlay-march-step;}
+@keyframes overlay-cube-rotate{
+ 0%{opacity:0;transform:translate3d(calc(50cqw + (var(--sp-x0) - 50)*1cqmin),calc(50cqh + (var(--sp-y0) - 50)*1cqmin),0) rotate(calc(var(--sp-r0)*1deg)) scale(var(--sp-s0))}
+ 12.5%{opacity:1;transform:translate3d(calc(50cqw + (var(--sp-x1) - 50)*1cqmin),calc(50cqh + (var(--sp-y1) - 50)*1cqmin),0) rotate(calc(var(--sp-r1)*1deg)) scale(var(--sp-s1))}
+ 25%{opacity:1;transform:translate3d(calc(50cqw + (var(--sp-x2) - 50)*1cqmin),calc(50cqh + (var(--sp-y2) - 50)*1cqmin),0) rotate(calc(var(--sp-r2)*1deg)) scale(var(--sp-s2))}
+ 37.5%{opacity:1;transform:translate3d(calc(50cqw + (var(--sp-x3) - 50)*1cqmin),calc(50cqh + (var(--sp-y3) - 50)*1cqmin),0) rotate(calc(var(--sp-r3)*1deg)) scale(var(--sp-s3))}
+ 50%{opacity:1;transform:translate3d(calc(50cqw + (var(--sp-x4) - 50)*1cqmin),calc(50cqh + (var(--sp-y4) - 50)*1cqmin),0) rotate(calc(var(--sp-r4)*1deg)) scale(var(--sp-s4))}
+ 62.5%{opacity:1;transform:translate3d(calc(50cqw + (var(--sp-x5) - 50)*1cqmin),calc(50cqh + (var(--sp-y5) - 50)*1cqmin),0) rotate(calc(var(--sp-r5)*1deg)) scale(var(--sp-s5))}
+ 75%{opacity:1;transform:translate3d(calc(50cqw + (var(--sp-x6) - 50)*1cqmin),calc(50cqh + (var(--sp-y6) - 50)*1cqmin),0) rotate(calc(var(--sp-r6)*1deg)) scale(var(--sp-s6))}
+ 87.5%{opacity:1;transform:translate3d(calc(50cqw + (var(--sp-x7) - 50)*1cqmin),calc(50cqh + (var(--sp-y7) - 50)*1cqmin),0) rotate(calc(var(--sp-r7)*1deg)) scale(var(--sp-s7))}
+ 100%{opacity:0;transform:translate3d(calc(50cqw + (var(--sp-x8) - 50)*1cqmin),calc(50cqh + (var(--sp-y8) - 50)*1cqmin),0) rotate(calc(var(--sp-r8)*1deg)) scale(var(--sp-s8))}
+}
+@keyframes overlay-march-step{
+ 0%{opacity:0;transform:translate3d(calc(var(--sp-x0)*1cqw),calc(var(--sp-y0)*1cqh),0) rotate(calc(var(--sp-r0)*1deg)) scale(var(--sp-s0))}
+ 12.5%{opacity:1;transform:translate3d(calc(var(--sp-x1)*1cqw),calc(var(--sp-y1)*1cqh),0) rotate(calc(var(--sp-r1)*1deg)) scale(var(--sp-s1))}
+ 25%{opacity:1;transform:translate3d(calc(var(--sp-x2)*1cqw),calc(var(--sp-y2)*1cqh),0) rotate(calc(var(--sp-r2)*1deg)) scale(var(--sp-s2))}
+ 37.5%{opacity:1;transform:translate3d(calc(var(--sp-x3)*1cqw),calc(var(--sp-y3)*1cqh),0) rotate(calc(var(--sp-r3)*1deg)) scale(var(--sp-s3))}
+ 50%{opacity:1;transform:translate3d(calc(var(--sp-x4)*1cqw),calc(var(--sp-y4)*1cqh),0) rotate(calc(var(--sp-r4)*1deg)) scale(var(--sp-s4))}
+ 62.5%{opacity:1;transform:translate3d(calc(var(--sp-x5)*1cqw),calc(var(--sp-y5)*1cqh),0) rotate(calc(var(--sp-r5)*1deg)) scale(var(--sp-s5))}
+ 75%{opacity:1;transform:translate3d(calc(var(--sp-x6)*1cqw),calc(var(--sp-y6)*1cqh),0) rotate(calc(var(--sp-r6)*1deg)) scale(var(--sp-s6))}
+ 87.5%{opacity:1;transform:translate3d(calc(var(--sp-x7)*1cqw),calc(var(--sp-y7)*1cqh),0) rotate(calc(var(--sp-r7)*1deg)) scale(var(--sp-s7))}
+ 100%{opacity:0;transform:translate3d(calc(var(--sp-x8)*1cqw),calc(var(--sp-y8)*1cqh),0) rotate(calc(var(--sp-r8)*1deg)) scale(var(--sp-s8))}
+}
+@media(prefers-reduced-motion:reduce){.overlay-spectacle-path[data-spectacle-role]{display:none;animation:none}}
+
+
+/* Reusable short-axis, 17-pose formation timeline. The trigger scene owns
+   lifetime; the same CSS handles three independent authored trajectories. */
+.overlay-spectacle-path:is([data-spectacle-role="pinball"],[data-spectacle-role="dance"],[data-spectacle-role="orbit"]){
+ width:clamp(16px,6.2cqmin,54px);animation-name:overlay-formation-path;
+}
+.overlay-spectacle-path[data-spectacle-center="true"]{z-index:1;}
+.overlay-spectacle-path[data-spectacle-role="text"]{
+ --sp-step:min(9cqmin, calc(86cqw / var(--sp-text-columns)), 68px);
+ width:calc(var(--sp-step)*.86);
+ --sp-target-x:calc(50cqw + var(--sp-slot-x)*var(--sp-step));
+ --sp-target-y:calc(50cqh + var(--sp-slot-y)*var(--sp-step));
+ animation-name:overlay-pyramid-build;
+}
+@keyframes overlay-formation-path{
+ 0%{opacity:0;transform:translate3d(calc(50cqw + (var(--sp-x0) - 50)*1cqmin),calc(50cqh + (var(--sp-y0) - 50)*1cqmin),0) rotate(calc(var(--sp-r0)*1deg)) scale(var(--sp-s0))}
+ 6.25%{opacity:1;transform:translate3d(calc(50cqw + (var(--sp-x1) - 50)*1cqmin),calc(50cqh + (var(--sp-y1) - 50)*1cqmin),0) rotate(calc(var(--sp-r1)*1deg)) scale(var(--sp-s1))}
+ 12.5%{opacity:1;transform:translate3d(calc(50cqw + (var(--sp-x2) - 50)*1cqmin),calc(50cqh + (var(--sp-y2) - 50)*1cqmin),0) rotate(calc(var(--sp-r2)*1deg)) scale(var(--sp-s2))}
+ 18.75%{opacity:1;transform:translate3d(calc(50cqw + (var(--sp-x3) - 50)*1cqmin),calc(50cqh + (var(--sp-y3) - 50)*1cqmin),0) rotate(calc(var(--sp-r3)*1deg)) scale(var(--sp-s3))}
+ 25%{opacity:1;transform:translate3d(calc(50cqw + (var(--sp-x4) - 50)*1cqmin),calc(50cqh + (var(--sp-y4) - 50)*1cqmin),0) rotate(calc(var(--sp-r4)*1deg)) scale(var(--sp-s4))}
+ 31.25%{opacity:1;transform:translate3d(calc(50cqw + (var(--sp-x5) - 50)*1cqmin),calc(50cqh + (var(--sp-y5) - 50)*1cqmin),0) rotate(calc(var(--sp-r5)*1deg)) scale(var(--sp-s5))}
+ 37.5%{opacity:1;transform:translate3d(calc(50cqw + (var(--sp-x6) - 50)*1cqmin),calc(50cqh + (var(--sp-y6) - 50)*1cqmin),0) rotate(calc(var(--sp-r6)*1deg)) scale(var(--sp-s6))}
+ 43.75%{opacity:1;transform:translate3d(calc(50cqw + (var(--sp-x7) - 50)*1cqmin),calc(50cqh + (var(--sp-y7) - 50)*1cqmin),0) rotate(calc(var(--sp-r7)*1deg)) scale(var(--sp-s7))}
+ 50%{opacity:1;transform:translate3d(calc(50cqw + (var(--sp-x8) - 50)*1cqmin),calc(50cqh + (var(--sp-y8) - 50)*1cqmin),0) rotate(calc(var(--sp-r8)*1deg)) scale(var(--sp-s8))}
+ 56.25%{opacity:1;transform:translate3d(calc(50cqw + (var(--sp-x9) - 50)*1cqmin),calc(50cqh + (var(--sp-y9) - 50)*1cqmin),0) rotate(calc(var(--sp-r9)*1deg)) scale(var(--sp-s9))}
+ 62.5%{opacity:1;transform:translate3d(calc(50cqw + (var(--sp-x10) - 50)*1cqmin),calc(50cqh + (var(--sp-y10) - 50)*1cqmin),0) rotate(calc(var(--sp-r10)*1deg)) scale(var(--sp-s10))}
+ 68.75%{opacity:1;transform:translate3d(calc(50cqw + (var(--sp-x11) - 50)*1cqmin),calc(50cqh + (var(--sp-y11) - 50)*1cqmin),0) rotate(calc(var(--sp-r11)*1deg)) scale(var(--sp-s11))}
+ 75%{opacity:1;transform:translate3d(calc(50cqw + (var(--sp-x12) - 50)*1cqmin),calc(50cqh + (var(--sp-y12) - 50)*1cqmin),0) rotate(calc(var(--sp-r12)*1deg)) scale(var(--sp-s12))}
+ 81.25%{opacity:1;transform:translate3d(calc(50cqw + (var(--sp-x13) - 50)*1cqmin),calc(50cqh + (var(--sp-y13) - 50)*1cqmin),0) rotate(calc(var(--sp-r13)*1deg)) scale(var(--sp-s13))}
+ 87.5%{opacity:1;transform:translate3d(calc(50cqw + (var(--sp-x14) - 50)*1cqmin),calc(50cqh + (var(--sp-y14) - 50)*1cqmin),0) rotate(calc(var(--sp-r14)*1deg)) scale(var(--sp-s14))}
+ 93.75%{opacity:1;transform:translate3d(calc(50cqw + (var(--sp-x15) - 50)*1cqmin),calc(50cqh + (var(--sp-y15) - 50)*1cqmin),0) rotate(calc(var(--sp-r15)*1deg)) scale(var(--sp-s15))}
+ 100%{opacity:0;transform:translate3d(calc(50cqw + (var(--sp-x16) - 50)*1cqmin),calc(50cqh + (var(--sp-y16) - 50)*1cqmin),0) rotate(calc(var(--sp-r16)*1deg)) scale(var(--sp-s16))}
+}
+@media(prefers-reduced-motion:reduce){.overlay-spectacle-path[data-spectacle-role]{display:none;animation:none}}

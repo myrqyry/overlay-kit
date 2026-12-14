@@ -17,7 +17,7 @@ it('provides stable unique view presets with canonical option values and URL rou
  }
 });
 it('parses every built-in recipe without dropping rules',()=>{
- expect(TRIGGER_RULE_PRESETS).toHaveLength(5);
+ expect(TRIGGER_RULE_PRESETS).toHaveLength(6);
  for(const recipe of TRIGGER_RULE_PRESETS){const parsed=parseTriggerRules(recipe.rules,recipe.view);expect(parsed.errors,recipe.id).toEqual([]);expect(parsed.rules.length).toBeGreaterThan(0);}
  expect(EVENT_OVERRIDE_PRESETS).toHaveLength(3);
  for(const recipe of EVENT_OVERRIDE_PRESETS)expect(parseEventOverrides(serializeEventOverrides(recipe.overrides))).toEqual(recipe.overrides);

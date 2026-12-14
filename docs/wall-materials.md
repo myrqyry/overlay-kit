@@ -9,19 +9,25 @@ unchanged.
 
 - **Original** (`wallStyle=original`) — unchanged source artwork; the default
   for existing URLs, saved presets and consumers.
-- **Cut Paper** (`wallStyle=cut-paper`) — layered, alpha-aware physical
-  `drop-shadow` shadows following the actual combined emote/modifier artwork.
-  No rectangular cards or enclosing circles.
-- **Ink Wash** (`wallStyle=ink-wash`) — shared, bounded SVG pigment/alpha
-  bleed filter. Uses `feGaussianBlur` on `SourceAlpha` under a desaturated
-  original image. One filter definition is mounted per wall root and removed
-  on style switch/disposal; it adds no animation loop, polling or fetch.
-- **Holo Foil** (`wallStyle=holo-foil`) — subtle spectral grain overlaid
-  with an SVG filter, clipped to the **combined** emote artwork via
-  `SourceAlpha`. The original image and its modifiers remain one coherent
-  visual, with no layer parallax, per-emote clones, timers or extra fetches.
-  Each wall owns a disposable filter resource; it is opt-in and may require
-  GPU filter work in large walls.
+- **Cut Paper** (`wallStyle=cut-paper`) — warm die-cut cardstock with fine
+  paper texture, a silhouette-following cream edge and directional layered
+  shadows. One alpha-aware filter operates on the combined artwork; no
+  rectangular cards or enclosing circles.
+- **Ink Wash** (`wallStyle=ink-wash`) — uneven watercolor-like pigment
+  density, fine paper grain and subtle irregular edge bleed. One bounded SVG
+  filter per material host; the original drawing remains recognizable.
+- **Boiling Ink** (`wallStyle=boiling-ink`) — four bounded hand-drawn
+  displacement poses with visibility-aware motion and a reduced-motion fallback.
+- **Holo Foil** (`wallStyle=holo-foil`) — structured spectral diffraction
+  bands and reflective sheen, masked to the combined artwork silhouette.
+  Highlights are attenuated over darker source pixels. A local SVG gradient
+  and fixed filter primitives provide a static iridescent appearance, not
+  a physically simulated reflective surface.
+
+The three static treatments share a scoped SVG resource lifecycle with the
+Events material renderer, where filters affect decorative backings only.
+Each resource is removed on style switch or disposal. No new animation loop,
+network request, or per-emote filter definition is required.
 
 Change **Emote Wall → Wall material**, or use source URLs
 `/wall.html?wallStyle=cut-paper` or `?wallStyle=ink-wash`. The styles can be
@@ -35,7 +41,7 @@ These are **separate** controls, not locked themes:
 
 | Axis | Choices | URL option |
 |---|---|---|
-| Material | Original, Cut Paper, Ink Wash, Holo Foil | `wallStyle` |
+| Material | Original, Cut Paper, Ink Wash, Boiling Ink, Holo Foil | `wallStyle` |
 | Color treatment | Original, Soft / faded, Vivid, Monochrome, Warm pigment | `wallColor` |
 | Edge finish | None, Soft halo, Embossed relief | `wallFinish` |
 
@@ -88,7 +94,5 @@ transforms that collide with animation, or continuous canvas loops.
 
 Unit tests cover independent source URL serialization, scene-preserving
 switching, custom registration and idempotent disposal, multi-instance
-filter isolation, moderation and original default. Chromium checks applied
-filter CSS, that source images load and preserve their dimensions, and that
-the editor produces the correct wall-specific URL. Native OBS CEF and
+filter isolation, moderation and original default. Chromium checks applied filter CSS, that source images load and preserve their dimensions, and that the editor produces the correct wall-specific URL. The material gallery (`node tests/manual/emote-material-gallery.mjs`) renders the actual wall artwork, including a layered accessory, on dark and light backgrounds for visual inspection; the Event material gallery checks the shared decorative backing without filtering text. Native OBS CEF and
 high-volume GPU-filter performance need separate real-host testing.

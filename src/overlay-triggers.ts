@@ -1,5 +1,6 @@
-import {WALL_SPECTACLES,supportsTriggerArtwork,type WallSpectacle} from './wall-spectacles';
-import {messageParticleArtwork,signalParticleArtwork} from './trigger-artwork';
+import {normalizeFormationText} from './wall-spectacle-formations';
+import {WALL_SPECTACLES,isWallSpectacle,supportsTriggerArtwork,type WallSpectacle} from './wall-spectacles';
+import {messageParticleArtwork,signalParticleArtwork,particleUrls} from './trigger-artwork';
 import type {EmoteSafety} from './emote-safety';
 import {findColorway} from './colorway';
 import type {BuiltinChatStyle} from './style-packs';
@@ -41,6 +42,7 @@ export interface TriggerCue extends TriggerAppearance {
   durationMs:number;
   sound?:TriggerSound;
   artwork?:readonly string[];
+  formationText?:string;
 }
 const EVENTS=new Set(['follow','raid','subscription','gift-subscription','cheer','donation','reward-redemption','shoutout','ad-break','stream-online','stream-offline',...TIKTOK_AUDIENCE_TRIGGERS]);
 const EFFECTS=new Set<TriggerEffect>(['pulse','confetti','glitch','spotlight','rain','holo-foil','ink-wash','bounce',...WALL_SPECTACLES]);
@@ -151,6 +153,14 @@ export function createTriggerDirector(
   const seen=new Set<string>();
   const seenOrder:string[]=[];
   const lastFired=new Map<string,number>();
+  // Only admitted, non-replayed, safety-filtered artwork; short-lived and
+  // room-scoped. Moderation, disconnect, filter changes and clear revoke it.
+  const recentArtwork=new Map<string,{urls:string[];at:number}>();
+  const artworkFor=(message:DisplayMessage,mode:EmoteSafety,allowRecent:boolean)=>{
+    const own=messageParticleArtwork(message,mode),scope=sourceOfMessage(message);
+    const previous=recentArtwork.get(scope);
+    return own.length||!allowRecent?own:previous&&now()-previous.at<60000?previous.urls:[];
+  };
   let cue:TriggerCue|null=null,deadline=-Infinity;
   let timeout:ReturnType<typeof setTimeout>|null=null;
   let disposed=false;
@@ -165,7 +175,7 @@ export function createTriggerDirector(
     deadline=-Infinity;
     if(cue){cue=null;hooks.onChange?.(null);}
   };
-  const activate=(rule:TriggerRule,scope:string,label:string,artwork?:()=>string[])=>{
+  const activate=(rule:TriggerRule,scope:string,label:string,artwork?:()=>string[],formationText?:string)=>{
     const timestamp=now(),priority=rulePriority(rule);
     if(cue&&timestamp>=deadline)end();
     if(cue&&priority<(cue.priority??1))return false;
@@ -176,7 +186,7 @@ export function createTriggerDirector(
     if(lastFired.size>256)lastFired.delete(lastFired.keys().next().value!);
     end();
     const images=rule.emoteParticles?artwork?.():undefined;
-    cue={priority,...(images?.length?{artwork:Object.freeze(images)}:{}),effect:rule.effect,label:labelSafe(label),key:rule.key,durationMs:rule.durationMs,...(rule.chatStyle?{chatStyle:rule.chatStyle}:{}),...(rule.palette?{palette:rule.palette}:{}),...(rule.sound!==undefined?{sound:rule.sound}:{})};
+    cue={priority,...(formationText?{formationText}:{}),...(images?.length?{artwork:Object.freeze(images)}:{}),effect:rule.effect,label:labelSafe(label),key:rule.key,durationMs:rule.durationMs,...(rule.chatStyle?{chatStyle:rule.chatStyle}:{}),...(rule.palette?{palette:rule.palette}:{}),...(rule.sound!==undefined?{sound:rule.sound}:{})};
     deadline=timestamp+rule.durationMs;
     hooks.onChange?.({...cue});
     timeout=setTimeout(end,rule.durationMs);
@@ -185,6 +195,15 @@ export function createTriggerDirector(
   return {
     receiveMessage(message:DisplayMessage,mode?:EmoteSafety){
       if(disposed||!message?.id)return false;
+      if(view==='wall'&&mode!==undefined&&rules.some(r=>r.emoteParticles&&isWallSpectacle(r.effect))){
+        const own=messageParticleArtwork(message,mode);
+        if(own.length){
+          const scope=sourceOfMessage(message),previous=recentArtwork.get(scope);
+          recentArtwork.delete(scope);
+          recentArtwork.set(scope,{urls:particleUrls([...own,...(previous&&now()-previous.at<60000?previous.urls:[])]),at:now()});
+          if(recentArtwork.size>16)recentArtwork.delete(recentArtwork.keys().next().value!);
+        }
+      }
       // Commands must start in the first actual text fragment, not a mention,
       // emote code, quoted substring or other reconstructed content.
       const first=message.parts[0];
@@ -194,8 +213,11 @@ export function createTriggerDirector(
       if(!command)return false;
       const rule=rules.find(r=>r.kind==='command'&&r.key===command);
       if(!rule||!roleAllowed(message,rule.access))return false;
+      const argument=rule.effect==='text'?text.slice(command.length).trim():undefined;
+      const formationText=argument===undefined?undefined:normalizeFormationText(argument||'GG');
+      if(argument!==undefined&&!formationText)return false;
       if(!remember('chat:'+sourceOfMessage(message)+':'+message.id))return false;
-      return activate(rule,sourceOfMessage(message),command+' · '+message.user.name,mode===undefined?undefined:()=>messageParticleArtwork(message,mode));
+      return activate(rule,sourceOfMessage(message),command+' · '+message.user.name,mode===undefined?undefined:()=>artworkFor(message,mode,isWallSpectacle(rule.effect)),formationText);
     },
     receiveSignal(signal:SocialSignalV1,mode?:EmoteSafety){
       if(disposed||signal?.schemaVersion!==1||signal.producer!=='chatbus'||
@@ -236,10 +258,10 @@ export function createTriggerDirector(
     },
     cancelChorus(){if(cue?.key==='chorus')end();},
     active:()=>{if(cue&&now()>=deadline)end();return cue?{...cue}:null;},
-    cancelArtwork(){if(cue?.artwork?.length)end();},
-    configure(next:string){if(disposed)return;rules=parseTriggerRules(next,view).rules;end();lastFired.clear();},
-    clear(){end();seen.clear();seenOrder.length=0;lastFired.clear();},
-    dispose(){disposed=true;end();seen.clear();seenOrder.length=0;lastFired.clear();},
+    cancelArtwork(){recentArtwork.clear();if(cue?.artwork?.length||cue?.effect==='text')end();},
+    configure(next:string){if(disposed)return;rules=parseTriggerRules(next,view).rules;end();lastFired.clear();recentArtwork.clear();},
+    clear(){end();seen.clear();seenOrder.length=0;lastFired.clear();recentArtwork.clear();},
+    dispose(){disposed=true;end();seen.clear();seenOrder.length=0;lastFired.clear();recentArtwork.clear();},
   };
 }
 
@@ -268,6 +290,13 @@ export interface TriggerRulePreset {
 /** Curated trigger recipes authored in canonical DSL syntax so they round-trip
  * cleanly through parseTriggerRules and serializeTriggerRules. */
 export const TRIGGER_RULE_PRESETS:readonly TriggerRulePreset[]=Object.freeze([
+  Object.freeze({
+    id:'wall-command-actions',
+    name:'Wall Command Actions (silent)',
+    view:'wall',
+    description:'All twenty-two coordinated emote actions, opt-in moderator commands with cooldowns and no audio.',
+    rules:WALL_SPECTACLES.map(effect=>'!'+effect+' -> '+effect+' @mods cd:15s sound:off art:emotes 8s').join('\n'),
+  }),
   Object.freeze({
     id:'wall-spectacle-showcase',
     name:'Wall Spectacle Showcase',

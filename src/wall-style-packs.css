@@ -11,10 +11,9 @@
 
 /* Materials */
 [data-wall-style="cut-paper"] {
-  --wall-material-filter:
-    drop-shadow(1px 1px 0 rgba(245, 233, 210, .82))
-    drop-shadow(2px 3px 1px rgba(81, 65, 64, .45))
-    drop-shadow(4px 5px 4px rgba(28, 23, 27, .25));
+  --wall-material-filter: var(--wall-paper-filter, )
+    drop-shadow(1px 2px 0 rgba(156, 113, 78, .8))
+    drop-shadow(3px 4px 2px rgba(28, 23, 27, .32));
 }
 [data-wall-style="ink-wash"] {
   --wall-material-filter: var(--wall-ink-filter, none) sepia(.06) contrast(1.04);

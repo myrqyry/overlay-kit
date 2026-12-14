@@ -84,6 +84,31 @@ describe('emote wall materials as reusable style packs',()=>{
     expect(one.childElementCount).toBe(0);
     expect(two.childElementCount).toBe(0);
   });
+ it('mounts textured die-cut paper without replacing the original artwork',()=>{
+   const root=document.createElement('div');
+   const wall=createEmoteWall(root,{wallStyle:'cut-paper'});
+   wall.receive(message('paper'));
+   const art=root.querySelector('.overlay-emote');
+   const filter=root.querySelector('[data-wall-paper-resource] filter');
+   expect(filter?.querySelector('feMorphology[operator="dilate"]')).not.toBeNull();
+   expect(filter?.querySelector('feTurbulence')).not.toBeNull();
+   expect(filter?.querySelector('feComposite[in2="SourceAlpha"]')).not.toBeNull();
+   expect(root.style.getPropertyValue('--wall-paper-filter')).toContain(filter?.id);
+   wall.configure({wallStyle:'ink-wash'});
+   expect(root.querySelector('[data-wall-paper-resource]')).toBeNull();
+   expect(root.querySelector('.overlay-emote')).toBe(art);
+   const ink=root.querySelector('[data-wall-ink-resource] filter');
+   expect(ink?.querySelector('feDisplacementMap')).not.toBeNull();
+   expect(ink?.querySelector('feBlend[mode="multiply"]')).not.toBeNull();
+   expect(ink?.querySelector('feComposite[operator="in"]')).not.toBeNull();
+   wall.configure({wallStyle:'holo-foil'});
+   expect(root.querySelector('[data-wall-ink-resource]')).toBeNull();
+   const foil=root.querySelector('[data-wall-foil-resource] filter');
+   expect(foil?.querySelector('feComponentTransfer feFuncR[type="table"]')).not.toBeNull();
+   expect(foil?.querySelector('feBlend[mode="soft-light"]')).not.toBeNull();
+   wall.dispose();
+   expect(root.childElementCount).toBe(0);
+ });
  it('mounts silhouette-masked holographic foil without moving or duplicating layered sprites',()=>{
    const root=document.createElement('div');
    const wall=createEmoteWall(root,{wallStyle:'original',wallColor:'vivid',wallFinish:'halo',maxActive:2});
