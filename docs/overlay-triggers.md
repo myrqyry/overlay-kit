@@ -6,7 +6,7 @@ Overlay Kit supports **opt-in**, independent event/command rules for **Chat** an
 
 1. Open Chat or Emote Wall in the control room and expand **Triggers**.
 2. Click **Load examples** or enter your own rules, one per line. No effects are active by default.
-3. Click **Test command** or **Test channel event**; these send explicitly synthetic events only to that enabled preview.
+3. Choose a command in **Command tester** and click **Test command**, or click **Test channel event** to audition the first configured event rule. These affect only the enabled preview.
 4. Copy the browser-source URL or save a preset. Rules are view-specific and hot-update without reloading or clearing the scene.
 
 ## Syntax
@@ -134,9 +134,9 @@ The Wall visual rule editor offers fireworks, spiral, fountain, conga, pyramid, 
 
 ### Command tester
 
-Open **Wall → Triggers → Commands and channel events → Command tester** to select any of the 22 built-in actions, even without loading a recipe. Choose **Play**, **Replay**, or **Stop**. The lettering action accepts one to four letters or digits. Configured commands also appear in the selector, including custom aliases, with their saved role gate, duration and artwork choice; the synthetic sender has the required moderator or broadcaster role. Chat offers the same tester for its configured commands.
+Open **Wall → Triggers → Commands and channel events → Command tester** to select any of the 22 built-in actions, even without loading a recipe. Choose **Test command**, **Replay**, or **Stop**. The lettering action accepts one to four letters or digits. Configured commands also appear in the selector, including custom aliases, with their saved role gate, duration and artwork choice; the synthetic sender has the required moderator or broadcaster role. Chat offers five built-in sample effects (pulse, confetti, glitch, spotlight, rain) and its configured commands, even with no saved rules.
 
-The tester runs one rule silently on the existing enabled Wall or Chat canvas, alongside normal messages and emotes, using the actual command parser and renderer. Replaying starts fresh test state without changing live cooldowns. Stop cancels only the audition and restores any still-active ordinary cue; newly arriving ordinary cues supersede an audition. It never enables rules, changes your source URL, sends real chat, or publishes choreography to other sources. Switching commands, closing the section or switching tabs stops the audition. The existing **Test command** button still tests the first configured rule in the main enabled preview.
+The tester runs one rule silently on the existing enabled Wall or Chat canvas, alongside normal messages and emotes, using the actual command parser and renderer. Replaying starts fresh test state without changing live cooldowns. Stop cancels only the audition and restores any still-active ordinary cue; newly arriving ordinary cues supersede an audition. It never enables rules, changes your source URL, sends real chat, or publishes choreography to other sources. Switching commands, closing the section or switching tabs stops the audition. There is one command-test action, which always uses the selected command rather than the first saved rule.
 
 ### Command action collection
 

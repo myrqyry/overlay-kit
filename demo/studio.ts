@@ -1121,18 +1121,15 @@ for (const def of OPTION_DEFINITIONS) {
       updateReport();
     });
     actions.append(load);
-    for(const kind of ['command','event'] as const){
-      const button=document.createElement('button');button.type='button';
-      button.textContent=kind==='command'?'Test command':'Test channel event';
-      button.addEventListener('click',()=>{
-        const rule=parseTriggerRules(String(settings[def.key]),target).rules.find(rule=>rule.kind===kind);
-        if(!rule){notify('Add or load a '+kind+' trigger rule first.');return;}
-        if(!enabledPreviews[target]){notify('Enable the '+target+' preview to test its rules.');return;}
-        previewFrames[target].contentWindow?.postMessage({type:'overlay-kit-trigger-preview',kind,key:rule.key==='chorus'?'chorus:'+rule.minCount:rule.key},location.origin);
-        notify('Synthetic '+kind+' sent only to the '+target+' preview.');
-      });
-      actions.append(button);
-    }
+    const testEvent=document.createElement('button');testEvent.type='button';testEvent.textContent='Test channel event';
+    testEvent.addEventListener('click',()=>{
+      const rule=parseTriggerRules(String(settings[def.key]),target).rules.find(rule=>rule.kind==='event');
+      if(!rule){notify('Add or load an event trigger rule first.');return;}
+      if(!enabledPreviews[target]){notify('Enable the '+target+' preview to test its rules.');return;}
+      previewFrames[target].contentWindow?.postMessage({type:'overlay-kit-trigger-preview',kind:'event',key:rule.key==='chorus'?'chorus:'+rule.minCount:rule.key},location.origin);
+      notify('Synthetic event sent only to the '+target+' preview.');
+    });
+    actions.append(testEvent);
     const picker=document.createElement('div');picker.className='reward-trigger-picker trigger-rules-actions';
     const rewards=document.createElement('select');rewards.id='reward-picker-'+target;rewards.setAttribute('aria-label','Channel reward');
     const effect=document.createElement('select');effect.id='reward-effect-'+target;effect.setAttribute('aria-label','Reward effect');

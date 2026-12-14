@@ -26,7 +26,8 @@ try{
  });
  await page.frameLocator('#wall-preview').locator('[data-wall-item]').first().waitFor({state:'attached'});
  await page.evaluate(()=>{window.originalWallItem=document.querySelector('#wall-preview').contentDocument.querySelector('[data-wall-item]');});
- await select.selectOption('builtin:pyramid');await play.click();
+ await select.selectOption('builtin:pyramid');
+ await page.getByRole('button',{name:'Test command',exact:true}).click();
  let frame=page.frameLocator('#wall-preview');
  await frame.locator('.overlay-trigger-scene[data-effect=pyramid]').waitFor({state:'attached'});
  assert.equal(await frame.locator('[data-spectacle-role=pyramid]').count(),28);
@@ -75,6 +76,12 @@ try{
  await page.locator('#edit-chat').click();
  await frame.locator('.overlay-trigger-scene[data-effect=fireworks]').waitFor({state:'detached'});
  await page.locator('#search-options').fill('Commands and channel events');
+ const chatSelect=page.locator('#chat-command-test-select');
+ await chatSelect.selectOption('builtin:pulse');
+ await page.getByRole('button',{name:'Test command',exact:true}).click();
+ await page.frameLocator('#chat-preview').locator('#overlay-root[data-trigger-effect=pulse]').waitFor();
+ await page.locator('#chat-command-test-stop').click();
+ await page.frameLocator('#chat-preview').locator('[data-trigger-effect]').waitFor({state:'detached'});
  const chatRules=page.locator('#opt-chatTriggerRules');await chatRules.fill('!test -> pulse @mods 4s');await chatRules.dispatchEvent('change');
  await page.locator('#chat-command-test-select').selectOption('rule:!test');await page.locator('#chat-command-test-play').click();
  await page.frameLocator('#chat-preview').locator('#overlay-root[data-trigger-effect=pulse]').waitFor({state:'attached'});
