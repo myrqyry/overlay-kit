@@ -14,6 +14,7 @@ import {BUILTIN_LOOK_KITS,lookPreviewSettings,applyLookKit,restoreLookKits,saveL
 import {createPortableStage,renderPortableStage} from '../src/portable-stage';
 import {rehearsalStageURL,normalizeRehearsalAction,REHEARSAL_ROLES} from '../src/stage-rehearsal';
 import {createVisualTriggerEditor} from './visual-trigger-editor';
+import {createCommandTester} from './command-tester';
 import {CUE_VIEWS,CUE_GROUP_KEYS,readCueEditorDraft,planCueEditorChange} from '../src/stage-cue-editor';
 import {createEventSpeech,localSpeechVoices} from '../src/event-speech';
 import {compositePreviewCanvas,createLocalBackdrop} from '../src/preview-canvas';
@@ -1092,11 +1093,14 @@ for (const def of OPTION_DEFINITIONS) {
     const summary=document.createElement('summary');summary.textContent='Visual rule builder';builder.append(summary);
     const visual=createVisualTriggerEditor(rulesField,()=>{},()=>resolvedPalette(current[target],target),{view:target,prefix:target+'-rule-',onApply:()=>rulesField.dispatchEvent(new Event('change',{bubbles:true}))});
     builder.append(visual.element);builder.addEventListener('toggle',()=>{if(!builder.open)visual.stopPreview();});
-    rulePreviewStops.set(def.key,visual.stopPreview);
-    section.addEventListener('toggle',()=>{if(!section!.open)visual.stopPreview();});
+    const commandTester=createCommandTester(target,()=>resolvedPalette(current[target],target));
+    const stopRulePreviews=()=>{visual.stopPreview();commandTester.stopPreview();};
+    rulePreviewStops.set(def.key,stopRulePreviews);
+    section.addEventListener('toggle',()=>{if(!section!.open)stopRulePreviews();});
     const updateReport=()=>{
       const parsed=parseTriggerRules(rulesField.value,target);
       visual.syncIfChanged();
+      commandTester.sync(rulesField.value);
       report.textContent=parsed.errors.length?'Draft not saved · '+parsed.errors.join(' · '):parsed.rules.length+' active rules';
       report.dataset.invalid=String(parsed.errors.length>0);
     };
@@ -1153,7 +1157,7 @@ for (const def of OPTION_DEFINITIONS) {
     picker.append(reload,rewards,effect,add,feedback);
     row.append(recipePicker(target+'-trigger-recipe',TRIGGER_RULE_PRESETS.filter(p=>p.view===target),recipe=>{
       rulesField.value=recipe.rules;rulesField.dispatchEvent(new Event('change',{bubbles:true}));
-    }),actions,picker,report,builder);
+    }),actions,commandTester.element,picker,report,builder);
     rulesField.addEventListener('input',updateReport);
     rulesField.addEventListener('change',updateReport);
     ruleDiagnostics.set(def.key,updateReport);

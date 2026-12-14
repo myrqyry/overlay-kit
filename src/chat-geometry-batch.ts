@@ -5,7 +5,7 @@ const paintLayers=':scope > [data-message-paint-outline], :scope > [data-message
 /** View-owned geometry invalidation. Paint border corrections can change the
  * ring box; finish those writes for all rows before reading any notch geometry.
  * Both phases collect reads across the batch before applying writes. */
-export function createChatGeometryBatch(root:HTMLElement) {
+export function createChatGeometryBatch(root:HTMLElement,fit?:{needs:(row:HTMLElement)=>boolean;apply:(row:HTMLElement)=>void}) {
   const pending=new Set<HTMLElement>();
   let frame:number|undefined,disposed=false;
   const cancel=()=>{
@@ -15,6 +15,7 @@ export function createChatGeometryBatch(root:HTMLElement) {
     frame=undefined;
     const rows=[...pending].filter(row=>row.parentElement===root&&row.isConnected);
     pending.clear();
+    for(const row of rows)if(fit?.needs(row))fit.apply(row);
     for(const measure of [measureMessagePaintGeometry,measureFloatingNameplateNotch]){
       const writes=rows.map(measure);
       for(const write of writes)write?.();
@@ -27,8 +28,9 @@ export function createChatGeometryBatch(root:HTMLElement) {
   return {
     invalidate(row:HTMLElement){
       if(disposed||row.parentElement!==root)return;
-      if(!row.querySelector(paintLayers)){remove(row);return;}
+      if(!row.querySelector(paintLayers)&&!fit?.needs(row)){remove(row);return;}
       if(typeof requestAnimationFrame!=='function'||typeof cancelAnimationFrame!=='function'||!root.isConnected){
+        if(fit?.needs(row))fit.apply(row);
         measureMessagePaintGeometry(row)?.();
         measureFloatingNameplateNotch(row)?.();
         return;

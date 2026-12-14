@@ -90,6 +90,31 @@ describe('independent chat text color and typography controls',()=>{
   expect(label.style.backgroundImage).toContain('linear-gradient(65deg');
   expect(label.textContent).toBe('Moss');
  });
+ it('keeps clipped message paints free of inherited black shadows and strokes, then restores ordinary text styling',()=>{
+  const root=document.createElement('div');
+  const feed=createChatFeed(root,{textColorSource:'name-paint',shadow:'strong',stroke:2,ttlMs:120000});
+  feed.receive(message('painted',gradient));
+  feed.receive(message('ordinary'));
+  const painted=root.querySelector<HTMLElement>('[data-message-id=painted]')!;
+  const ordinary=root.querySelector<HTMLElement>('[data-message-id=ordinary]')!;
+  expect(text(painted).style.textShadow).toBe('none');
+  expect(text(painted).style.webkitTextStrokeWidth).toBe('0px');
+  expect(text(ordinary).style.textShadow).toBe('');
+  expect(text(ordinary).style.webkitTextStrokeWidth).toBe('');
+  expect(painted.style.textShadow).toContain('rgba(0,0,0');
+  expect(painted.style.webkitTextStrokeWidth).toBe('4px');
+  feed.updateIdentity('painted',{namePaint:null});
+  expect(text(painted).style.textShadow).toBe('');
+  expect(text(painted).style.webkitTextStrokeWidth).toBe('');
+  feed.updateIdentity('painted',{namePaint:gradient});
+  expect(text(painted).style.textShadow).toBe('none');
+  feed.configure({textColorSource:'theme'});
+  feed.refreshAppearance();
+  expect(text(painted).style.textShadow).toBe('');
+  expect(text(painted).style.webkitTextStrokeWidth).toBe('');
+  expect(root.querySelector('[data-message-id=painted]')).toBe(painted);
+  feed.dispose();
+ });
  it('keeps opacity and ordered 7TV v4 color layers when using name paint for text',()=>{
   const layered:DisplayNamePaint={id:'v4',provider:'7tv',layers:[
     {kind:'solid',color:0xff223344,opacity:1},

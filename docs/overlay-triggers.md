@@ -132,6 +132,12 @@ Open Chat or Wall → Commands and channel events → Visual rule builder. The s
 The Wall visual rule editor offers fireworks, spiral, fountain, conga, pyramid, fling-stick, rain-bounce, small-pyramid, wave, heart, code-lines, coaster, stampede, cube, gg, domino, march, pyramid-collapse, pinball, dance, orbit and text. These are opt-in stage-relative choreographed trajectories rather than physical collisions or normal emote movement. They use the existing cue duration, moderation, safe-zone clipping and artwork eligibility. For example, use `raid >= 20 -> fireworks art:emotes 6s` or `!fling -> fling-stick @mods art:emotes 5s`.
 
 
+### Command tester
+
+Open **Wall → Triggers → Commands and channel events → Command tester** to select any of the 22 built-in actions, even without loading a recipe. Choose **Play**, **Replay**, or **Stop**. The lettering action accepts one to four letters or digits. Configured commands also appear in the selector, including custom aliases, with their saved role gate, duration and artwork choice; the synthetic sender has the required moderator or broadcaster role. Chat offers the same tester for its configured commands.
+
+The tester runs one rule in an isolated, silent preview using the actual command parser and renderer. Replaying starts a fresh audition, so you do not have to wait for a live cooldown. It never enables rules, changes your source URL, sends real chat, or publishes choreography to other sources. Switching commands, closing the section or switching tabs removes the audition. The existing **Test command** button still tests the first configured rule in the main enabled preview.
+
 ### Command action collection
 
 In **Wall → Triggers → Commands and channel events**, select **Wall Command Actions (silent)** in the trigger recipe picker and explicitly replace the draft. This enables twenty-two moderator-only commands with 15-second per-command cooldowns and eight-second durations. Change the role gates or individual rules if you want viewers to participate. No default live rules are enabled by the update.

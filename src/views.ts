@@ -5,6 +5,7 @@ import {normalizeWallSafeZone,projectWallSafeZone,outsideWallZone,wallZoneClip,t
 import {createChatDanmaku} from './chat-danmaku';
 import {createChatPacer} from './chat-pacing';
 import {createChatGeometryBatch} from './chat-geometry-batch';
+import {fitChatRow,type ChatTextFitSettings} from './chat-text-fit';
 import {createRelativeChatClock} from './chat-time';
 import {createResizePool} from './resize-pool';
 import {createRepeatDetector,type RepeatMatch,type RepeatSenderScope,type RepeatObservation} from '@myrqyry/chatbus';
@@ -44,7 +45,7 @@ export interface MountedView {
    * Moderation and explicit removal remain immediate. */
   exit?: (done: () => void) => void | (() => void);
 }
-export interface ChatFeedSettings extends ViewSettings, ChatAppearance, ChatEdgeFadeSettings {
+export interface ChatFeedSettings extends ViewSettings, ChatAppearance, ChatEdgeFadeSettings, ChatTextFitSettings {
   align?: 'left' | 'center' | 'right';
   vertical?: 'top' | 'bottom';
   layout?: 'stack' | 'strip' | 'spotlight' | 'danmaku';
@@ -136,8 +137,22 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
       if(time){relativeClock.add(time,message.timestamp,appearance.timestampLocale);relativeLabels.set(row,time);}
     }
   };
-  const geometry=createChatGeometryBatch(root);
   const rowPresentation = new WeakMap<HTMLElement,{applied:ChatAppearance;stopMotion:()=>void}>();
+  let layoutSettings: ChatFeedSettings = { ...settings };
+  const fitEnabled=()=>layoutSettings.layout!=='danmaku'&&!!layoutSettings.chatTextFit&&layoutSettings.chatTextFit!=='off';
+  const geometry=createChatGeometryBatch(root,{
+    needs:row=>rowPresentation.has(row)&&(fitEnabled()||row.dataset.chatFitScale!==undefined),
+    apply:row=>{
+      const base=clamp(rowPresentation.get(row)?.applied.fontSize??20,8,90,20);
+      if(!fitEnabled()){fitChatRow(row,base,0,{chatTextFit:'off'});return;}
+      const style=root.ownerDocument.defaultView?.getComputedStyle(root);
+      const available=root.clientWidth-(parseFloat(style?.paddingLeft??'0')||0)-(parseFloat(style?.paddingRight??'0')||0);
+      const cap=clamp(layoutSettings.maxMessageWidth??0,0,1920,0);
+      const layoutCap=layoutSettings.layout==='strip'?Math.min(available*.68,560):layoutSettings.layout==='spotlight'?760:Infinity;
+      fitChatRow(row,base,Math.min(available,cap||Infinity,layoutCap),layoutSettings);
+    },
+  });
+  const refitRows=()=>{for(const node of Array.from(root.children))if(node instanceof HTMLElement&&rowPresentation.has(node))geometry.invalidate(node);};
   const structuralAppearanceKeys = [
     'kickRoleArtwork','emojiService','showBadges','showPlatformBadges','showSourceBadges','showViewerBadges',
     'showRoleBadges','showSubscriberBadges','showGifterBadges','showCosmeticBadges','showNames',
@@ -281,7 +296,7 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
   const activeTypewriters = new Set<() => void>();
   const beginTypewriter = (element: HTMLElement, durationMs: number): (() => void) => {
     let release!: () => void;
-    const stop = startLetterTypewriter(element, durationMs, () => activeTypewriters.delete(release));
+    const stop = startLetterTypewriter(element, durationMs, () => {activeTypewriters.delete(release);geometry.invalidate(element);});
     release = () => { stop(); activeTypewriters.delete(release); };
     if (element.querySelector('.overlay-typewriter-caret')) activeTypewriters.add(release);
     return release;
@@ -325,6 +340,7 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
   const applyLayout = (state: ChatFeedSettings) => {
     const layout = state.layout ?? 'stack';
     root.dataset.chatLayout = layout;
+    root.dataset.chatTextFit=String(fitEnabled());
     const newLine=state.nameplateStyle==='floating' ||
       (state.newLineAfterUsername ?? state.stripRows!=='single');
     root.dataset.stripRows = newLine?'double':'single';
@@ -375,7 +391,6 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
       throw new RangeError('maxActive must be an integer from 1 to 10000');
   };
   if(settings.maxActive!==undefined)validateCapacity(settings.maxActive);
-  let layoutSettings: ChatFeedSettings = { ...settings };
   const makeRepeats=()=>createRepeatDetector({match:layoutSettings.repeatMatch,
     senderScope:layoutSettings.repeatScope,windowMs:clamp(layoutSettings.repeatWindowMs??15000,1000,120000,15000)});
   let repeats=makeRepeats();
@@ -459,7 +474,20 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
     });
   };
   const resizePool=createResizePool();
-  const stopPruneResize=resizePool.subscribe([root],schedulePrune);
+  let lastFitWidth=root.clientWidth;
+  const stopPruneResize=resizePool.subscribe([root],()=>{
+    schedulePrune();
+    const width=root.clientWidth;
+    if(width!==lastFitWidth){lastFitWidth=width;if(fitEnabled())refitRows();}
+  });
+  const onFitImageLoad=(event:Event)=>{
+    if(!fitEnabled()||!(event.target instanceof HTMLImageElement))return;
+    const row=event.target.closest<HTMLElement>('.overlay-chat-message');
+    if(row&&rowPresentation.has(row))geometry.invalidate(row);
+  };
+  const onFitFonts=()=>{if(fitEnabled())refitRows();};
+  root.addEventListener('load',onFitImageLoad,true);
+  root.ownerDocument.fonts?.addEventListener('loadingdone',onFitFonts);
   const danmaku=createChatDanmaku(root,id=>{scene.remove(id);});
   const configureDanmaku=()=>danmaku.configure({
     enabled:layoutSettings.layout==='danmaku',
@@ -604,6 +632,8 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
       });
       const resetRepeats=(['repeatMode','repeatMatch','repeatScope','repeatWindowMs'] as const).some(key=>
         patch[key]!==undefined&&patch[key]!==layoutSettings[key]);
+      const fitChanged=(['chatTextFit','chatFitMin','chatFitMax','layout','padding','maxMessageWidth','uniformMessageWidth','stylePack'] as const)
+        .some(key=>patch[key]!==undefined&&patch[key]!==layoutSettings[key]);
       layoutSettings = { ...layoutSettings, ...patch };
       if(resetRepeats)repeats=makeRepeats();
       if(patch.repeatShowCount!==undefined||patch.repeatStackNames!==undefined||patch.repeatNameLimit!==undefined){
@@ -630,6 +660,7 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
         ...(patch.reflowMs !== undefined ? { durationMs: patch.reflowMs } : {}),
       });
       scene.configure({ ...patch, maxActive:sceneCapacity() });
+      if(fitChanged){refitRows();geometry.flushNow();}
     },
     refreshAppearance() {
       // Each row remembers the settings it was rendered with, including rows
@@ -744,6 +775,8 @@ export function createChatFeed(root: HTMLElement, settings: ChatFeedSettings = {
       if(pruneFrame !== undefined && typeof cancelAnimationFrame === 'function')cancelAnimationFrame(pruneFrame);
       pruneFrame=undefined;
       stopPruneResize();
+      root.removeEventListener('load',onFitImageLoad,true);
+      root.ownerDocument.fonts?.removeEventListener('loadingdone',onFitFonts);
       appliedStyle.dispose();
       cancelAfterimages();
       scene.dispose();danmaku.dispose();repeats.clear();grouped.clear();aliases.clear();

@@ -461,7 +461,7 @@ Free built-in Power-ups have no documented delivery in the selected EventSub tra
 
 ### Chat and Wall presentation controls
 
-Chat Content and Capacity include independent artwork filtering and readable message pacing. Wall Placement offers an optional camera/HUD exclusion region, with physics projection and clipping; Wall Artwork has independent provider/Unicode controls. Chat Typography provides font weights, letter spacing, legibility presets, timestamp locales and mixed-script wrapping. See [Chat guides](docs/index.md#chat) and [Emote Wall guides](docs/index.md#emote-wall).
+Chat Content and Capacity include independent artwork filtering and readable message pacing. Wall Placement offers an optional camera/HUD exclusion region, with physics projection and clipping; Wall Artwork has independent provider/Unicode controls. Chat Typography provides font weights, letter spacing, legibility presets, timestamp locales and mixed-script wrapping. Adaptive text fit (off by default) optionally shrinks near-fitting messages or grows short ones within configurable percentage limits. Long messages retain natural wrapping, explicit line breaks remain, and Danmaku retains its existing measured-lane behavior. Independently sized usernames and emotes keep their configured sizes; typewriter messages fit once their reveal finishes. See [Chat guides](docs/index.md#chat) and [Emote Wall guides](docs/index.md#emote-wall).
 
 ### Optional local OBS scene automation
 

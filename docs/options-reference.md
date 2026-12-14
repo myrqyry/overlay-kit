@@ -212,6 +212,9 @@ Use the control room to generate a complete source URL; the tables describe appe
 | Setting | URL parameter | Default | Values / range | Behavior |
 | --- | --- | --- | --- | --- |
 | Message text size | `font` | `20` | 9–64 px; step 1 | Message lettering in pixels; the existing font setting and OBS source link remain compatible. |
+| Adaptive text fit | `chatTextFit` | `off` | `off`, `shrink`, `grow`, `both` | Fit a card's natural lines within the available width, accounting for identity, padding and artwork. If shrinking cannot fit within the minimum, keep the original font and wrap normally. Preserves explicit line breaks. Disabled in Danmaku. |
+| Minimum text scale | `chatFitMin` | `90` | 75–100%; step 1 | Smallest permitted shrink relative to Message text size. |
+| Maximum text scale | `chatFitMax` | `110` | 100–125%; step 1 | Largest permitted growth relative to Message text size. |
 | Username size | `usernameSize` | `0` | 0–64 px; step 1 | Set independently in pixels. Zero keeps usernames matched to message text size, preserving old presets. |
 | Readable identity colors | `identityContrast` | `0` | 0 / 1 | Adjust solid username and mention colors to 4.5:1 against known opaque fills; use a contrasting edge on transparent, textured or floating labels. Keeps name paints unchanged. |
 | Message text color source | `textColorSource` | `theme` | `theme`, `user-color`, `name-paint` | Theme keeps the style-pack color. User color follows the chatter; Name paint renders their safe 7TV paint colors/gradients with user-color fallback. Does not recolor usernames or emote images. |

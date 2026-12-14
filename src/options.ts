@@ -161,6 +161,9 @@ export interface OverlayOptions extends Required<WallMotionModifiers>,WallEnviro
   wallFinish: WallFinish;
   font: number;
   usernameSize: number;
+  chatTextFit: 'off'|'shrink'|'grow'|'both';
+  chatFitMin:number;
+  chatFitMax:number;
   identityContrast:boolean;
   textColorSource: 'theme' | 'user-color' | 'name-paint';
   fontWeight:number;
@@ -250,7 +253,7 @@ export const OPTIONS_VERSION = 1 as const;
 type OptionKind = 'range' | 'toggle' | 'select' | 'font' | 'user-list' | 'overrides' | 'trigger-rules' | 'event-templates' | 'speech-voice';
 type ApplicabilitySettings = Pick<OverlayOptions,
     'nameplateStyle'|'messageBackground'|'enter'|'letterEnter'|'smoothReflow'> &
-    Partial<Pick<OverlayOptions,'chatLayout'|'edgeFadeUnit'|'edgeFadeStyle'|'edgeFadePattern'|'eventMotion'|'wallField'|'wallSafeZone'|'motion'|'wallImpact'|'wallRaidShockwave'|'wallMotionMaterial'|'wallDepthBlur'>>;
+    Partial<Pick<OverlayOptions,'chatTextFit'|'chatLayout'|'edgeFadeUnit'|'edgeFadeStyle'|'edgeFadePattern'|'eventMotion'|'wallField'|'wallSafeZone'|'motion'|'wallImpact'|'wallRaidShockwave'|'wallMotionMaterial'|'wallDepthBlur'>>;
 export type OptionPreviewMode = 'live-range' | 'commit-visual' | 'commit-structural';
 export interface OptionDefinition<K extends keyof OverlayOptions = keyof OverlayOptions> {
   key: K;
@@ -424,6 +427,9 @@ const definitions = [
   { key:'chatIgnoredUsers', defaultValue:'', query:'chatIgnore', section:'Chat • Content', kind:'user-list', label:'Ignored usernames', hint:'Comma-separated usernames whose messages should never appear.' },
 
   { key:'font', defaultValue:20, previewMode:'live-range', query:'font', section:'Chat • Typography', kind:'range', label:'Message text size', hint:'Message lettering in pixels; the existing font setting and OBS source link remain compatible.', min:9, max:64, step:1, unit:'px' },
+  {key:'chatTextFit',defaultValue:'off',previewMode:'commit-visual',when:s=>s.chatLayout!=='danmaku',query:'chatTextFit',section:'Chat • Typography',kind:'select',label:'Adaptive text fit',hint:'Adjust each message slightly to avoid unnecessary wrapping; longer messages retain normal wrapping. Explicit line breaks and artwork sizes are preserved.',choices:[{value:'off',label:'Off'},{value:'shrink',label:'Shrink to fit'},{value:'grow',label:'Grow to fill'},{value:'both',label:'Shrink and grow'}]},
+  {key:'chatFitMin',defaultValue:90,previewMode:'live-range',when:s=>s.chatLayout!=='danmaku'&&(s.chatTextFit==='shrink'||s.chatTextFit==='both'),query:'chatFitMin',section:'Chat • Typography',kind:'range',label:'Minimum text scale',hint:'If the message cannot fit at this size, retain normal wrapping at the original font size.',min:75,max:100,step:1,unit:'%'},
+  {key:'chatFitMax',defaultValue:110,previewMode:'live-range',when:s=>s.chatLayout!=='danmaku'&&(s.chatTextFit==='grow'||s.chatTextFit==='both'),query:'chatFitMax',section:'Chat • Typography',kind:'range',label:'Maximum text scale',hint:'Limit the size increase of short messages.',min:100,max:125,step:1,unit:'%'},
   { key:'usernameSize', defaultValue:0, previewMode:'live-range', query:'usernameSize', section:'Chat • Typography', kind:'range', label:'Username size', hint:'Set independently in pixels. Zero keeps usernames matched to message text size, preserving old presets.', min:0, max:64, step:1, unit:'px' },
   {key:'identityContrast', defaultValue:false, previewMode:'commit-visual',query:'identityContrast',section:'Chat • Typography',kind:'toggle',label:'Readable identity colors',hint:'Adjust solid username and mention colors to 4.5:1 against known opaque fills; use a contrasting edge on transparent, textured or floating labels. Keeps name paints unchanged.'},
   { key:'textColorSource', defaultValue:'theme', previewMode:'commit-visual', query:'textColorSource', section:'Chat • Typography', kind:'select', label:'Message text color source', hint:'Theme keeps the style-pack color. User color follows the chatter; Name paint renders their safe 7TV paint colors/gradients with user-color fallback. Does not recolor usernames or emote images.', choices:[{value:'theme',label:'Theme'},{value:'user-color',label:'User color'},{value:'name-paint',label:'Name paint'}] },

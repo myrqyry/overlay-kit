@@ -1,3 +1,4 @@
+import {normalizeFormationText} from '../src/wall-spectacle-formations';
 import {createExternalThemePlayback} from '../src/external-theme-playback';
 import {createWallAtlasPlayback} from '../src/wall-atlas-playback';
 import {topicsForView} from '../src/live-topics';
@@ -101,7 +102,7 @@ const emoteSafetyKey=view==='wall'?'wallEmoteSafety':view==='avatars'?'avatarEmo
 const chatSettings=(saved:OverlayOptions)=>{const value=crispChatOptions(saved);return ({
   kickRoleArtwork:localKickArtwork,themeFrame:value.chatCrispKey?'original' as const:value.chatFrame,
   themeBackground:value.chatStyle==='plain'?findColorway(value.chatPalette)?.palette.dock.slice(0,7):undefined,
-  maxActive:value.max,pacingRate:value.chatPacingRate,ttlMs:value.ttl*1000,fontSize:value.font,usernameSize:value.usernameSize,identityContrast:value.identityContrast,textColorSource:value.textColorSource,emoteSize:value.size,
+  maxActive:value.max,pacingRate:value.chatPacingRate,ttlMs:value.ttl*1000,fontSize:value.font,usernameSize:value.usernameSize,chatTextFit:value.chatTextFit,chatFitMin:value.chatFitMin,chatFitMax:value.chatFitMax,identityContrast:value.identityContrast,textColorSource:value.textColorSource,emoteSize:value.size,
   googleFont:value.googleFont,fontWeight:value.fontWeight,letterSpacing:value.letterSpacing,showBadges:value.showBadges,emojiService:value.chatEmojiService,
   showPlatformBadges:value.showPlatformBadges,badgeOrder:value.badgeOrder,ffzBotPair:value.ffzBotPair,platformStripe:value.platformStripe,showSourceBadges:value.showSourceBadges,
   showViewerBadges:value.showViewerBadges,showRoleBadges:value.showRoleBadges,
@@ -631,7 +632,7 @@ if(!managed)window.addEventListener('message',onSimulatedChat);
 // Explicitly synthetic manual trigger tests are accepted only from the owning
 // same-origin control-room iframe, never from outside websites or live chat.
 let syntheticTriggerId=0;
-const testTrigger=(type:unknown,key:unknown)=>{
+const testTrigger=(type:unknown,key:unknown,argument?:unknown)=>{
   if(!triggerDirector||(type!=='command'&&type!=='event')||typeof key!=='string')return;
   const configured=parseTriggerRules(triggerView==='chat'?options.chatTriggerRules:options.wallTriggerRules,
     triggerView==='chat'?'chat':'wall').rules;
@@ -644,10 +645,12 @@ const testTrigger=(type:unknown,key:unknown)=>{
     return;
   }
   if(type==='command'){
+    const lettering=preview&&selected.effect==='text'&&argument!==undefined?normalizeFormationText(argument):undefined;
+    if(preview&&selected.effect==='text'&&argument!==undefined&&!lettering)return;
     triggerDirector.receiveMessage({
       id,timestamp:Date.now(),sourceId:'preview:trigger',
       user:{name:preview&&selected.access==='broadcaster'?'Preview broadcaster':'Preview moderator',username:'preview_mod',roles:preview&&selected.access==='broadcaster'?['broadcaster']:['moderator'],badges:[]},
-      parts:[{type:'text',text:key},...(selected.emoteParticles?sampleMessage(0).parts.flatMap(p=>p.type==='emote'?[{...p,emote:{...p.emote,url:new URL(p.emote.url,location.href).href}}]:[]):[])],
+      parts:[{type:'text',text:key+(lettering?' '+lettering:'')},...(selected.emoteParticles?sampleMessage(0).parts.flatMap(p=>p.type==='emote'?[{...p,emote:{...p.emote,url:new URL(p.emote.url,location.href).href}}]:[]):[])],
     },options[emoteSafetyKey]);
     return;
   }
@@ -664,7 +667,7 @@ const testTrigger=(type:unknown,key:unknown)=>{
 };
 const onPreviewTrigger=(event:MessageEvent)=>{
  if(!preview||event.source!==window.parent||event.origin!==location.origin||event.data?.type!=='overlay-kit-trigger-preview')return;
- testTrigger(event.data.kind,event.data.key);
+ testTrigger(event.data.kind,event.data.key,event.data.argument);
 };
 if(!managed)window.addEventListener('message',onPreviewTrigger);
 const onRehearsalPacket=(event:MessageEvent)=>{

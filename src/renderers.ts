@@ -762,6 +762,8 @@ export function setChatMessageTextColor(
   content.style.backgroundClip='';
   content.style.webkitBackgroundClip='';
   content.style.webkitTextFillColor='';
+  content.style.textShadow='';
+  content.style.webkitTextStrokeWidth='';
   const source=appearance.textColorSource??'theme';
   element.dataset.textColorSource=source;
   if(source==='theme')return;
@@ -785,6 +787,12 @@ export function setChatMessageTextColor(
     content.style.backgroundClip='text';
     content.style.webkitBackgroundClip='text';
     content.style.webkitTextFillColor='transparent';
+    // Text-clipped backgrounds are painted behind the actual glyph. Inherited
+    // dark shadows/strokes therefore cover the color rather than outline it.
+    // Match the sharp paint identity path without changing normal lettering,
+    // bubble outlines or the provider's username paint.
+    content.style.textShadow='none';
+    content.style.webkitTextStrokeWidth='0px';
     return;
   }
   const solid=paint?.color!==undefined?cssArgb(paint.color):undefined;
