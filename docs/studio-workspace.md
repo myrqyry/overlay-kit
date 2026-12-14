@@ -106,7 +106,7 @@ not a persistent multi-select mode on the canvas.
 ### Starting layouts
 
 **Arrange → Compositions… → Starting layouts** offers Game night,
-Conversation, Quiet corners and Lower third. Each includes independently
+Conversation, Quiet corners, Lower third, Title-safe broadcast, Danmaku cinema, Left rail · Cam right, Vertical social safe and Talk show desk. Each includes independently
 authored landscape and portrait geometry. The small diagrams show actual
 normalized layer bounds and indicate disabled layers with dashed outlines;
 they are inert previews, not new renderers or live connections.

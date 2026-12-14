@@ -45,3 +45,87 @@ export function applyEventTemplate(alert:EventAlert,rules:readonly EventTemplate
   }
   return output;
 }
+
+export interface EventTemplatePreset {
+  readonly id:string;
+  readonly name:string;
+  readonly description:string;
+  readonly templates:string;
+}
+
+/** Curated text template packs covering all nine alert kinds and template tokens. */
+export const EVENT_TEMPLATE_PRESETS:readonly EventTemplatePreset[]=Object.freeze([
+  Object.freeze({
+    id:'editorial-broadcast',
+    name:'Editorial Broadcast Copy',
+    description:'Clean broadcast wording across all nine alert kinds using provider-guaranteed fields.',
+    templates:[
+      'subscription title = New Subscriber · {platform}',
+      'subscription message = {viewer} joined {channel}.',
+      'gift-subscription title = Community Gift',
+      'gift-subscription message = {viewer} gifted {count} subscriptions to {channel}.',
+      'raid title = Incoming Raid',
+      'raid message = {viewer} arrived with {count} viewers.',
+      'follow title = New Follower',
+      'follow message = {viewer} is now following {channel}.',
+      'cheer title = Bits Cheer',
+      'cheer message = {viewer} cheered {bits} bits.',
+      'donation title = Viewer Support',
+      'donation message = {viewer} contributed {amount} {currency}.',
+      'reward-redemption title = Channel Reward',
+      'reward-redemption message = {viewer} redeemed {reward}.',
+      'shoutout title = Channel Shoutout',
+      'shoutout message = Spotlight on {target} via {platform}.',
+      'ad-break title = Commercial Break',
+      'ad-break message = {channel} started a {duration}s ad break.',
+    ].join('\n'),
+  }),
+  Object.freeze({
+    id:'rpg-tavern-log',
+    name:'RPG Tavern Log',
+    description:'Fantasy quest-log templates showcasing tier, tenure, streak, cost, Kicks, gift and merged-alert tokens.',
+    templates:[
+      'subscription title = Guild Rank {tier}',
+      'subscription message = {viewer} pledged {months} months ({streak}-month streak)!',
+      'gift-subscription title = Guild Bounty',
+      'gift-subscription message = {viewer} triggered {notifications} gift drops for {channel}!',
+      'raid title = Warband Arrival',
+      'raid message = {viewer} marches in with {count} allies!',
+      'cheer title = Mana Surge',
+      'cheer message = {viewer} channeled {bits} bits across {notifications} bursts!',
+      'donation title = Tribute Offered',
+      'donation message = {viewer} bestowed {gift} ({kicks} Kicks)!',
+      'reward-redemption title = Quest Redeemed',
+      'reward-redemption message = {viewer} unlocked {reward} for {cost} points.',
+      'shoutout title = Herald ({direction})',
+      'shoutout message = Hail {target} from {channel}!',
+      'ad-break title = Short Rest',
+      'ad-break message = Campfire pause for {duration} seconds.',
+    ].join('\n'),
+  }),
+  Object.freeze({
+    id:'compact-ticker-copy',
+    name:'Compact Ticker Copy',
+    description:'Short alert headlines built for tight corner or lower-third stage regions.',
+    templates:[
+      'subscription title = SUB',
+      'subscription message = +1 {viewer}',
+      'gift-subscription title = GIFT ×{count}',
+      'gift-subscription message = {viewer} gifted {count}',
+      'raid title = RAID · {count}',
+      'raid message = {viewer} (+{count})',
+      'follow title = FOLLOW',
+      'follow message = {viewer}',
+      'cheer title = {bits} BITS',
+      'cheer message = {viewer} · {bits}',
+      'donation title = {amount} {currency}',
+      'donation message = {viewer}',
+      'reward-redemption title = REWARD',
+      'reward-redemption message = {viewer}: {reward}',
+      'shoutout title = SHOUTOUT',
+      'shoutout message = {target}',
+      'ad-break title = AD · {duration}s',
+      'ad-break message = Back in {duration}s',
+    ].join('\n'),
+  }),
+]);

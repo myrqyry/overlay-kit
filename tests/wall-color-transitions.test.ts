@@ -93,7 +93,7 @@ describe('independent color-driven emote transitions',()=>{
   reducedWall.dispose();
  });
  it('defines alpha-aware CSS keyframes, backward-only entrance filling, and reduced-motion suppression',()=>{
-  const css=readFileSync('src/wall-motion.css','utf8');
+  const css=readFileSync('src/wall-motion.css','utf8')+readFileSync('src/shared-visual-motion.css','utf8');
   for(const name of ['color-bloom','prism-reveal','pigment-wash'])
     expect(css).toContain('@keyframes wall-in-'+name);
   for(const name of ['color-drain','prism-dissolve','afterglow'])

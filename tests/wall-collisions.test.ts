@@ -461,7 +461,7 @@ it('keeps every custom combination bounded and deterministic around a reserved c
   const obstacle={x:125,y:70,width:115,height:90};
   for(const wallMotionPath of ['straight','corkscrew'] as const)
   for(const wallDepthDirection of ['toward','away'] as const)
-  for(const wallMotionMaterial of ['rigid','rubber'] as const)
+  for(const wallMotionMaterial of ['rigid','rubber','gelatin','clay','paper'] as const)
   for(const wallImpact of ['stick','bounce'] as const){
     const mods={wallMotionPath,wallDepthDirection,wallMotionMaterial,wallImpact};
     const a=body(110,65,0,0,64,40),b={...a};
@@ -475,4 +475,213 @@ it('keeps every custom combination bounded and deterministic around a reserved c
     }
     expect(a.lens?.phase).toBe(wallImpact==='stick'?'slide':'rest');
   }
+});
+
+describe('composable depth motion sequence',()=>{
+  const base={wallMotionPath:'straight',wallDepthDirection:'toward',wallMotionMaterial:'rubber',wallImpact:'stick'} as const;
+  it('round-trips independent travel timing, acceleration, contact and resting choices',()=>{
+    const options=normalizeOptions({motion:'custom',wallMotionPath:'arc',wallApproachMs:1000,wallMotionEase:'accelerate',wallContactMs:600,wallRest:'adhere'});
+    expect(readOptions(writeOptions(options,'wall'),'wall')).toMatchObject({wallMotionPath:'arc',wallApproachMs:1000,wallMotionEase:'accelerate',wallContactMs:600,wallRest:'adhere'});
+    expect(DEFAULT_OPTIONS).toMatchObject({wallApproachMs:0,wallMotionEase:'linear',wallContactMs:360,wallRest:'auto'});
+  });
+  it('accelerates through depth, holds contact for the configured time, then adheres',()=>{
+    const mods={...base,wallApproachMs:1000,wallMotionEase:'accelerate',wallContactMs:600,wallRest:'adhere'} as const;
+    const a=body(180,130,0,0,40,30);
+    const step=(n:number)=>{for(let i=0;i<n;i++)advanceWallCollisions([a],500,400,.05,null,'custom',1,mods);};
+    step(10);expect(a.lens?.z).toBeCloseTo(-.75,5);
+    step(10);expect(a.lens?.phase).toBe('impact');
+    step(10);expect(a.lens?.phase).toBe('impact');
+    step(3);expect(a.lens?.phase).toBe('rest');
+    step(40);expect(a.y).toBe(130);
+  });
+  it('allows rubber rebounds followed by a sliding sticker rather than fixed resting',()=>{
+    const mods={...base,wallImpact:'bounce',wallRest:'slide'} as const;
+    const a=body(180,130,0,0,40,30);
+    for(let i=0;i<80;i++)advanceWallCollisions([a],500,400,.05,null,'custom',1,mods);
+    expect(a.lens?.phase).toBe('slide');expect(a.y).toBeGreaterThan(150);
+  });
+  it('supports a curved arc and zigzag path ending at the same contact center',()=>{
+    for(const wallMotionPath of ['arc','zigzag'] as const){
+      const mods={...base,wallMotionPath,wallApproachMs:1000} as const;
+      const a=body(180,130,0,0,40,30);
+      const centers:number[][]=[];
+      for(let i=0;i<20;i++){
+        advanceWallCollisions([a],500,400,.05,null,'custom',1,mods);
+        const {rect}=wallLensProjection(a,500,400,null,mods);
+        centers.push([rect.x+rect.width/2,rect.y+rect.height/2]);
+      }
+      expect(centers.some(([x,y])=>Math.hypot(x!-200,y!-145)>10)).toBe(true);
+      expect(centers.at(-1)![0]).toBeCloseTo(200,2);expect(centers.at(-1)![1]).toBeCloseTo(145,2);
+    }
+  });
+});
+
+it('ships motion-only recipes with canonical settings and no appearance or admission changes',async()=>{
+ const {WALL_MOTION_RECIPES,applyWallMotionRecipe}=await import('../src/wall-motion-recipes');
+ expect(WALL_MOTION_RECIPES.map(r=>r.id)).toEqual(['rubber-meteor','sticker-bomb','arcade-ricochet','deep-space','jelly-drop','clay-splat','paper-ball']);
+ const current=normalizeOptions({wallSize:77,wallMax:9,wallTtl:17,wallStyle:'cut-paper',wallField:'recursion',wallIgnoredUsers:'test'});
+ for(const recipe of WALL_MOTION_RECIPES){
+  const next=applyWallMotionRecipe(current,recipe);
+  expect(next).toMatchObject(recipe.settings);
+  expect(next).toMatchObject({wallSize:77,wallMax:9,wallTtl:17,wallStyle:'cut-paper',wallIgnoredUsers:'test',motion:'custom',wallField:'none'});
+  expect(readOptions(writeOptions(next,'wall'),'wall')).toEqual(next);
+ }
+});
+
+describe('physical material responses',()=>{
+ const base={wallMotionPath:'straight',wallDepthDirection:'toward',wallImpact:'stick',wallRest:'adhere',wallContactMs:100} as const;
+ const sample=(material:'gelatin'|'clay'|'paper',seconds:number,impact:'stick'|'bounce'='stick')=>{
+  const mods={...base,wallMotionMaterial:material,wallImpact:impact} as const;
+  const a=body(180,130,0,0,40,30);
+  for(let i=0;i<9+Math.round(seconds/.05);i++)advanceWallCollisions([a],500,400,.05,null,'custom',1,mods);
+  return {a,...wallLensProjection(a,500,400,null,mods)};
+ };
+ it('persists each new material in the URL and normalizes unsupported values',()=>{
+  for(const wallMotionMaterial of ['gelatin','clay','paper'] as const){
+   const settings=normalizeOptions({motion:'custom',wallMotionMaterial});
+   expect(readOptions(writeOptions(settings,'wall'),'wall').wallMotionMaterial).toBe(wallMotionMaterial);
+  }
+  expect(normalizeOptions({wallMotionMaterial:'unknown'} as any).wallMotionMaterial).toBe('rubber');
+ });
+ it('gelatin oscillates after contact even after the hold ends, then recovers',()=>{
+  const at=sample('gelatin',0),middle=sample('gelatin',.25),later=sample('gelatin',.5),done=sample('gelatin',3);
+  expect(at.sx).toBeGreaterThan(at.sy*1.5);
+  expect(middle.a.lens?.phase).toBe('rest');
+  expect(middle.sy).toBeGreaterThan(middle.sx);
+  expect(later.sx).toBeGreaterThan(later.sy);
+  expect(done.sx).toBeCloseTo(2.4,2);expect(done.sy).toBeCloseTo(2.4,2);
+ });
+ it('clay permanently flattens rather than oscillating or returning to its original shape',()=>{
+  const at=sample('clay',0),done=sample('clay',3);
+  expect(at.sx).toBeGreaterThan(2.4);expect(at.sy).toBeLessThan(2.4);
+  expect(done.sx).toBeGreaterThan(2.4);expect(done.sy).toBeLessThan(1.9);
+  expect(done.a.y).toBe(130);
+ });
+ it('paper compresses both axes and retains a compact folded footprint',()=>{
+  const at=sample('paper',0),done=sample('paper',3);
+  expect(at.sx).toBeLessThan(2.4);expect(at.sy).toBeLessThan(2.4);
+  expect(done.sx).toBeLessThan(2.4);expect(done.sy).toBeLessThan(2.4);
+  expect(done.sx).not.toBeCloseTo(done.sy,2);
+ });
+ it('material-specific depth rebounds remain independent of the impact choice',()=>{
+  const gel=sample('gelatin',.15,'bounce'),clay=sample('clay',.15,'bounce'),paper=sample('paper',.15,'bounce');
+  expect(gel.a.lens?.z).toBeLessThan(clay.a.lens!.z);
+  expect(paper.a.lens?.z).toBeLessThan(0);
+  expect(sample('gelatin',.15,'stick').a.lens?.z).toBe(0);
+ });
+});
+
+describe('interactive physical fields',()=>{
+ const mods={wallMotionPath:'straight',wallDepthDirection:'toward',wallMotionMaterial:'rigid',wallImpact:'stick'} as const;
+ const pair=()=>[body(100,100,0,0),body(220,100,0,0)];
+ const step=(b:CollisionBody[],mode:import('../src/wall-force-fields').PhysicalWallField,n=1,field={wallFieldStrength:1,wallFieldRadius:240})=>{
+  for(let i=0;i<n;i++)advanceWallCollisions(b,600,400,.05,null,mode,1,mods,field);
+ };
+ it('attracts and repels neighbors in opposite directions, respecting radius and strength',()=>{
+  const attract=pair(),repel=pair(),far=pair(),strong=pair();
+  step(attract,'magnetic');step(repel,'repel');step(far,'magnetic',1,{wallFieldStrength:1,wallFieldRadius:60});step(strong,'magnetic',1,{wallFieldStrength:2,wallFieldRadius:240});
+  expect(attract[0]!.vx).toBeGreaterThan(0);expect(attract[1]!.vx).toBeLessThan(0);
+  expect(repel[0]!.vx).toBeLessThan(0);expect(repel[1]!.vx).toBeGreaterThan(0);
+  expect(far[0]!.vx).toBe(0);expect(strong[0]!.vx).toBeGreaterThan(attract[0]!.vx);
+ });
+ it('rotates sprites around the stage center without gravity',()=>{
+  const b=[body(100,186,0,0),body(472,186,0,0)];
+  step(b,'vortex',4);
+  expect(b[0]!.vy).toBeLessThan(0);expect(b[1]!.vy).toBeGreaterThan(0);
+  expect(b[0]!.vx).toBeGreaterThan(0);expect(b[1]!.vx).toBeLessThan(0);
+ });
+ it('cohesion closes gaps but preserves distinct bodies',()=>{
+  const b=pair();step(b,'cohesion',70);
+  expect(Math.abs(b[1]!.x-b[0]!.x)).toBeLessThan(100);
+  expect(Math.abs(b[1]!.x-b[0]!.x)).toBeGreaterThan(20);
+ });
+ it('roundtrips fields and only shows force controls for physical fields',()=>{
+  for(const wallField of ['magnetic','repel','vortex','cohesion'] as const){
+   const o=normalizeOptions({wallField,wallFieldStrength:1.5,wallFieldRadius:180});
+   expect(readOptions(writeOptions(o,'wall'),'wall')).toMatchObject({wallField,wallFieldStrength:1.5,wallFieldRadius:180});
+   expect(isOptionApplicable('wallFieldStrength',o)).toBe(true);
+  }
+  expect(isOptionApplicable('wallFieldStrength',DEFAULT_OPTIONS)).toBe(false);
+ });
+ it('uses one wall loop, replaces CSS motion and restores it when disabled',()=>{
+  const clock=frameClock();const root=document.createElement('div');
+  Object.defineProperties(root,{clientWidth:{value:600},clientHeight:{value:400}});
+  const wall=createEmoteWall(root,{motion:'float',wallField:'magnetic',ttlMs:60000});
+  try{
+   wall.receive(packet('one'));wall.receive(packet('two'));
+   const items=Array.from(root.querySelectorAll<HTMLElement>('[data-wall-item]'));
+   items.forEach((el,i)=>Object.defineProperties(el,{offsetWidth:{value:30},offsetHeight:{value:30},offsetLeft:{value:100+i*100},offsetTop:{value:100}}));
+   clock.step(16);clock.step(32);
+   expect(items[0]!.dataset.motion).toBe('still');expect(items[0]!.style.translate).not.toBe('');expect(clock.pending()).toBe(1);
+   wall.configure({wallField:'vortex'});clock.step(48);expect(clock.pending()).toBe(1);
+   wall.configure({wallField:'none'});expect(items[0]!.dataset.motion).toBe('float');expect(items[0]!.style.translate).toBe('');expect(clock.pending()).toBe(0);
+  }finally{wall.dispose();}
+ });
+});
+
+it('keeps dense physical fields deterministic, finite and inside the reserved-region constraints',()=>{
+ const obstacle={x:210,y:120,width:160,height:140};
+ for(const mode of ['magnetic','repel','vortex','cohesion'] as const){
+  const a=Array.from({length:60},(_,i)=>body(20+(i%12)*44,20+Math.floor(i/12)*65,0,0,25,22)),b=a.map(x=>({...x}));
+  for(let i=0;i<90;i++){
+   for(const bodies of [a,b])advanceWallCollisions(bodies,600,400,.05,obstacle,mode,4,undefined,{wallFieldRadius:600,wallFieldStrength:3});
+   expect(a).toEqual(b);
+   for(const x of a){
+    expect(Number.isFinite(x.x+x.y+x.vx+x.vy)).toBe(true);
+    expect(x.x>=0&&x.y>=0&&x.x+x.width<=600.001&&x.y+x.height<=400.001).toBe(true);
+    expect(x.x<370&&x.x+x.width>210&&x.y<260&&x.y+x.height>120).toBe(false);
+   }
+  }
+ }
+});
+
+describe('wall environment',()=>{
+ const environment={wallWind:180,wallGravity:-240,wallRaidShockwave:true,wallShockwaveStrength:1};
+ it('roundtrips opt-in environment settings and only exposes them on shared-plane physics',()=>{
+  const o=normalizeOptions({motion:'collide',...environment});
+  expect(readOptions(writeOptions(o,'wall'),'wall')).toMatchObject(environment);
+  expect(isOptionApplicable('wallWind',o)).toBe(true);
+  expect(isOptionApplicable('wallWind',normalizeOptions({motion:'custom'}))).toBe(false);
+  expect(isOptionApplicable('wallWind',normalizeOptions({motion:'custom',wallField:'cohesion'}))).toBe(true);
+  expect(DEFAULT_OPTIONS).toMatchObject({wallWind:0,wallGravity:0,wallRaidShockwave:false,wallShockwaveStrength:1});
+ });
+ it('adds signed acceleration to existing fields without changing neutral physics',()=>{
+  const a=body(250,180,0,0),b={...a};
+  advanceWallCollisions([a],600,400,.05,null,'cohesion',1,undefined,undefined,environment);
+  advanceWallCollisions([b],600,400,.05,null,'cohesion');
+  expect(a.vx).toBeGreaterThan(0);expect(a.vy).toBeLessThan(0);
+  expect(b.vx).toBe(0);expect(b.vy).toBe(0);
+ });
+ it('pushes outward from the stage center with a bounded, single impulse',async()=>{
+  const {applyWallShockwave}=await import('../src/wall-environment');
+  const b=[body(100,186,0,0),body(472,186,0,0),body(286,186,0,0)];
+  applyWallShockwave(b,600,400,1,1);
+  expect(b[0]!.vx).toBeLessThan(-50);expect(b[1]!.vx).toBeGreaterThan(50);
+  expect(b[2]!.vx).toBe(0);
+  for(const a of b)expect(Math.hypot(a.vx,a.vy)).toBeLessThanOrEqual(400);
+ });
+ it('deduplicates live raids, ignores replay and requires explicit synthetic authorization',async()=>{
+  const {createRaidShockwaveGate}=await import('../src/wall-environment');
+  let now=10000;const gate=createRaidShockwaveGate(()=>now);
+  const signal={schemaVersion:1,producer:'chatbus',source:{platform:'twitch',channelName:'test',origin:'live'},event:{type:'raid',id:'r1',occurredAtMs:now,receivedAtMs:now}} as const;
+  expect(gate.accept(signal)).toBe(true);expect(gate.accept(signal)).toBe(false);
+  expect(gate.accept({...signal,event:{...signal.event,id:'r2'}})).toBe(false);
+  now+=3000;
+  expect(gate.accept({...signal,source:{...signal.source,origin:'replay'}})).toBe(false);
+  const test={...signal,source:{...signal.source,origin:'test'},event:{...signal.event,id:'test'}} as const;
+  expect(gate.accept(test)).toBe(false);expect(gate.accept(test,true)).toBe(true);
+ });
+ it('queues a shockwave only while eligible and clears it on disable',()=>{
+  const clock=frameClock();const root=document.createElement('div');
+  Object.defineProperties(root,{clientWidth:{value:600},clientHeight:{value:400}});
+  const sim=createWallCollisions(root);const el=document.createElement('div');root.append(el);
+  Object.defineProperties(el,{offsetWidth:{value:28},offsetHeight:{value:28},offsetLeft:{value:100},offsetTop:{value:186}});
+  try{
+   sim.track('a',el);expect(sim.shockwave(1)).toBe(false);
+   sim.setEnabled(true);expect(sim.shockwave(1)).toBe(true);clock.step(16);
+   expect(parseFloat(el.style.translate)).toBeLessThan(-1);
+   sim.setMode('custom');expect(sim.shockwave(1)).toBe(false);
+   sim.setEnabled(false);expect(el.style.translate).toBe('');expect(clock.pending()).toBe(0);
+  }finally{sim.dispose();}
+ });
 });

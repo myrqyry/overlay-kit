@@ -1,18 +1,19 @@
+import {sharedEntranceName,sharedExitName} from './shared-visual-motion';
 import {applyChatStylePack} from './style-packs';
 import {applyWallStylePack} from './wall-style-packs';
 import type {EventStyle,EventEntrance,EventExit} from './event-overrides';
 
 const chatEnter:Partial<Record<EventEntrance,string>>={
- slide:'left','slide-right':'right',drop:'drop',scale:'scale',drift:'drift',unfurl:'unfurl','soft-land':'soft-land',wave:'wave',twist:'twist','iris-open':'iris-open','diagonal-reveal':'diagonal-reveal','rubber-stamp':'rubber-stamp',
+ slide:'left','slide-right':'right',drop:'drop',scale:'scale',drift:'drift',unfurl:'unfurl',
 };
-const wallEnter:readonly EventEntrance[]=['fade','spin','color-bloom','prism-reveal','pigment-wash'];
-const chatExit:readonly EventExit[]=['slide-left','slide-right','float-away','tuck','wave','twist','iris-close','diagonal-wipe','rubber-peel'];
-const wallExit:readonly EventExit[]=['drift','spin','color-drain','prism-dissolve','afterglow','lift','tumble'];
+const wallEnter:readonly EventEntrance[]=['fade','spin'];
+const chatExit:readonly EventExit[]=['slide-left','slide-right','float-away','tuck'];
+const wallExit:readonly EventExit[]=['drift','spin','lift','tumble'];
 export function eventEntranceName(effect:EventEntrance):string{
- return effect==='none'?'none':chatEnter[effect]?'chat-in-'+chatEnter[effect]:wallEnter.includes(effect)?'wall-in-'+effect:'event-'+effect;
+ return effect==='none'?'none':sharedEntranceName(effect)??(chatEnter[effect]?'chat-in-'+chatEnter[effect]:wallEnter.includes(effect)?'wall-in-'+effect:'event-'+effect);
 }
 export function eventExitName(effect:EventExit):string{
- return effect==='none'?'none':chatExit.includes(effect)?'chat-out-'+effect:wallExit.includes(effect)?'wall-out-'+effect:'event-out-'+effect;
+ return effect==='none'?'none':sharedExitName(effect)??(chatExit.includes(effect)?'chat-out-'+effect:wallExit.includes(effect)?'wall-out-'+effect:'event-out-'+effect);
 }
 /** Reuse actual local style-pack lifecycles. Mount on a stable host, not the
  * transient card, and keep artwork filters on decoration rather than text. */

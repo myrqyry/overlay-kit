@@ -111,3 +111,9 @@ describe('manifest metadata',()=>{
     expect(diffFromDefaults('events',custom)).toEqual({});
   });
 });
+
+it('round-trips only built-in mascot selections and rejects arbitrary adapter IDs',()=>{
+ const settings=normalizeOptions({avatarMascot:'sprout'});
+ expect(readOptions(writeOptions(settings,'avatars'),'avatars').avatarMascot).toBe('sprout');
+ expect(normalizeOptions({avatarMascot:'https://example.org/untrusted.js'}).avatarMascot).toBe('builtin');
+});

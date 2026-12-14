@@ -40,9 +40,9 @@ describe('overlay-specific editor scopes', () => {
   });
 
   it('searches only the current view across all settings and hints', () => {
-    expect(optionsForEditor('wall', false, 'physics')).toEqual([]);
+    expect(optionsForEditor('wall', false, 'physics').map(item => item.key)).toEqual(['wallWind']);
     expect(optionsForEditor('chat', false, 'outline').map(item => item.key)).toEqual(['chatCrispKey','stroke','messagePaintBlur','messageOutline']);
-    expect(optionsForEditor('wall', false, 'distance').map(item => item.key)).toEqual(['wallDistance']);
+    expect(optionsForEditor('wall', false, 'distance').map(item => item.key)).toEqual(['wallDistance','wallFieldRadius']);
     expect(optionsForEditor('chat', true, 'spawn region')).toEqual([]);
   });
 });

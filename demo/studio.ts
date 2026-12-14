@@ -1,3 +1,5 @@
+import {WALL_MOTION_RECIPES,applyWallMotionRecipe} from '../src/wall-motion-recipes';
+import {listViewPresets,getViewPreset} from '../src/view-presets';
 import {applyBroadcastFrame} from '../src/broadcast-frames';
 import {suggestStagePlacement} from '../src/stage-placement';
 import {restoreStageSafeAreas,saveReservedRegion,removeReservedRegion,stageAreaWarnings,type StageSafeAreas,type SafeMargin} from '../src/stage-safe-areas';
@@ -30,8 +32,8 @@ import {mountColorwayPicker} from './colorway-picker';
 import {profileKey,type SourceProfile} from '../src/source-profiles';
 import type {EventPlaybackState,EventHistoryEntry} from '../src/events';
 import {createEventChimes,resolveChime} from '../src/event-chimes';
-import {ALERT_KINDS,parseEventOverrides,resolveEventVisual,EVENT_VISUAL_DEFAULT,type AlertKind} from '../src/event-overrides';
-import {parseEventTemplates,starterEventTemplates} from '../src/event-templates';
+import {ALERT_KINDS,parseEventOverrides,resolveEventVisual,EVENT_OVERRIDE_PRESETS,serializeEventOverrides,EVENT_VISUAL_DEFAULT,type AlertKind} from '../src/event-overrides';
+import {parseEventTemplates,starterEventTemplates,EVENT_TEMPLATE_PRESETS} from '../src/event-templates';
 import {createEditorHistory} from '../src/editor-history';
 import {createPreviewSimulator} from '../src/preview-simulator';
 import {restorePreviewCanvases,normalizePreviewCanvas,fitPreviewScale,type PreviewCanvas} from '../src/preview-canvas';
@@ -54,7 +56,7 @@ import {createWorkspaceTabActions} from './workspace-tab-actions';
 import {createLivePlatformPicker} from './live-platform-picker';
 import {createGoogleFontPicker} from './font-picker';
 import {createEventOverridesEditor} from './event-overrides-editor';
-import {parseTriggerRules,starterTriggerRules,appendRewardRule,rewardTriggerEffects,type TriggerEffect} from '../src/overlay-triggers';
+import {parseTriggerRules,starterTriggerRules,TRIGGER_RULE_PRESETS,appendRewardRule,rewardTriggerEffects,type TriggerEffect} from '../src/overlay-triggers';
 import { restoreSeparateSettings, migrateLegacyWall } from '../src/editor-settings';
 import {restorePreviewEnabled} from '../src/preview-enabled';
 import {createEditorBackup,parseEditorBackup} from '../src/editor-backup';
@@ -67,6 +69,17 @@ import {
 } from '../src/options';
 import './styles.css';
 import './colorway.css';
+
+function recipePicker<T extends {id:string;name:string;description:string}>(id:string,recipes:readonly T[],apply:(recipe:T)=>void){
+ const box=document.createElement('div');box.className='trigger-rules-actions';
+ const select=document.createElement('select');select.id=id;select.setAttribute('aria-label','Curated recipe');
+ select.add(new Option('Choose a recipe',''));
+ for(const recipe of recipes){const option=new Option(recipe.name,recipe.id);option.title=recipe.description;select.add(option);}
+ const button=document.createElement('button');button.type='button';button.textContent='Replace with recipe';button.disabled=true;
+ select.addEventListener('change',()=>{button.disabled=!select.value;});
+ button.addEventListener('click',()=>{const recipe=recipes.find(item=>item.id===select.value);if(recipe)apply(recipe);});
+ box.append(select,button);return box;
+}
 
 function input<T extends HTMLElement>(id: string): T {
   const element = document.getElementById(id);
@@ -917,7 +930,7 @@ for (const def of OPTION_DEFINITIONS) {
     groups.append(section);
     sections.set(def.section, section);
   }
-  const row = document.createElement(def.kind==='font'||def.kind==='overrides'||def.kind==='trigger-rules'||def.kind==='event-templates'?'div':'label');
+  const row = document.createElement(def.key==='motion'||def.key==='wallShockwaveStrength'||def.kind==='font'||def.kind==='overrides'||def.kind==='trigger-rules'||def.kind==='event-templates'?'div':'label');
   row.className = 'option-row';
   row.dataset.optionKey = def.key;
   row.dataset.searchText = (def.section + ' ' + def.label + ' ' + def.hint).toLowerCase();
@@ -1010,6 +1023,27 @@ for (const def of OPTION_DEFINITIONS) {
   else row.append(control);
   section.append(row);
   controls.set(def.key, control);
+  if(def.key==='motion'){
+    const picker=recipePicker('wall-motion-recipe',WALL_MOTION_RECIPES,recipe=>{
+      cancelRangePreview();
+      settings=applyWallMotionRecipe(settings,recipe);
+      presetSelect.value='custom-current';syncPresetActions();
+      syncControls();recordEdit('Motion recipe: '+recipe.name);persistCurrent();refresh(selectedView);
+    });
+    picker.querySelector('select')!.setAttribute('aria-label','Motion recipe');
+    picker.querySelector('button')!.textContent='Apply motion recipe';
+    const hint=document.createElement('small');hint.textContent='Replaces motion, entrance and exit; disables interactive field. Keeps artwork, capacity and lifetime.';
+    row.append(picker,hint);
+  }
+
+  if(def.key==='wallShockwaveStrength'){
+    const button=document.createElement('button');button.type='button';button.id='wall-shockwave-test';button.textContent='Test raid shockwave';
+    button.addEventListener('click',()=>{
+      if(selectedView!=='wall'||!enabledPreviews.wall||wall.dataset.previewReady!=='true'){notify('Enable a ready Wall preview first.');return;}
+      wall.contentWindow?.postMessage({type:'overlay-kit-wall-shockwave-preview',signal:sampleSocialSignal(sequence++,'raid')},location.origin);
+      notify('Synthetic raid sent to Wall preview only.');
+    });row.append(button);
+  }
   if(def.kind==='overrides'){
     overridesEditor=createEventOverridesEditor(value=>{
       settings=normalizeOptions({...settings,eventOverrides:value});
@@ -1033,7 +1067,9 @@ for (const def of OPTION_DEFINITIONS) {
       events.contentWindow?.postMessage({type:'overlay-kit-event-preview',signal,replace:true},location.origin);
       notify('Synthetic override test sent only to the Events preview. Matching rule precedence still applies.');
     });
-    row.append(overridesEditor.element);
+    row.append(recipePicker('event-override-recipe',EVENT_OVERRIDE_PRESETS,recipe=>{
+      control.value=serializeEventOverrides(recipe.overrides);control.dispatchEvent(new Event('change',{bubbles:true}));
+    }),overridesEditor.element);
   }
   const commit = () => {
     cancelRangePreview(false);
@@ -1115,7 +1151,9 @@ for (const def of OPTION_DEFINITIONS) {
       rulesField.value=next;rulesField.dispatchEvent(new Event('change',{bubbles:true}));feedback.textContent='Reward trigger added. Use Test channel event to preview the first event rule.';
     });
     picker.append(reload,rewards,effect,add,feedback);
-    row.append(actions,picker,report,builder);
+    row.append(recipePicker(target+'-trigger-recipe',TRIGGER_RULE_PRESETS.filter(p=>p.view===target),recipe=>{
+      rulesField.value=recipe.rules;rulesField.dispatchEvent(new Event('change',{bubbles:true}));
+    }),actions,picker,report,builder);
     rulesField.addEventListener('input',updateReport);
     rulesField.addEventListener('change',updateReport);
     ruleDiagnostics.set(def.key,updateReport);
@@ -1132,7 +1170,9 @@ for (const def of OPTION_DEFINITIONS) {
     };
     const load=document.createElement('button');load.type='button';load.textContent='Load examples';
     load.addEventListener('click',()=>{field.value=starterEventTemplates();field.dispatchEvent(new Event('change',{bubbles:true}));});
-    actions.append(load);row.append(actions,report);field.addEventListener('input',updateReport);
+    actions.append(load);row.append(recipePicker('event-template-recipe',EVENT_TEMPLATE_PRESETS,recipe=>{
+      field.value=recipe.templates;field.dispatchEvent(new Event('change',{bubbles:true}));
+    }),actions,report);field.addEventListener('input',updateReport);
     ruleDiagnostics.set(def.key,updateReport);updateReport();
   }
   if(def.key==='eventSpeechVoice'){
@@ -1231,6 +1271,9 @@ function rebuildPresets(selected = 'custom-current') {
     presetSelect.append(entry);
     void value;
   }
+  const curated=document.createElement('optgroup');curated.label='Curated '+viewNames[selectedView]+' presets';
+  for(const preset of listViewPresets(selectedView)){const entry=new Option(preset.name,'curated:'+preset.id);entry.title=preset.description;curated.append(entry);}
+  presetSelect.append(curated);
   for (const name of [...custom[selectedView].keys()].sort()) {
     const entry = document.createElement('option');
     entry.value = 'custom:' + name;
@@ -2325,6 +2368,11 @@ loadPresetButton.addEventListener('click', () => {
   if (selected.startsWith('built-in:')) {
     const preset = PRESETS[selected.slice(9) as keyof typeof PRESETS];
     if (preset) settings = normalizeOptions(preset);
+  } else if (selected.startsWith('curated:')) {
+    const preset=getViewPreset(selectedView,selected.slice(8));
+    if(!preset)return;
+    // Preserve channel-specific moderation while applying a curated full view configuration.
+    settings=normalizeOptions({...preset.settings,chatIgnoredUsers:settings.chatIgnoredUsers,wallIgnoredUsers:settings.wallIgnoredUsers,avatarIgnoredUsers:settings.avatarIgnoredUsers,eventSpeechVoice:settings.eventSpeechVoice});
   } else if (selected.startsWith('custom:')) {
     const preset = custom[selectedView].get(selected.slice(7));
     if (preset) settings = normalizeOptions(preset);

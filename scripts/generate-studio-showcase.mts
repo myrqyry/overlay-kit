@@ -1,0 +1,11 @@
+import {mkdirSync,writeFileSync} from 'node:fs';
+import {createStudioShowcaseBackup} from '../src/view-presets';
+import {parseEditorBackup} from '../src/editor-backup';
+import assert from 'node:assert/strict';
+const backup=createStudioShowcaseBackup();
+const json=JSON.stringify(backup,null,2)+'\n';
+assert.deepEqual(parseEditorBackup(JSON.parse(json)),backup);
+const directory=new URL('../public/presets/',import.meta.url);
+mkdirSync(directory,{recursive:true});
+writeFileSync(new URL('studio-showcase-backup.json',directory),json);
+console.log('Generated '+Buffer.byteLength(json)+' bytes of validated showcase settings.');

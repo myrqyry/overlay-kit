@@ -44,6 +44,7 @@ import { createAvatarScene } from '../src/avatar-scene';
 import { createEventOverlay } from '../src/events';
 import { createUserAdmissionFilter,createChatDisplayFilter } from '../src/admission';
 import { createPreviewLiveGate, hasLiveSourceIntent } from '../src/preview-live';
+import {createRaidShockwaveGate,wallEnvironmentApplicable} from '../src/wall-environment';
 import { sampleSocialSignal,sampleTikTokAudience } from './sample-events';
 import { normalizeOptions, readOptions, type OverlayOptions } from '../src/options';
 import { sampleMessage } from './sample';
@@ -122,10 +123,10 @@ const chatSettings=(saved:OverlayOptions)=>{const value=crispChatOptions(saved);
 const wallSettings=(value:OverlayOptions)=>({
   maxActive:value.wallMax,maxPerMessage:value.wallMaxPerMessage,maxDuplicatesPerMessage:value.wallMaxDuplicates,ttlMs:value.wallTtl*1000,size:value.wallSize,motion:value.motion,
   wallSpeed:value.wallSpeed,wallDistance:value.wallDistance,spawn:value.spawn,
-  wallMotionPath:value.wallMotionPath,wallDepthDirection:value.wallDepthDirection,wallMotionMaterial:value.wallMotionMaterial,wallImpact:value.wallImpact,
+  wallMotionPath:value.wallMotionPath,wallDepthDirection:value.wallDepthDirection,wallMotionMaterial:value.wallMotionMaterial,wallSurfaceWarp:value.wallSurfaceWarp,wallDepthBlur:value.wallDepthBlur,wallFocusPlane:value.wallFocusPlane,wallDepthLight:value.wallDepthLight,wallMotionBlur:value.wallMotionBlur,wallImpact:value.wallImpact,wallApproachMs:value.wallApproachMs,wallMotionEase:value.wallMotionEase,wallContactMs:value.wallContactMs,wallRest:value.wallRest,
   safeZone:value.wallSafeZone?{x:value.wallSafeX,y:value.wallSafeY,width:value.wallSafeWidth,height:value.wallSafeHeight}:null,
   emojiService:value.wallEmojiService,wallGifs:value.wallGifs,wallEnter:value.wallEnter,wallExit:value.wallExit,
-  wallEnterMs:value.wallEnterMs,wallExitMs:value.wallExitMs,wallField:value.wallField,
+  wallEnterMs:value.wallEnterMs,wallExitMs:value.wallExitMs,wallField:value.wallField,wallFieldStrength:value.wallFieldStrength,wallFieldRadius:value.wallFieldRadius,wallWind:value.wallWind,wallGravity:value.wallGravity,wallRaidShockwave:value.wallRaidShockwave,wallShockwaveStrength:value.wallShockwaveStrength,
   wallTrailHalfLife:value.wallTrailHalfLife,wallTrailTwist:value.wallTrailTwist,wallTrailZoom:value.wallTrailZoom,wallTrailOpacity:value.wallTrailOpacity,wallTrailDensity:value.wallTrailDensity,wallTrailResolution:value.wallTrailResolution,wallTrailSpin:value.wallTrailSpin,
   wallStyle:value.wallStyle,wallColor:value.wallColor,wallFinish:value.wallFinish,
 });
@@ -137,7 +138,7 @@ const avatarPalette=(id:string)=>{
  const result={background,foreground:readableColor(p.text,background),accent:readableColor(p.primary,background)};avatarPalettes.set(id,result);return result;
 };
 const avatarSettings=(value:OverlayOptions)=>({
-  maxActive:value.avatarsMax,size:value.avatarSize,activity:value.avatarActivity,showNames:value.avatarNames,expressive:value.avatarExpressive,species:value.avatarSpecies,commands:value.avatarCommands,socialCelebrations:value.avatarSocialCelebrations,inactivityMinutes:value.avatarInactivityMinutes,roleAccessories:value.avatarRoleAccessories,viewerColors:value.avatarViewerColors,thoughtArtwork:value.avatarThoughtArtwork,speechBubbles:value.avatarSpeechBubbles,layeredDepth:value.avatarLayeredDepth,
+  maxActive:value.avatarsMax,size:value.avatarSize,activity:value.avatarActivity,showNames:value.avatarNames,expressive:value.avatarExpressive,species:value.avatarSpecies,mascot:value.avatarMascot,commands:value.avatarCommands,socialCelebrations:value.avatarSocialCelebrations,inactivityMinutes:value.avatarInactivityMinutes,roleAccessories:value.avatarRoleAccessories,viewerColors:value.avatarViewerColors,thoughtArtwork:value.avatarThoughtArtwork,speechBubbles:value.avatarSpeechBubbles,layeredDepth:value.avatarLayeredDepth,
   palette:avatarPalette(value.avatarPalette),
 });
 const eventSettings=(value:OverlayOptions)=>({
@@ -364,6 +365,10 @@ function invalidateSourceWidgets(platform:string,channel:string,retention:Widget
     if(ref.platform==='twitch')hypeWidget?.removeChannel(ref.channel,channelId);
   }
 }
+const raidShockwaveGate=createRaidShockwaveGate();
+const receiveRaidShockwave=(signal:Parameters<NonNullable<typeof eventOverlay>['receive']>[0],allowTest=false)=>{
+  if(wallFeed&&options.wallRaidShockwave&&wallEnvironmentApplicable(options)&&raidShockwaveGate.accept(signal,allowTest))wallFeed.shockwave();
+};
 const receiveLiveSignal=(signal:Parameters<NonNullable<typeof eventOverlay>['receive']>[0])=>{
   if(!signal?.event||!signal.source)return;
   if(signal.event.type==='broadcast-state-reset'){
@@ -375,6 +380,7 @@ const receiveLiveSignal=(signal:Parameters<NonNullable<typeof eventOverlay>['rec
   if(signal.pin){previewGate.contentArrived();pinWidget?.receive(signal);}
   if(signal.event.type==='reward-catalog'||signal.event.type==='reward-update'||signal.event.type==='subscription-end'||signal.event.type==='subscription-received')return;
   previewGate.contentArrived();
+  receiveRaidShockwave(signal,rehearsal);
   milestoneWidget?.receive(signal);
   eventOverlay?.receive(signal);hypeWidget?.receive(signal);engagementWidget?.receive(signal);avatarScene?.receiveSignal(signal,rehearsal);
   if(!wantsChoreography()||(view==='wall'&&roomAllowed(cueRoom(signal.source.platform,signal.source.channelName))&&(rehearsal||signal.source.origin!=='test')&&signal.source.origin!=='replay')){
@@ -583,6 +589,10 @@ const onPreviewSignal=(event:MessageEvent)=>{
   if(!preview || event.source!==window.parent || event.origin!==location.origin)return;
   if(avatarScene&&event.data?.type==='overlay-kit-avatar-celebration-preview'){
     if(!previewGate.isLive()&&event.data.signal?.source?.origin==='test')avatarScene.receiveSignal(event.data.signal,true);
+    return;
+  }
+  if(wallFeed&&event.data?.type==='overlay-kit-wall-shockwave-preview'){
+    if(!previewGate.isLive()&&event.data.signal?.source?.origin==='test')receiveRaidShockwave(event.data.signal,true);
     return;
   }
   if(!eventOverlay)return;

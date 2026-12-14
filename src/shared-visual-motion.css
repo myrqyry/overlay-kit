@@ -1,0 +1,76 @@
+/* Canonical cross-surface visual keyframes. Imported by both motion entrypoints. */
+
+@keyframes chat-in-iris-open { 0% {opacity:0;clip-path:circle(0% at 50% 50%);transform:scale(.94)} 20% {opacity:1} 98% {opacity:1;clip-path:circle(150% at 50% 50%);transform:none} 100% {opacity:1;clip-path:none;transform:none} }
+
+@keyframes chat-in-diagonal-reveal { 0% {clip-path:polygon(-15% -15%,-15% -15%,-15% -15%);transform:translate(-8px,-5px)} 98% {clip-path:polygon(-15% -15%,245% -15%,-15% 245%);transform:none} 100% {clip-path:none;transform:none} }
+
+@keyframes chat-in-rubber-stamp { 0% {opacity:0;transform:translateY(-24px) scale(1.13,1.23) rotate(-3deg)} 42% {opacity:1;transform:translateY(1px) scale(1.12,.76) rotate(0)} 68% {transform:translateY(-5px) scale(.96,1.09)} 84% {transform:scale(1.025,.96)} 100% {opacity:1;transform:none} }
+
+@keyframes chat-out-iris-close { 0% {opacity:1;clip-path:circle(150% at 50% 50%);transform:none} 70% {opacity:1} 100% {opacity:0;clip-path:circle(0% at 50% 50%);transform:scale(.94)} }
+
+@keyframes chat-out-diagonal-wipe { 0% {clip-path:polygon(-15% -15%,245% -15%,-15% 245%);transform:none} 100% {clip-path:polygon(-15% -15%,-15% -15%,-15% -15%);opacity:0;transform:translate(-8px,-5px)} }
+
+@keyframes chat-out-rubber-peel { 0% {opacity:1;transform:none} 28% {opacity:1;transform:scale(1.1,.82)} 62% {opacity:.9;transform:translateY(-9px) scale(.85,1.15) rotate(-4deg)} 100% {opacity:0;transform:translateY(-34px) scale(.48,1.25) rotate(-9deg)} }
+
+@keyframes wall-in-color-bloom {
+  0% { opacity:0; transform:scale(.62);
+    filter:brightness(1.9) saturate(2.7) drop-shadow(0 0 12px rgba(255,192,125,.9)); }
+  55% { opacity:1; transform:scale(1.06);
+    filter:brightness(1.25) saturate(1.8) drop-shadow(0 0 7px rgba(230,173,255,.65)); }
+  100% {opacity:1; transform:scale(1);filter:none;}
+}
+
+@keyframes wall-in-prism-reveal {
+  0% {opacity:0; transform:translate3d(-7px,3px,0) scale(.82);
+    filter:hue-rotate(130deg) saturate(2.2) drop-shadow(-4px 0 0 rgba(119,211,255,.7)) drop-shadow(4px 0 0 rgba(255,139,176,.65));}
+  60% {opacity:1; transform:translate3d(2px,0,0) scale(1.03);
+    filter:hue-rotate(-38deg) saturate(1.45) drop-shadow(-1px 0 0 rgba(160,225,255,.35));}
+  100% {opacity:1;transform:none;filter:none;}
+}
+
+@keyframes wall-in-pigment-wash {
+  0% {opacity:0;transform:scale(.93);
+    filter:grayscale(1) sepia(.85) saturate(2.1) hue-rotate(-16deg) brightness(1.4);}
+  45% {opacity:.8;transform:scale(1.025);
+    filter:sepia(.55) saturate(1.45) brightness(1.12);}
+  100% {opacity:1;transform:scale(1);filter:none;}
+}
+
+@keyframes wall-out-color-drain {
+  0% {opacity:1;filter:none;transform:scale(1);}
+  50% {opacity:.8;filter:grayscale(.85) saturate(.35) brightness(1.25);}
+  100% {opacity:0;filter:grayscale(1) brightness(1.7) drop-shadow(0 0 8px rgba(173,202,241,.55));transform:scale(.92);}
+}
+
+@keyframes wall-out-prism-dissolve {
+  0% {opacity:1;filter:none;transform:translate3d(0,0,0) scale(1);}
+  55% {opacity:.8;filter:hue-rotate(-90deg) saturate(2.2) drop-shadow(-3px 0 0 rgba(139,231,234,.7)) drop-shadow(3px 0 0 rgba(255,158,195,.55));transform:translate3d(3px,-2px,0) scale(1.03);}
+  100% {opacity:0;filter:hue-rotate(130deg) saturate(2.5);transform:translate3d(9px,-7px,0) scale(.8);}
+}
+
+@keyframes wall-out-afterglow {
+  0% {opacity:1;filter:none;transform:scale(1);}
+  55% {opacity:.9;filter:brightness(1.4) saturate(1.55) drop-shadow(0 0 8px rgba(253,189,133,.8));transform:scale(1.08);}
+  100% {opacity:0;filter:brightness(1.6) saturate(.6) drop-shadow(0 0 15px rgba(220,163,255,.45));transform:scale(1.16);}
+}
+
+@keyframes chat-in-soft-land {
+  0% {opacity:0;transform:translate3d(0,-16px,0) rotate(1deg) scale(.97)}
+  61.8% {opacity:1;transform:translate3d(0,2px,0) rotate(-.3deg) scale(1.008)}
+  100% {opacity:1;transform:none}
+}
+
+@keyframes chat-in-wave {
+  0% {opacity:0;transform:translate3d(0,15px,0) rotate(-1.5deg)}
+  65% {opacity:1;transform:translate3d(0,-3px,0) rotate(.4deg)}
+  100% {opacity:1;transform:none}
+}
+
+@keyframes chat-in-twist {
+  from {opacity:0;transform:scale(.9) rotate(-5deg)}
+  to {opacity:1;transform:none}
+}
+
+@keyframes chat-out-wave {0% {opacity:1;transform:none} 45% {opacity:1;transform:translateY(4px) rotate(-.5deg)} 100% {opacity:0;transform:translateY(-16px) rotate(1.5deg)}}
+
+@keyframes chat-out-twist {from {opacity:1;transform:none} to {opacity:0;transform:scale(.85) rotate(7deg)}}

@@ -1,3 +1,4 @@
+import {SHARED_VISUAL_ENTRANCES,SHARED_VISUAL_EXITS,type SharedVisualEntrance,type SharedVisualExit} from './shared-visual-motion';
 import {EVENT_SOUNDS,type EventSound} from './event-chimes';
 export type AlertKind = 'subscription'|'gift-subscription'|'raid'|'follow'|'cheer'|'donation'|'reward-redemption'|'shoutout'|'ad-break';
 export const ALERT_KINDS: readonly AlertKind[] = [
@@ -9,22 +10,22 @@ export type EventAccent = 'theme'|'mint'|'amber'|'rose'|'violet'|'monochrome';
 export type EventFamily = 'system'|'rounded'|'mono'|'serif';
 export type EventEntrance =
   'rise'|'pop'|'sweep'|'unfold'|'flip'|'spring'|
-  'blur-focus'|'curtain-wipe'|'glitch-split'|'dissolve'|'split-flap'|'fold-collapse'|'none'|'slide'|'slide-right'|'drop'|'scale'|'drift'|'unfurl'|'soft-land'|'wave'|'twist'|'fade'|'spin'|'color-bloom'|'prism-reveal'|'pigment-wash' | 'iris-open' | 'diagonal-reveal' | 'rubber-stamp';
+  'blur-focus'|'curtain-wipe'|'glitch-split'|'dissolve'|'split-flap'|'fold-collapse'|'none'|'slide'|'slide-right'|'drop'|'scale'|'drift'|'unfurl'|'soft-land'|'wave'|'twist'|'fade'|'spin'|'color-bloom'|'prism-reveal'|'pigment-wash' | SharedVisualEntrance;
 export type EventExit =
   'none'|'fade'|'sink'|'shrink'|'flip'|'spring'|
-  'blur-out'|'curtain-close'|'glitch-split'|'dissolve'|'split-flap'|'fold-collapse'|'slide-left'|'slide-right'|'float-away'|'tuck'|'wave'|'twist'|'drift'|'spin'|'color-drain'|'prism-dissolve'|'afterglow'|'lift'|'tumble' | 'iris-close' | 'diagonal-wipe' | 'rubber-peel';
+  'blur-out'|'curtain-close'|'glitch-split'|'dissolve'|'split-flap'|'fold-collapse'|'slide-left'|'slide-right'|'float-away'|'tuck'|'wave'|'twist'|'drift'|'spin'|'color-drain'|'prism-dissolve'|'afterglow'|'lift'|'tumble' | SharedVisualExit;
 
 export const EVENT_STYLES: readonly EventStyle[] = ['soft','paper','minimal','chat-paper','phosphor','cut-paper','ink-wash','holo-foil'];
 export const EVENT_ACCENTS: readonly EventAccent[] = ['theme','mint','amber','rose','violet','monochrome'];
 export const EVENT_FAMILIES: readonly EventFamily[] = ['system','rounded','mono','serif'];
-export const EVENT_ENTRANCES: readonly EventEntrance[] = [
+export const EVENT_ENTRANCES: readonly EventEntrance[] = [...new Set<EventEntrance>([
   'rise','pop','sweep','unfold','flip','spring',
   'blur-focus','curtain-wipe','glitch-split','dissolve','split-flap','fold-collapse','none','slide','slide-right','drop','scale','drift','unfurl','soft-land','wave','twist','fade','spin','color-bloom','prism-reveal','pigment-wash','iris-open','diagonal-reveal','rubber-stamp',
-];
-export const EVENT_EXITS: readonly EventExit[] = [
+ ...SHARED_VISUAL_ENTRANCES])];
+export const EVENT_EXITS: readonly EventExit[] = [...new Set<EventExit>([
   'none','fade','sink','shrink','flip','spring',
   'blur-out','curtain-close','glitch-split','dissolve','split-flap','fold-collapse','slide-left','slide-right','float-away','tuck','wave','twist','drift','spin','color-drain','prism-dissolve','afterglow','lift','tumble','iris-close','diagonal-wipe','rubber-peel',
-];
+ ...SHARED_VISUAL_EXITS])];
 
 /** Settings that a type or tier override may replace. Base values come from
  * the Events options; tier rules inherit the matching kind rule first. */
@@ -150,3 +151,62 @@ export function resolveEventVisual(
     ? { ...base, ...kindRule?.settings,...kindThreshold?.settings, ...tierRule?.settings,...tierThreshold?.settings }
     : base;
 }
+
+export interface EventOverridePreset {
+  readonly id:string;
+  readonly name:string;
+  readonly description:string;
+  readonly overrides:readonly EventOverride[];
+}
+
+/** Curated type, tier and threshold override ladders (each <= MAX_OVERRIDES). */
+export const EVENT_OVERRIDE_PRESETS:readonly EventOverridePreset[]=Object.freeze([
+  Object.freeze({
+    id:'tiered-celebration-ladder',
+    name:'Tiered Celebration Ladder',
+    description:'Escalates subscriptions by tier (1/2/3/prime) and cheers, raids and gifts by threshold with modern chimes.',
+    overrides:Object.freeze<EventOverride[]>([
+      {kind:'subscription',tier:'1',settings:{style:'soft',accent:'mint',motion:'rise',sound:'marimba',durationMs:5000}},
+      {kind:'subscription',tier:'prime',settings:{style:'paper',accent:'amber',motion:'unfold',sound:'glass-chord',durationMs:6000}},
+      {kind:'subscription',tier:'2',settings:{style:'ink-wash',accent:'rose',motion:'color-bloom',sound:'marimba',fontSize:40,durationMs:7000}},
+      {kind:'subscription',tier:'3',settings:{style:'holo-foil',accent:'violet',motion:'prism-reveal',exit:'afterglow',sound:'sparkle',fontSize:46,durationMs:9000}},
+      {kind:'cheer',minCount:100,settings:{style:'soft',accent:'mint',motion:'pop',sound:'pluck',durationMs:5000}},
+      {kind:'cheer',minCount:1000,settings:{style:'ink-wash',accent:'amber',motion:'spring',sound:'glass-chord',fontSize:42,durationMs:7500}},
+      {kind:'cheer',minCount:5000,settings:{style:'holo-foil',accent:'rose',motion:'prism-reveal',exit:'afterglow',sound:'fanfare',fontSize:50,durationMs:11000}},
+      {kind:'raid',minCount:10,settings:{style:'cut-paper',accent:'amber',motion:'sweep',sound:'marimba',fontSize:40,durationMs:7000}},
+      {kind:'raid',minCount:50,settings:{style:'holo-foil',accent:'violet',motion:'rubber-stamp',exit:'afterglow',sound:'fanfare',fontSize:48,durationMs:12000}},
+      {kind:'gift-subscription',minCount:5,settings:{style:'chat-paper',accent:'rose',motion:'unfurl',sound:'sparkle',fontSize:42,durationMs:8000}},
+      {kind:'gift-subscription',minCount:20,settings:{style:'holo-foil',accent:'violet',motion:'color-bloom',exit:'prism-dissolve',sound:'fanfare',fontSize:48,durationMs:12000}},
+    ]),
+  }),
+  Object.freeze({
+    id:'tactile-material-suite',
+    name:'Tactile Material Suite',
+    description:'Assigns each social alert kind its own distinct material surface, typeface and motion signature.',
+    overrides:Object.freeze<EventOverride[]>([
+      {kind:'subscription',settings:{style:'chat-paper',accent:'amber',fontFamily:'rounded',motion:'unfold',exit:'tuck',sound:'marimba'}},
+      {kind:'gift-subscription',settings:{style:'cut-paper',accent:'rose',fontFamily:'rounded',motion:'rubber-stamp',exit:'rubber-peel',sound:'sparkle'}},
+      {kind:'raid',settings:{style:'holo-foil',accent:'violet',fontFamily:'rounded',motion:'prism-reveal',exit:'afterglow',sound:'fanfare',durationMs:9000}},
+      {kind:'cheer',settings:{style:'phosphor',accent:'mint',fontFamily:'mono',motion:'glitch-split',exit:'dissolve',sound:'arcade'}},
+      {kind:'donation',settings:{style:'cut-paper',accent:'amber',fontFamily:'serif',motion:'soft-land',exit:'float-away',sound:'glass-chord',durationMs:8000}},
+      {kind:'follow',settings:{style:'minimal',accent:'mint',fontFamily:'system',motion:'fade',exit:'fade',sound:'pluck',durationMs:4000}},
+      {kind:'reward-redemption',settings:{style:'paper',accent:'rose',fontFamily:'serif',motion:'split-flap',exit:'fold-collapse',sound:'lo-fi'}},
+      {kind:'shoutout',settings:{style:'ink-wash',accent:'violet',fontFamily:'serif',motion:'pigment-wash',exit:'color-drain',sound:'bell',durationMs:7000}},
+      {kind:'ad-break',settings:{style:'soft',accent:'monochrome',fontFamily:'mono',motion:'curtain-wipe',exit:'curtain-close',sound:'off',durationMs:4500}},
+    ]),
+  }),
+  Object.freeze({
+    id:'high-traffic-quiet-tiers',
+    name:'High-Traffic Quiet Tiers',
+    description:'Keeps routine follows, ads and small cheers brief and quiet while elevating major raids, gifts and Kicks.',
+    overrides:Object.freeze<EventOverride[]>([
+      {kind:'follow',settings:{style:'minimal',accent:'monochrome',motion:'fade',exit:'fade',fontSize:26,sound:'off',durationMs:3000}},
+      {kind:'ad-break',settings:{style:'soft',accent:'monochrome',motion:'none',exit:'fade',fontSize:26,sound:'off',durationMs:4000}},
+      {kind:'cheer',minCount:100,settings:{style:'phosphor',accent:'mint',motion:'rise',sound:'soft',fontSize:32,durationMs:4500}},
+      {kind:'cheer',minCount:1000,settings:{style:'holo-foil',accent:'amber',motion:'prism-reveal',sound:'sparkle',fontSize:44,durationMs:8500}},
+      {kind:'raid',minCount:25,settings:{style:'holo-foil',accent:'violet',motion:'rubber-stamp',exit:'afterglow',sound:'fanfare',fontSize:46,durationMs:10000}},
+      {kind:'gift-subscription',minCount:5,settings:{style:'cut-paper',accent:'rose',motion:'pop',exit:'tuck',sound:'marimba',fontSize:42,durationMs:9000}},
+      {kind:'donation',minCount:500,settings:{style:'holo-foil',accent:'amber',motion:'color-bloom',exit:'afterglow',sound:'glass-chord',fontSize:44,durationMs:10000}},
+    ]),
+  }),
+]);

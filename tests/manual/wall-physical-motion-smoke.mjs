@@ -59,6 +59,12 @@ try{
   const reverseBounce=contact>=0&&reversed.slice(contact+1).some(p=>p.depth>=1);
   const rigid=reversed.every(p=>Math.abs(p.w/54-p.h/40)<.04);
   const reused=item()===same;
+  wall.clear();wall.configure({motion:'custom',wallMotionPath:'arc',wallDepthDirection:'toward',wallMotionMaterial:'rubber',wallImpact:'stick',wallMotionEase:'accelerate',wallApproachMs:650,wallContactMs:500,wallRest:'adhere',wallSpeed:1});wall.receive(packet('sticker'));
+  const sticker=[];const stickerStart=performance.now();
+  while(performance.now()-stickerStart<2400){await frame();sticker.push({...pos(),depth:Number(item().style.zIndex)});}
+  const stickerSettled=sticker.slice(-20);
+  const stickerAdheres=stickerSettled.every(p=>Math.abs(p.y-stickerSettled[0].y)<.1&&Math.abs(p.x-stickerSettled[0].x)<.1&&p.depth===10);
+  const stickerArc=spread(sticker.map(p=>p.y+p.h/2))>12;
   wall.clear();wall.configure({motion:'gravity',wallSpeed:1.5,spawn:'top'});wall.receive(packet('fall'));
   const falling=[];const begin=performance.now();
   while(performance.now()-begin<3500){await frame();falling.push(pos());}
@@ -68,12 +74,13 @@ try{
   const switched=current===item()&&current.style.translate==='';
   wall.removeMessage('fall');const moderated=host.childElementCount===0;
   wall.dispose();host.remove();
-  return {widthRatio,splat,stationary,held,slide,contained,clearedScale,awayRatio,awayStationary,backImpact,awayHeld,awaySlide,awayContained,helixX,helixY,rubber,recovered,customSlide,customContained,reverseBounce,rigid,reused,rebound,floor,switched,moderated};
+  return {widthRatio,splat,stationary,held,slide,contained,clearedScale,awayRatio,awayStationary,backImpact,awayHeld,awaySlide,awayContained,helixX,helixY,rubber,recovered,customSlide,customContained,reverseBounce,rigid,reused,stickerAdheres,stickerArc,rebound,floor,switched,moderated};
  });
  console.log(result);
  assert.ok(result.widthRatio>5&&result.splat&&result.stationary&&result.held&&result.slide&&result.contained&&result.clearedScale);
  assert.ok(result.awayRatio>4&&result.awayStationary&&result.backImpact&&result.awayHeld&&result.awaySlide&&result.awayContained);
  assert.ok(result.helixX>20&&result.helixY>20&&result.rubber&&result.recovered&&result.customSlide&&result.customContained&&result.reverseBounce&&result.rigid&&result.reused);
+ assert.ok(result.stickerAdheres&&result.stickerArc);
  assert.ok(result.rebound&&Math.abs(result.floor-600)<1&&result.switched&&result.moderated);
  assert.deepEqual(errors,[]);
 }finally{await browser?.close();await server.close();}

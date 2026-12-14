@@ -256,3 +256,92 @@ export function appendRewardRule(input:string,id:string,effect:TriggerEffect,vie
 export function rewardTriggerEffects(view:TriggerView):TriggerEffect[]{
  return [...EFFECTS].filter(effect=>view!=='chat'||!WALL_ONLY.has(effect));
 }
+
+export interface TriggerRulePreset {
+  readonly id:string;
+  readonly name:string;
+  readonly view:TriggerView;
+  readonly description:string;
+  readonly rules:string;
+}
+
+/** Curated trigger recipes authored in canonical DSL syntax so they round-trip
+ * cleanly through parseTriggerRules and serializeTriggerRules. */
+export const TRIGGER_RULE_PRESETS:readonly TriggerRulePreset[]=Object.freeze([
+  Object.freeze({
+    id:'wall-spectacle-showcase',
+    name:'Wall Spectacle Showcase',
+    view:'wall',
+    description:'Exercises all seven wall spectacles, emote particles, chimes, thresholds, chorus and role gates.',
+    rules:[
+      'raid >= 25 -> fireworks sound:fanfare art:emotes 9s',
+      'subscription -> fountain sound:sparkle art:emotes 7s',
+      'gift-subscription >= 5 -> pyramid sound:marimba art:emotes 8s',
+      'cheer >= 500 -> rain-bounce cd:15s sound:glass-chord art:emotes 7s',
+      'chorus:4 -> spiral cd:20s art:emotes 7s',
+      '!conga -> conga @vip cd:30s art:emotes 8s',
+      '!splat -> fling-stick @subs cd:20s art:emotes 6s',
+      '!foil -> holo-foil @mods cd:25s 7s',
+      '!finale -> fireworks @broadcaster cd:15s sound:fanfare art:emotes 10s',
+    ].join('\n'),
+  }),
+  Object.freeze({
+    id:'wall-choreography-conductor',
+    name:'Choreography Conductor',
+    view:'wall',
+    description:'Choreography-safe publisher rules (no morph/palette) spanning priority tiers 1, 2 and 3 for cueGroup sync.',
+    rules:[
+      '!party -> confetti @any cd:45s art:emotes 5s',
+      '!spotlight -> spotlight @mods cd:20s 7s',
+      'chorus:4 -> spiral cd:25s art:emotes 7s',
+      'raid >= 10 -> fireworks sound:fanfare art:emotes 9s',
+      'subscription -> fountain sound:bell art:emotes 7s',
+      'gift-subscription >= 5 -> pyramid sound:sparkle art:emotes 8s',
+      'cheer >= 500 -> rain-bounce cd:15s sound:arcade art:emotes 7s',
+      'stream-online -> pulse sound:glass-chord 6s',
+    ].join('\n'),
+  }),
+  Object.freeze({
+    id:'chat-theme-shifter',
+    name:'Chat Theme Shifter',
+    view:'chat',
+    description:'Temporary Chat style-pack and Colorway palette morphs paired with emote-particle bursts.',
+    rules:[
+      '!paper -> style:paper @subs cd:30s 8s',
+      '!crt -> style:phosphor @vip cd:30s 8s',
+      '!clean -> style:plain @mods cd:10s 5s',
+      'raid >= 10 -> palette:Synthwave84 sound:fanfare 9s',
+      'subscription -> palette:Everforest-Light sound:marimba 7s',
+      'cheer >= 1000 -> confetti cd:20s sound:sparkle art:emotes 7s',
+      'chorus:4 -> rain cd:25s art:emotes 6s',
+      '!darkmode -> palette:AMOLED @broadcaster cd:20s 8s',
+    ].join('\n'),
+  }),
+  Object.freeze({
+    id:'tiktok-live-reactor',
+    name:'TikTok Live Reactor',
+    view:'wall',
+    description:'Audience engagement rules for TikTok likes, shares, joins, gifts and follows with burst cooldowns.',
+    rules:[
+      'tiktok-like >= 100 -> fountain cd:15s art:emotes 7s',
+      'tiktok-share -> spiral cd:12s 6s',
+      'tiktok-join -> pulse cd:10s 4s',
+      'donation -> fireworks cd:10s sound:sparkle art:emotes 8s',
+      'follow -> confetti cd:10s art:emotes 5s',
+    ].join('\n'),
+  }),
+  Object.freeze({
+    id:'minimal-mod-toolkit',
+    name:'Minimal Mod Toolkit',
+    view:'chat',
+    description:'Silent, low-noise moderator and broadcast transition cues with long cooldowns.',
+    rules:[
+      '!brb -> spotlight @mods cd:60s 8s',
+      '!focus -> pulse @broadcaster cd:60s 6s',
+      'stream-online -> pulse cd:120s 6s',
+      'stream-offline -> spotlight cd:120s 6s',
+      'ad-break -> pulse cd:90s 5s',
+      'shoutout -> spotlight cd:30s 7s',
+    ].join('\n'),
+  }),
+]);

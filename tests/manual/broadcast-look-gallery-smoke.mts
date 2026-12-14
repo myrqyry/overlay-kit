@@ -3,6 +3,7 @@ import {resolve,join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
+import {BUILTIN_LOOK_KITS} from '../../src/look-kits';
 import {createLiveServer} from '../../server/http';
 const root=resolve(import.meta.dirname,'../..');
 const {chromium}=await import(pathToFileURL(resolve(process.env.PLAYWRIGHT_ENTRY??resolve(root,'../neural-field-notes/node_modules/playwright/index.mjs'))).href);
@@ -19,7 +20,7 @@ try{
  await studio.goto(host.address+'/');
  await studio.locator('#composite-preview').click();
  await studio.locator('#look-kits-open').click();
- assert.equal(await studio.locator('#look-gallery button').count(),10);
+ assert.equal(await studio.locator('#look-gallery button').count(),16);
  const link=(v:string)=>studio.locator('#'+v+'-url').getAttribute('href');
  const original=await Promise.all(['chat','events','wall','avatars'].map(link));
  const computed=new Set<string>();
@@ -44,6 +45,20 @@ try{
   console.log('PASS '+id+' actual rehearsal cards, independent stage layers, noncommitting preview');
  }
  assert.equal(computed.size,5);
+ for(let i=10;i<BUILTIN_LOOK_KITS.length;i++){
+  const kit=BUILTIN_LOOK_KITS[i]!;
+  await studio.locator('[data-look-gallery-choice="builtin:'+i+'"]').click();
+  await studio.locator('#look-kit-preview').click();
+  const stage=studio.frameLocator('#look-kit-preview-frame');
+  for(const view of ['wall','chat','avatars','events'])await stage.frameLocator('iframe[data-view='+view+']').locator('[data-rehearsal-ready]').waitFor({state:'attached'});
+  const chat=stage.frameLocator('iframe[data-view=chat]'),events=stage.frameLocator('iframe[data-view=events]');
+  await chat.locator('.overlay-chat-message').first().waitFor({state:'attached'});
+  await events.locator('.overlay-event-alert').first().waitFor({state:'attached'});
+  assert.deepEqual(await Promise.all(['chat','events','wall','avatars'].map(link)),original);
+  await studio.locator('#look-kit-preview-close').click();
+  console.log('PASS '+kit.name+' rendered rehearsal with unchanged source links');
+ }
+
  await studio.locator('[data-look-gallery-choice="builtin:3"]').click();
  await studio.locator('[data-apply-look-view=chat]').click();
  assert.equal(new URL((await link('chat'))!,host.address).searchParams.get('chatFrame'),'psone');

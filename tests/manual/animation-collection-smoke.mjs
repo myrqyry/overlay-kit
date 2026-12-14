@@ -24,13 +24,15 @@ try{
    const animation=el.getAnimations().find(a=>a.animationName===n);
    if(!animation)return null;
    const duration=Number(animation.effect.getComputedTiming().duration);
-   animation.pause();const samples=[.1,.5,.85].map(t=>{animation.currentTime=duration*t;const s=getComputedStyle(el);return [s.transform,s.clipPath,s.opacity].join('|');});animation.play();
+   animation.pause();const samples=[.1,.5,.85].map(t=>{animation.currentTime=duration*t;const s=getComputedStyle(el);return [s.transform,s.clipPath,s.opacity,s.filter].join('|');});animation.play();
    return samples;
   },animationName);
   assert.ok(values&&new Set(values).size>=2,animationName+' has actual changing visual state');
  };
  const results=[];
- for(const [enter,exit,path,letter] of [['iris-open','iris-close','figure-eight','domino'],['diagonal-reveal','diagonal-wipe','pendulum','elastic'],['rubber-stamp','rubber-peel','zigzag','domino']]){
+ for(const [enter,exit,path,letter] of [['iris-open','iris-close','figure-eight','domino'],['diagonal-reveal','diagonal-wipe','pendulum','elastic'],['rubber-stamp','rubber-peel','zigzag','domino'],['color-bloom','color-drain','figure-eight','domino'],['prism-reveal','prism-dissolve','pendulum','elastic'],['pigment-wash','afterglow','zigzag','domino'],['soft-land','wave','figure-eight','domino'],['wave','twist','pendulum','elastic'],['twist','iris-close','zigzag','domino']]){
+  const inName=(['color-bloom','prism-reveal','pigment-wash'].includes(enter)?'wall-in-':'chat-in-')+enter;
+  const outName=(['color-drain','prism-dissolve','afterglow'].includes(exit)?'wall-out-':'chat-out-')+exit;
   const chat=await open('chat.html?preview=1&live=0&ttl=3&enter='+enter+'&exit='+exit+'&enterMs=1000&exitMs=800&letterEnter='+letter);
   const wall=await open('wall.html?preview=1&live=0&wallTtl=3&wallEnter='+enter+'&wallExit='+exit+'&wallEnterMs=1000&wallExitMs=800&motion='+path+'&speed=2');
   const events=await open('events.html?preview=1&live=0&eventDuration=3&eventMotion='+enter+'&eventExit='+exit+'&eventMotionMs=1000&eventExitMs=800&hypeTrain=1&widgetMotion='+enter+'&widgetExit='+exit+'&widgetMotionMs=1000&widgetExitMs=800&eventSound=off');
@@ -38,15 +40,15 @@ try{
    await Promise.all([sendChat(chat,'motion-chat'),sendChat(wall,'motion-wall'),sendEvent(events,'motion-event')]);
    const row=chat.locator('[data-message-id=motion-chat]'),item=wall.locator('[data-wall-item^=motion-wall]'),visual=item.locator('.overlay-wall-visual'),card=events.locator('.overlay-event-alert');
    await Promise.all([row.waitFor({state:'attached'}),item.waitFor({state:'attached'}),card.waitFor({state:'attached'})]);
-   await Promise.all([motionSample(row,'chat-in-'+enter),motionSample(visual,'wall-in-'+enter),motionSample(item,'wall-'+path),motionSample(card,'chat-in-'+enter)]);
+   await Promise.all([motionSample(row,inName),motionSample(visual,inName),motionSample(item,'wall-'+path),motionSample(card,inName)]);
    assert.equal(await name(row.locator('.overlay-letter').first()),'chat-letter-in-'+letter);
    await Promise.all([chat.locator('[data-message-id=motion-chat][data-phase=exiting]').waitFor({state:'attached'}),wall.locator('[data-wall-item^=motion-wall] [data-wall-phase=exiting]').waitFor({state:'attached'}),events.locator('.overlay-event-alert[data-phase=exiting]').waitFor({state:'attached'})]);
-   assert.equal(await name(row),'chat-out-'+exit);assert.equal(await name(visual),'wall-out-'+exit);assert.equal(await name(card),'chat-out-'+exit);
+   assert.equal(await name(row),outName);assert.equal(await name(visual),outName);assert.equal(await name(card),outName);
    await Promise.all([row.waitFor({state:'detached'}),item.waitFor({state:'detached'}),card.waitFor({state:'detached'})]);
    await sendEvent(events,'train','begin');const widget=events.locator('.overlay-hype-train-card');await widget.waitFor({state:'attached'});
-   await motionSample(widget,'chat-in-'+enter);await sendEvent(events,'train','end');
+   await motionSample(widget,inName);await sendEvent(events,'train','end');
    await events.locator('.overlay-hype-train-card[data-widget-motion=completion]').waitFor({state:'attached'});
-   assert.equal(await name(widget),'chat-out-'+exit);
+   assert.equal(await name(widget),outName);
    await Promise.all([chat.emulateMedia({reducedMotion:'reduce'}),wall.emulateMedia({reducedMotion:'reduce'}),events.emulateMedia({reducedMotion:'reduce'})]);
    await Promise.all([sendChat(chat,'motion-reduced'),sendChat(wall,'motion-reduced'),sendEvent(events,'motion-reduced')]);
    const reducedChat=chat.locator('[data-message-id=motion-reduced]'),reducedWall=wall.locator('[data-wall-item^=motion-reduced]'),reducedAlert=events.locator('.overlay-event-alert');

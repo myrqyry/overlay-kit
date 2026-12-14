@@ -29,3 +29,16 @@ it('defaults to replacing only the active format, preserving the alternate and t
  expect(both.regions).toEqual(template.portrait.regions);
  expect(switchStageFormat(both,'landscape').regions).toEqual(template.landscape.regions);
 });
+
+it('provides title-safe and foreground-avatar stage arrangements',()=>{
+ const safe=STAGE_TEMPLATES.find(t=>t.id==='title-safe-broadcast');
+ expect(safe).toBeDefined();
+ for(const format of ['landscape','portrait'] as const){
+  for(const r of Object.values(safe![format].regions)){
+   expect(r.x).toBeGreaterThanOrEqual(10);expect(r.y).toBeGreaterThanOrEqual(10);
+   expect(r.x+r.width).toBeLessThanOrEqual(90);expect(r.y+r.height).toBeLessThanOrEqual(90);
+  }
+ }
+ expect(STAGE_TEMPLATES.find(t=>t.id==='danmaku-cinema')?.landscape.order).toEqual(['wall','chat','avatars','events']);
+ expect(STAGE_TEMPLATES).toHaveLength(9);
+});

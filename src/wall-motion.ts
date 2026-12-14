@@ -1,8 +1,9 @@
+import {sharedExitName,type SharedVisualEntrance,type SharedVisualExit} from './shared-visual-motion';
 import {prefersReducedMotion} from './reduced-motion';
 import { isCinematicExit, startCinematicExit } from './wall-cinematics';
 
-export type WallEntrance = 'none' | 'fade' | 'pop' | 'drop' | 'slide' | 'spin' | 'echo-print' | 'impact' | 'assemble' | 'comet' | 'color-bloom' | 'prism-reveal' | 'pigment-wash' | 'unfurl' | 'spring' | 'blur-focus' | 'curtain-wipe' | 'glitch-split' | 'dissolve' | 'split-flap' | 'fold-collapse' | 'iris-open' | 'diagonal-reveal' | 'rubber-stamp';
-export type WallExit = 'none' | 'fade' | 'shrink' | 'drift' | 'sink' | 'spin' | 'shatter' | 'vortex' | 'fold-away' | 'color-drain' | 'prism-dissolve' | 'afterglow' | 'lift' | 'tumble' | 'flip' | 'spring' | 'blur-out' | 'curtain-close' | 'glitch-split' | 'dissolve' | 'split-flap' | 'fold-collapse' | 'iris-close' | 'diagonal-wipe' | 'rubber-peel';
+export type WallEntrance = 'none' | 'fade' | 'pop' | 'drop' | 'slide' | 'spin' | 'echo-print' | 'impact' | 'assemble' | 'comet' | 'color-bloom' | 'prism-reveal' | 'pigment-wash' | 'unfurl' | 'spring' | 'blur-focus' | 'curtain-wipe' | 'glitch-split' | 'dissolve' | 'split-flap' | 'fold-collapse' | SharedVisualEntrance;
+export type WallExit = 'none' | 'fade' | 'shrink' | 'drift' | 'sink' | 'spin' | 'shatter' | 'vortex' | 'fold-away' | 'color-drain' | 'prism-dissolve' | 'afterglow' | 'lift' | 'tumble' | 'flip' | 'spring' | 'blur-out' | 'curtain-close' | 'glitch-split' | 'dissolve' | 'split-flap' | 'fold-collapse' | SharedVisualExit;
 
 export function startWallExit(
   visual: HTMLElement, effect: WallExit, durationMs: number, done: () => void,
@@ -11,7 +12,7 @@ export function startWallExit(
   if (effect === 'none' || reduced) { done(); return () => {}; }
   if (isCinematicExit(effect)) return startCinematicExit(visual,effect,durationMs,done);
   visual.dataset.wallPhase = 'exiting';
-  const name = 'wall-out-' + effect;
+  const name = sharedExitName(effect)??'wall-out-' + effect;
   let finished = false;
   let timeout: number | undefined;
   const release = () => {

@@ -1,3 +1,5 @@
+@import "./shared-visual-motion.css";
+
 /* Gold-ratio-derived motion hierarchy: broad movement remains calm and
    user durations/amplitudes remain authoritative. No new motion owner. */
 .overlay-wall-item {
@@ -6,6 +8,7 @@
   --wall-exit-ease: cubic-bezier(.42,0,.82,.48);
 }
 .overlay-wall-item { will-change: transform; transform-origin: center; }
+.overlay-wall-item:is([data-wall-surface-level],[data-wall-depth-optics]) { filter: var(--wall-surface-warp, brightness(1)) var(--wall-depth-filter, brightness(1)); }
 /* Physical movement owns individual transforms, not path keyframes. */
 .overlay-wall-item:is([data-motion="collide"],[data-motion="gravity"],[data-motion="fling-stick"],[data-motion="fling-away"],[data-motion="custom"]) { will-change: translate; }
 .overlay-wall-item:is([data-motion="fling-stick"],[data-motion="fling-away"],[data-motion="custom"]) { will-change: translate, scale; }
@@ -134,27 +137,9 @@
 .overlay-wall-visual[data-wall-enter="pigment-wash"]:not([data-wall-phase="exiting"]) {
   animation: wall-in-pigment-wash var(--wall-enter-duration,340ms) ease-out backwards;
 }
-@keyframes wall-in-color-bloom {
-  0% { opacity:0; transform:scale(.62);
-    filter:brightness(1.9) saturate(2.7) drop-shadow(0 0 12px rgba(255,192,125,.9)); }
-  55% { opacity:1; transform:scale(1.06);
-    filter:brightness(1.25) saturate(1.8) drop-shadow(0 0 7px rgba(230,173,255,.65)); }
-  100% {opacity:1; transform:scale(1);filter:none;}
-}
-@keyframes wall-in-prism-reveal {
-  0% {opacity:0; transform:translate3d(-7px,3px,0) scale(.82);
-    filter:hue-rotate(130deg) saturate(2.2) drop-shadow(-4px 0 0 rgba(119,211,255,.7)) drop-shadow(4px 0 0 rgba(255,139,176,.65));}
-  60% {opacity:1; transform:translate3d(2px,0,0) scale(1.03);
-    filter:hue-rotate(-38deg) saturate(1.45) drop-shadow(-1px 0 0 rgba(160,225,255,.35));}
-  100% {opacity:1;transform:none;filter:none;}
-}
-@keyframes wall-in-pigment-wash {
-  0% {opacity:0;transform:scale(.93);
-    filter:grayscale(1) sepia(.85) saturate(2.1) hue-rotate(-16deg) brightness(1.4);}
-  45% {opacity:.8;transform:scale(1.025);
-    filter:sepia(.55) saturate(1.45) brightness(1.12);}
-  100% {opacity:1;transform:scale(1);filter:none;}
-}
+
+
+
 
 .overlay-wall-visual[data-wall-phase="exiting"][data-wall-exit="fade"] {
   animation: wall-out-fade var(--wall-exit-duration,260ms) ease-in both;
@@ -208,21 +193,9 @@
 .overlay-wall-visual[data-wall-phase="exiting"][data-wall-exit="afterglow"] {
   animation: wall-out-afterglow var(--wall-exit-duration,260ms) ease-in both;
 }
-@keyframes wall-out-color-drain {
-  0% {opacity:1;filter:none;transform:scale(1);}
-  50% {opacity:.8;filter:grayscale(.85) saturate(.35) brightness(1.25);}
-  100% {opacity:0;filter:grayscale(1) brightness(1.7) drop-shadow(0 0 8px rgba(173,202,241,.55));transform:scale(.92);}
-}
-@keyframes wall-out-prism-dissolve {
-  0% {opacity:1;filter:none;transform:translate3d(0,0,0) scale(1);}
-  55% {opacity:.8;filter:hue-rotate(-90deg) saturate(2.2) drop-shadow(-3px 0 0 rgba(139,231,234,.7)) drop-shadow(3px 0 0 rgba(255,158,195,.55));transform:translate3d(3px,-2px,0) scale(1.03);}
-  100% {opacity:0;filter:hue-rotate(130deg) saturate(2.5);transform:translate3d(9px,-7px,0) scale(.8);}
-}
-@keyframes wall-out-afterglow {
-  0% {opacity:1;filter:none;transform:scale(1);}
-  55% {opacity:.9;filter:brightness(1.4) saturate(1.55) drop-shadow(0 0 8px rgba(253,189,133,.8));transform:scale(1.08);}
-  100% {opacity:0;filter:brightness(1.6) saturate(.6) drop-shadow(0 0 15px rgba(220,163,255,.45));transform:scale(1.16);}
-}
+
+
+
 @media (prefers-reduced-motion: reduce) {
   .overlay-wall-visual { animation:none !important; }
 }
@@ -444,18 +417,18 @@
 .overlay-wall-recursion {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;}
 
 /* Aperture, diagonal cut and elastic stamp: finite visual-layer motion. */
-.overlay-wall-visual[data-wall-enter="iris-open"]:not([data-wall-phase="exiting"]) { animation:wall-in-iris-open var(--wall-enter-duration,340ms) ease-out backwards; }
-@keyframes wall-in-iris-open { 0% {opacity:0;clip-path:circle(0% at 50% 50%);transform:scale(.94)} 20% {opacity:1} 98% {opacity:1;clip-path:circle(150% at 50% 50%);transform:none} 100% {opacity:1;clip-path:none;transform:none} }
-.overlay-wall-visual[data-wall-enter="diagonal-reveal"]:not([data-wall-phase="exiting"]) { animation:wall-in-diagonal-reveal var(--wall-enter-duration,340ms) ease-out backwards; }
-@keyframes wall-in-diagonal-reveal { 0% {clip-path:polygon(-15% -15%,-15% -15%,-15% -15%);transform:translate(-8px,-5px)} 98% {clip-path:polygon(-15% -15%,245% -15%,-15% 245%);transform:none} 100% {clip-path:none;transform:none} }
-.overlay-wall-visual[data-wall-enter="rubber-stamp"]:not([data-wall-phase="exiting"]) { animation:wall-in-rubber-stamp var(--wall-enter-duration,340ms) ease-out backwards; }
-@keyframes wall-in-rubber-stamp { 0% {opacity:0;transform:translateY(-24px) scale(1.13,1.23) rotate(-3deg)} 42% {opacity:1;transform:translateY(1px) scale(1.12,.76) rotate(0)} 68% {transform:translateY(-5px) scale(.96,1.09)} 84% {transform:scale(1.025,.96)} 100% {opacity:1;transform:none} }
-.overlay-wall-visual[data-wall-phase="exiting"][data-wall-exit="iris-close"] { animation:wall-out-iris-close var(--wall-exit-duration,260ms) ease-in both; }
-@keyframes wall-out-iris-close { 0% {opacity:1;clip-path:circle(150% at 50% 50%);transform:none} 70% {opacity:1} 100% {opacity:0;clip-path:circle(0% at 50% 50%);transform:scale(.94)} }
-.overlay-wall-visual[data-wall-phase="exiting"][data-wall-exit="diagonal-wipe"] { animation:wall-out-diagonal-wipe var(--wall-exit-duration,260ms) ease-in both; }
-@keyframes wall-out-diagonal-wipe { 0% {clip-path:polygon(-15% -15%,245% -15%,-15% 245%);transform:none} 100% {clip-path:polygon(-15% -15%,-15% -15%,-15% -15%);opacity:0;transform:translate(-8px,-5px)} }
-.overlay-wall-visual[data-wall-phase="exiting"][data-wall-exit="rubber-peel"] { animation:wall-out-rubber-peel var(--wall-exit-duration,260ms) ease-in both; }
-@keyframes wall-out-rubber-peel { 0% {opacity:1;transform:none} 28% {opacity:1;transform:scale(1.1,.82)} 62% {opacity:.9;transform:translateY(-9px) scale(.85,1.15) rotate(-4deg)} 100% {opacity:0;transform:translateY(-34px) scale(.48,1.25) rotate(-9deg)} }
+.overlay-wall-visual[data-wall-enter="iris-open"]:not([data-wall-phase="exiting"]) { animation:chat-in-iris-open var(--wall-enter-duration,340ms) ease-out backwards; }
+
+.overlay-wall-visual[data-wall-enter="diagonal-reveal"]:not([data-wall-phase="exiting"]) { animation:chat-in-diagonal-reveal var(--wall-enter-duration,340ms) ease-out backwards; }
+
+.overlay-wall-visual[data-wall-enter="rubber-stamp"]:not([data-wall-phase="exiting"]) { animation:chat-in-rubber-stamp var(--wall-enter-duration,340ms) ease-out backwards; }
+
+.overlay-wall-visual[data-wall-phase="exiting"][data-wall-exit="iris-close"] { animation:chat-out-iris-close var(--wall-exit-duration,260ms) ease-in both; }
+
+.overlay-wall-visual[data-wall-phase="exiting"][data-wall-exit="diagonal-wipe"] { animation:chat-out-diagonal-wipe var(--wall-exit-duration,260ms) ease-in both; }
+
+.overlay-wall-visual[data-wall-phase="exiting"][data-wall-exit="rubber-peel"] { animation:chat-out-rubber-peel var(--wall-exit-duration,260ms) ease-in both; }
+
 
 /* Ambient paths: bounded translation, shared speed/distance and seeded phase. */
 .overlay-wall-item[data-motion="figure-eight"] {
@@ -496,3 +469,13 @@
     animation:none !important;transform:none !important;
   }
 }
+
+.overlay-wall-visual[data-wall-enter="soft-land"]:not([data-wall-phase="exiting"]) { animation: chat-in-soft-land var(--wall-enter-duration,340ms) cubic-bezier(.2,.85,.2,1) backwards; }
+
+.overlay-wall-visual[data-wall-enter="wave"]:not([data-wall-phase="exiting"]) { animation: chat-in-wave var(--wall-enter-duration,340ms) ease-out backwards; }
+
+.overlay-wall-visual[data-wall-enter="twist"]:not([data-wall-phase="exiting"]) { animation: chat-in-twist var(--wall-enter-duration,340ms) cubic-bezier(.2,.8,.2,1) backwards; }
+
+.overlay-wall-visual[data-wall-phase="exiting"][data-wall-exit="wave"] { animation: chat-out-wave var(--wall-exit-duration,260ms) ease-in both; }
+
+.overlay-wall-visual[data-wall-phase="exiting"][data-wall-exit="twist"] { animation: chat-out-twist var(--wall-exit-duration,260ms) ease-in both; }

@@ -143,27 +143,67 @@ Examples: `wall.html?motion=gravity&spawn=top` or `wall.html?motion=fling-stick&
 ### Custom depth motion
 
 Choose **Wall → Movement → Motion path → Custom depth motion** to combine
-trajectory, depth direction, motion material and impact behavior independently.
+trajectory, depth direction, motion material, travel pacing, contact timing and resting behavior independently.
 The starting combination is Corkscrew, Toward, Rubber, Stick at the default
 1× motion speed.
 
 - **Trajectory:** Straight travels directly along depth; Corkscrew follows a
-  tapered two-turn helix that converges on the impact point.
+  tapered two-turn helix that converges on the impact point. Arc sweeps upward; Zigzag oscillates laterally.
 - **Depth direction:** Toward travels to the foreground; Away recedes into the
   distant plane.
 - **Motion material:** Rigid preserves shape; Rubber adds a small flight stretch
-  and damped squash-and-stretch at impact. Artwork material, color and edge
-  finish remain separate.
+  and damped squash-and-stretch at impact. Gelatin stretches and wobbles after contact, even when resting; Clay retains its flattened shape; Crumpled Paper flutters during flight and retains a smaller, folded-looking footprint. The three new materials also have distinct rebound envelopes when Bounce is chosen. They deform the whole artwork with scale, and optional Surface deformation adds nonlinear image displacement; artwork material, color and edge finish remain separate.
 - **Impact behavior:** Stick briefly holds then slides downward. Bounce rebounds
   along depth with diminishing amplitude and settles at the impact plane.
+- **Travel duration and pacing:** 0 ms selects the path’s automatic duration; otherwise choose up to 3000 ms. Linear, Accelerate, Decelerate and Smooth control depth progress.
+- **Contact duration:** 0–2000 ms for Stick (default 360 ms). Bounce retains its damped recovery.
+- **After impact:** Auto preserves the original behavior, Adhere holds at the contact point, and Slide falls down the plane even after Bounce. The speed multiplier applies to physical phases.
+
+Use **Motion recipe** in the Movement panel to apply Rubber Meteor, Sticker Bomb, Arcade Ricochet, Deep Space, Jelly Drop, Clay Splat or Paper Ball in one undoable edit. Recipes change only motion and entrance/exit settings, and turn off the incompatible interactive field. They retain artwork, admission, size, lifetime and capacity. Short lifetimes can interrupt a sequence. All controls remain editable and can be saved as a custom Wall preset.
 
 Changes apply to the existing emotes without replacing their artwork. The
 custom path respects the wall's exclusion region, lifetime, capacity and
 reduced-motion preference. A reserved region or small viewport can constrain
-the apparent trajectory. Constellation and Recursive trails replace ordinary
-individual motion when selected. The travel-distance control is not used by
+the apparent trajectory. Interactive fields replace ordinary individual motion when selected. The travel-distance control is not used by
 this path. Event-triggered spectacles have separate settings.
 
 Examples: `wall.html?motion=custom` for the starting combination;
 `wall.html?motion=custom&wallMotionPath=straight&wallDepthDirection=away&wallMotionMaterial=rigid&wallImpact=bounce`
 for the reverse rigid rebound combination.
+
+
+### Interactive physical fields
+
+In **Wall → Movement → Interactive field**, choose **Magnetic attraction** to draw nearby emotes together, **Repulsion** to push them apart, **Vortex** to swirl clockwise around the stage center with local interactions, or **Liquid-like cohesion** to form loose clusters with damping and short-range spacing. Cohesion keeps each emote as a separate body; it is not a fluid or metaball renderer.
+
+Field strength adjusts force; Neighbor radius sets the maximum local interaction distance in pixels. Vortex also applies a central force regardless of the neighbor radius. Motion speed scales the simulation. These fields replace the selected individual motion, including Custom depth; setting the field to None restores that selection. Entrance, exit, artwork, moderation, capacity, lifetime and exclusion region stay independent. Reduced motion disables physics. A center-X sweep checks at most 48 subsequent candidates per emote; dense crowds approximate local interactions. Existing collision resolution still runs, so these limits are not a measured performance guarantee.
+
+Example: `wall.html?wallField=cohesion&wallFieldStrength=1.5&wallFieldRadius=300`.
+
+
+### Environmental forces
+
+Collision, Gravity & bounce and the four interactive physical fields support **Wind**, **Extra gravity**, and optional **Raid shockwave** in Movement. Wind is signed horizontal acceleration; Extra gravity adds signed vertical acceleration to the selected mode (including its existing gravity, if any). Both default to zero. Motion speed scales acceleration and the shockwave impulse. These controls are inactive in CSS paths, lens/depth motion, Constellation and Recursive trails unless a physical field is selected.
+
+Enable Raid shockwave to push current emotes radially outward from the stage center after a normalized live raid. Strength controls the impulse, not the number of raid viewers. Duplicate IDs and replay are ignored, with a 2.5-second cooldown; an empty, hidden or reduced-motion wall does not queue a future blast. Test raid shockwave in Studio sends a synthetic raid to the non-live Wall preview only. No new images, audio, or chat messages are created. Existing bounds, exclusion and capacity still apply.
+
+Example: `wall.html?wallField=cohesion&wallWind=180&wallGravity=-240&wallRaidShockwave=1&wallShockwaveStrength=1.5`.
+
+
+### Impact-driven surface deformation
+
+Set **Surface deformation** in Custom depth motion with Gelatin, Clay or Crumpled Paper. Gelatin develops smooth ripples that relax after impact; Clay retains subtle broad distortion; Paper develops finer, persistent crumple-like warping. This is a nonlinear SVG image displacement of the complete layered artwork, not a 3D mesh, physically simulated folds, or a new artwork style. Four discrete intensity levels follow the existing physical phase. The effect is opt-in (0% by default), and the Jelly Drop, Clay Splat and Paper Ball recipes enable it. A single four-filter bank serves each wall, with at most 24 simultaneously warped emotes; other emotes retain their existing squash and stretch. Filter effects can extend beyond the sprite rectangle; the existing wall exclusion clip remains in effect. Reduced motion, switching away from Custom depth or disabling the effect removes the filter bank. No extra animation loop or image decoding is introduced.
+
+
+### Cinematic depth optics
+
+In Custom depth motion, **Depth of field** softens emotes away from the adjustable **Focus plane** (0% distant to 100% foreground). **Depth lighting** reduces distant brightness and saturation and gently brightens the foreground. **Motion softness** uses projected translation and size changes to estimate screen-space speed; it adds bounded, isotropic blur, not directional shutter integration. Resting art loses motion softness but can remain defocused. All three strengths default to zero and are independent of the motion material, surface deformation and motion recipes. Changes to optical controls do not relaunch emotes. Up to 24 emotes per wall receive optics at once; other emotes retain existing appearance. Optical blur can extend outside the projected rectangle; the existing exclusion clip still applies. These are screen-space filters, not physically based lighting or a full 3D renderer. No new animation loop is introduced.
+
+Example: `wall.html?motion=custom&wallDepthBlur=75&wallFocusPlane=85&wallDepthLight=50&wallMotionBlur=65`.
+
+
+## Shared finite visual transitions
+
+Chat message, Wall emote, Events alert and persistent widget entrance/exit selectors share the canonical keyframes in `src/shared-visual-motion.css` and the catalog in `src/shared-visual-motion.ts`. The nine shared entrances are Iris Open, Diagonal Reveal, Rubber Stamp, Color Bloom, Prism Reveal, Pigment Wash, Soft Land, Wave and Twist. The eight shared exits are Iris Close, Diagonal Wipe, Rubber Peel, Color Drain, Prism Dissolve, Afterglow, Wave and Twist.
+
+Chat now exposes the three color entrances and three color exits previously available to Wall and Events; Wall now exposes Soft Land, Wave and Twist entrances plus Wave and Twist exits. Existing settings keys, effect IDs, defaults and per-view timings stay intact. Each renderer retains ownership of admission, layout and cleanup, including natural expiry and immediate moderation. Letter motion, physical paths, fragments and avatar locomotion are intentionally distinct. Avatar creatures use one canvas renderer: a compatible per-creature effect requires a canvas adapter, rather than applying a CSS animation to the entire canvas. New effects should first be evaluated for reuse across compatible surfaces.

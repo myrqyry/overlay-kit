@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {DEFAULT_OPTIONS,normalizeOptions,readOptions,writeOptions} from '../src/options';
-const css=(name:string)=>readFileSync(`src/${name}.css`,'utf8');
+const css=(name:string)=>readFileSync(`src/${name}.css`,'utf8')+readFileSync('src/shared-visual-motion.css','utf8');
 const cases={letterEnter:['spring','drift','soft-land'],enter:['wave','twist'],eventMotion:['flip','spring']} as const;
 describe('cross-surface adapted entrances',()=>{
  for(const [field,effects] of Object.entries(cases))for(const effect of effects){

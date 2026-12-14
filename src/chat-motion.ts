@@ -1,3 +1,4 @@
+import {sharedExitName,type SharedVisualEntrance,type SharedVisualExit} from './shared-visual-motion';
 import {prefersReducedMotion} from './reduced-motion';
 /** Motion contracts shared by standalone Chat and any consumer of Overlay Kit.
  * CSS lives in chat-motion.css; transforms, opacity and transient visual filters
@@ -7,11 +8,11 @@ import { LETTER_STAGGER_MS } from './letter-motion';
 export type ChatEntrance =
   | 'none' | 'rise' | 'slide' | 'scale' | 'slide-right'
   | 'drop' | 'pop' | 'flip' | 'drift' | 'unfurl' | 'soft-land' | 'wave' | 'twist'
-  | 'blur-focus' | 'curtain-wipe' | 'glitch-split' | 'dissolve' | 'split-flap' | 'fold-collapse' | 'iris-open' | 'diagonal-reveal' | 'rubber-stamp';
+  | 'blur-focus' | 'curtain-wipe' | 'glitch-split' | 'dissolve' | 'split-flap' | 'fold-collapse' | SharedVisualEntrance;
 export type ChatExit =
   | 'none' | 'fade' | 'slide-left' | 'slide-right'
   | 'sink' | 'shrink' | 'flip' | 'float-away' | 'tuck' | 'wave' | 'twist' | 'spring'
-  | 'blur-out' | 'curtain-close' | 'glitch-split' | 'dissolve' | 'split-flap' | 'fold-collapse' | 'iris-close' | 'diagonal-wipe' | 'rubber-peel';
+  | 'blur-out' | 'curtain-close' | 'glitch-split' | 'dissolve' | 'split-flap' | 'fold-collapse' | SharedVisualExit;
 
 /** Keep the expired row in flow during its composited exit. No geometry reads.
  * Animationend is authoritative, with a deadline for missed CEF events.
@@ -29,7 +30,7 @@ export function startChatExit(
   const letterExit = element.dataset.letterExit;
   const letterCount = Math.min(120, Number(element.dataset.letterCount) || 0);
   const letterMode = Boolean(letterCount && letterExit && letterExit !== 'none');
-  const name = letterMode ? 'chat-letter-out-' + letterExit : 'chat-out-' + effect;
+  const name = letterMode ? 'chat-letter-out-' + letterExit : sharedExitName(effect)??'chat-out-' + effect;
   const lastLetter = letterMode
     ? element.querySelectorAll('.overlay-letter').item(letterCount - 1) : null;
   let finished = false;

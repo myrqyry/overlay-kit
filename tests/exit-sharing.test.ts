@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {DEFAULT_OPTIONS,normalizeOptions,readOptions,writeOptions} from '../src/options';
-const rules=readFileSync('src/chat-motion.css','utf8');
+const rules=readFileSync('src/chat-motion.css','utf8')+readFileSync('src/shared-visual-motion.css','utf8');
 const wall=readFileSync('src/wall-motion.css','utf8');
 describe('shared exit vocabulary',()=>{
  for(const [key,modes] of Object.entries({letterExit:['slide','flip','shrink','twist'],exit:['wave','twist','spring'],wallExit:['flip','spring']})){

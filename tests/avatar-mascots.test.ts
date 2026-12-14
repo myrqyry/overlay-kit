@@ -60,3 +60,15 @@ it('falls back on unknown ID or throwing adapter, retires once and keeps the sce
  }finally{scene.dispose();release();}
  expect(dispose).toHaveBeenCalledTimes(1);
 });
+
+it('ships three additional selectable local mascots and keeps all pose artwork within the sprite grid',()=>{
+ for(const id of ['sprout','crt-buddy','lantern-spirit']){
+  const mascot=getAvatarMascot(id);expect(mascot,id).toBeDefined();
+  const renderer=mascot!.create();const fillRect=vi.fn();const ctx={fillRect,fillStyle:''} as unknown as CanvasRenderingContext2D;
+  for(const activity of ['walk','rest','dance','wave'] as const)for(const stride of [-3,0,3])for(const timeMs of [0,100,400,900]){
+   fillRect.mockClear();renderer.draw(ctx,{species:'bunny',color:'#123456',pose:{stride,closedEyes:activity==='rest',gaze:1,hand:2},activity:activity as AvatarMascotFrame['activity'],timeMs});
+   expect(fillRect.mock.calls.length,id).toBeGreaterThan(0);
+   for(const [x,y,w,h] of fillRect.mock.calls){expect(x,id).toBeGreaterThanOrEqual(-28);expect(x+w,id).toBeLessThanOrEqual(28);expect(y,id).toBeGreaterThanOrEqual(-44);expect(y+h,id).toBeLessThanOrEqual(0);}
+  }
+ }
+});

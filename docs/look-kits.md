@@ -15,6 +15,10 @@ Chat uses its existing Classic renderer with palette, typography and
 motion controls: previously retired Paper and Phosphor chat styles
 remain retired. Events retain their existing supported material choices.
 
+## Expanded curated collection
+
+Ink & Washi, Velvet Studio, Typewriter Press, Amphibian Arcade, Vaporwave Cinema and Crisp Broadcaster offer six additional coordinated looks. The original ten choices remain available in their original order.
+
 ## Retro broadcast collection
 
 Five additional coordinated looks combine local CSS framing with the

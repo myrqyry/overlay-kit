@@ -19,6 +19,8 @@ import { captureDeletionFrame, chooseDeletionVisual, mountDeletionGhost, type Ch
 import { startWallExit, type WallEntrance, type WallExit } from './wall-motion';
 import { createRecursiveField,type RecursiveTrailSettings } from './wall-recursion';
 import { createConstellationField } from './wall-constellation';
+import {normalizeWallEnvironment,type WallEnvironment} from './wall-environment';
+import {isPhysicalWallField,type WallField,type WallForceSettings} from './wall-force-fields';
 import { createWallCollisions, isWallPhysicsMode } from './wall-collisions';
 import { mountEchoPrint } from './wall-echo';
 import { canFragmentArtwork, isCinematicEntrance, isCinematicExit, mountCinematicEntrance } from './wall-cinematics';
@@ -82,7 +84,7 @@ const matchingUser = (
 const matchingSource=(sourceId:string|undefined,targetSourceId:string|undefined):boolean=>
   !targetSourceId || sourceId===targetSourceId;
 export type WallMotion = 'still' | 'float' | 'bounce' | 'burst' | 'orbit' | 'sway' | 'flutter' | 'collide' | 'figure-eight' | 'pendulum' | 'zigzag' | 'gravity' | 'fling-stick' | 'fling-away' | 'custom';
-export interface EmoteWallSettings extends ViewSettings, RecursiveTrailSettings, Partial<WallMotionModifiers> {
+export interface EmoteWallSettings extends ViewSettings, RecursiveTrailSettings, Partial<WallMotionModifiers>,Partial<WallEnvironment> {
   maxPerMessage?:number;
   maxDuplicatesPerMessage?:number;
   emojiService?: WallEmojiService;
@@ -94,7 +96,9 @@ export interface EmoteWallSettings extends ViewSettings, RecursiveTrailSettings,
   wallExit?: WallExit;
   wallEnterMs?: number;
   wallExitMs?: number;
-  wallField?: 'none' | 'constellation' | 'recursion';
+  wallField?:WallField;
+  wallFieldStrength?:WallForceSettings['wallFieldStrength'];
+  wallFieldRadius?:WallForceSettings['wallFieldRadius'];
   wallStyle?: string;
   wallColor?: WallColor;
   wallFinish?: WallFinish;
@@ -798,11 +802,18 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
   collisions.setSafeZone(zone);
   collisions.setSpeed(speed);
   collisions.setModifiers(settings);
+  let environment=normalizeWallEnvironment(settings);
+  collisions.setEnvironment(environment);
+  collisions.setForceSettings({...(settings.wallFieldStrength!==undefined?{wallFieldStrength:settings.wallFieldStrength}:{}),...(settings.wallFieldRadius!==undefined?{wallFieldRadius:settings.wallFieldRadius}:{})});
   const recursion=createRecursiveField(root,resizePool,settings);
   recursion.setEnabled(fieldMode==='recursion');
-  const specialField=()=>fieldMode==='constellation'||recursion.active;
-  if(isWallPhysicsMode(motion))collisions.setMode(motion);
-  collisions.setEnabled(isWallPhysicsMode(motion) && !specialField());
+  const specialField=()=>fieldMode==='constellation'||recursion.active||isPhysicalWallField(fieldMode);
+  const syncPhysics=()=>{
+    const selected=isPhysicalWallField(fieldMode)?fieldMode:motion;
+    if(isWallPhysicsMode(selected))collisions.setMode(selected);
+    collisions.setEnabled(isWallPhysicsMode(selected)&&fieldMode!=='constellation'&&!recursion.active);
+  };
+  syncPhysics();
   // Geometry reads are grouped across the wall, then all position writes
   // happen together. A resize delivery can notify hundreds of sprites.
   type PlacementRead = (width:number,height:number) => () => void;
@@ -922,14 +933,14 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
         return () => {
           if (width > 0 && itemWidth > 0) {
             const room = Math.max(0, width - itemWidth);
-            const margin = ['float','orbit','sway','flutter','figure-eight','pendulum','zigzag'].includes(motion)
+            const margin = !isPhysicalWallField(fieldMode)&&['float','orbit','sway','flutter','figure-eight','pendulum','zigzag'].includes(motion)
               ? Math.min(distance, room / 2) : 0;
             const x = Math.max(margin, Math.min(width * placement.left / 100, room - margin));
             element.style.left = x + 'px';
           }
           if (height > 0 && itemHeight > 0) {
             const room = Math.max(0, height - itemHeight);
-            const margin = ['float','bounce','orbit','flutter','figure-eight','pendulum','zigzag'].includes(motion)
+            const margin = !isPhysicalWallField(fieldMode)&&['float','bounce','orbit','flutter','figure-eight','pendulum','zigzag'].includes(motion)
               ? Math.min(distance, room / 2) : 0;
             const y = Math.max(margin, Math.min(height * placement.top / 100, room - margin));
             element.style.top = y + 'px';
@@ -1117,13 +1128,17 @@ export function createEmoteWall(root: HTMLElement, settings: EmoteWallSettings =
         }
       }
       collisions.setModifiers(patch);
-      if(isWallPhysicsMode(motion))collisions.setMode(motion);
-      collisions.setEnabled(isWallPhysicsMode(motion) && !specialField());
+      if(patch.wallWind!==undefined||patch.wallGravity!==undefined||patch.wallRaidShockwave!==undefined||patch.wallShockwaveStrength!==undefined){
+        environment=normalizeWallEnvironment({...environment,...patch});collisions.setEnvironment(environment);
+      }
+      if(patch.wallFieldStrength!==undefined||patch.wallFieldRadius!==undefined)collisions.setForceSettings({...(patch.wallFieldStrength!==undefined?{wallFieldStrength:patch.wallFieldStrength}:{}),...(patch.wallFieldRadius!==undefined?{wallFieldRadius:patch.wallFieldRadius}:{})});
+      syncPhysics();
       if (patch.spawn !== undefined) {spawn = patch.spawn;for(const item of scene.snapshot())queuePlacement(item.id);}
       if (patch.renderArtwork !== undefined) renderArtwork = patch.renderArtwork;
       scene.configure(patch);
       flushPlacement();
     },
+    shockwave(){return environment.wallRaidShockwave&&collisions.shockwave();},
     snapshot(){ingestion.flush();return scene.snapshot();},
     remove(id:string){recursion.clear();return ingestion.remove(id)||scene.remove(id);},
     removeMessage(id: string) {

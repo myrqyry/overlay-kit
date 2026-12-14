@@ -1,4 +1,9 @@
 import {DEFAULT_WALL_MOTION_MODIFIERS,normalizeWallMotionModifiers,type WallMotionModifiers} from './wall-motion-modifiers';
+import {materialDeformation,materialRebound,isDeformableMaterial} from './wall-physical-materials';
+import {applyWallForces,isPhysicalWallField,normalizeWallForceSettings,DEFAULT_WALL_FORCE_SETTINGS,type WallForceSettings,type PhysicalWallField} from './wall-force-fields';
+import {applyWallEnvironment,applyWallShockwave,normalizeWallEnvironment,DEFAULT_WALL_ENVIRONMENT,type WallEnvironment} from './wall-environment';
+import {createWallSurfaceDeformation,surfaceDeformationLevel} from './wall-surface-deformation';
+import {createDepthOptics} from './wall-depth-optics';
 import {observeSurfaceVisibility} from './obs-visibility';
 import {prefersReducedMotion,subscribeReducedMotion} from './reduced-motion';
 import {outsideWallZone,projectWallSafeZone,wallRectOverlaps,type WallRect} from './wall-exclusion';
@@ -14,12 +19,12 @@ export interface CollisionBody {
   vy: number;
   width: number;
   height: number;
-  lens?: {z:number;phase:'approach'|'impact'|'slide'|'rebound'|'rest';age:number};
+  lens?: {z:number;phase:'approach'|'impact'|'slide'|'rebound'|'rest';age:number;contactAge?:number};
 }
 export type WallLensMode = 'fling-stick' | 'fling-away' | 'custom';
-export type WallPhysicsMode = 'collide' | 'gravity' | WallLensMode;
+export type WallPhysicsMode = 'collide' | 'gravity' | WallLensMode | PhysicalWallField;
 export const isWallLensMode=(mode:string):mode is WallLensMode=>mode==='fling-stick'||mode==='fling-away'||mode==='custom';
-export const isWallPhysicsMode=(mode:string):mode is WallPhysicsMode=>mode==='collide'||mode==='gravity'||isWallLensMode(mode);
+export const isWallPhysicsMode=(mode:string):mode is WallPhysicsMode=>mode==='collide'||mode==='gravity'||isWallLensMode(mode)||isPhysicalWallField(mode);
 const awayFromViewer=(mode:WallLensMode,mods?:Readonly<WallMotionModifiers>)=>mode==='fling-away'||(mode==='custom'&&mods?.wallDepthDirection==='away');
 const resetLens=(body:CollisionBody)=>{delete body.lens;};
 
@@ -51,16 +56,20 @@ export function wallLensProjection(body:CollisionBody,width:number,height:number
       ? Math.exp(-lens.age*10)*Math.cos(lens.age*23)
       : elastic&&approaching ? -.12*Math.sin(Math.PI*progress) : 0
     : lens?.phase==='impact'?Math.exp(-lens.age*15):0;
-  let sx=depth*(1+.32*squash),sy=depth*(1-.26*squash);
+  const deformation=materialDeformation(mods?.wallMotionMaterial,approaching,progress,lens?.contactAge??lens?.age??0);
+  let sx=depth*(deformation?.x??(1+.32*squash)),sy=depth*(deformation?.y??(1-.26*squash));
   const fit=Math.min(1,width/Math.max(.01,body.width*sx),height/Math.max(.01,body.height*sy));
   sx*=fit;sy*=fit;
   // A tapered helical trajectory in XY around the Z travel axis. It returns
   // to the original impact point, so no jump at contact.
-  const radius=mods?.wallMotionPath==='corkscrew'&&approaching
+  const path=mods?.wallMotionPath;
+  const radius=path&&path!=='straight'&&approaching
     ? Math.min(80,Math.min(width,height)*.18,Math.max(18,Math.max(body.width,body.height)*1.4))*Math.sin(Math.PI*progress)
     : 0;
   const angle=progress*Math.PI*4;
-  const centerX=body.x+body.width/2+radius*Math.cos(angle),centerY=body.y+body.height/2+radius*Math.sin(angle);
+  const offsetX=path==='arc'?0:path==='zigzag'?radius*Math.sin(progress*Math.PI*6):radius*Math.cos(angle);
+  const offsetY=path==='arc'?-radius:path==='zigzag'?0:radius*Math.sin(angle);
+  const centerX=body.x+body.width/2+offsetX,centerY=body.y+body.height/2+offsetY;
   const rectangle=()=>({x:clamp(centerX-body.width*sx/2,0,Math.max(0,width-body.width*sx)),y:clamp(centerY-body.height*sy/2,0,Math.max(0,height-body.height*sy)),width:body.width*sx,height:body.height*sy});
   let rect=rectangle();
   if(obstacle){
@@ -84,23 +93,30 @@ function advanceLens(body:CollisionBody,width:number,height:number,dt:number,rat
   const away=awayFromViewer(mode,mods);
   const lens=body.lens??={z:away?0:-1,phase:'approach',age:0};
   body.vx=0;
+  if(lens.phase!=='approach'&&isDeformableMaterial(mods?.wallMotionMaterial))lens.contactAge=Math.min(8,(lens.contactAge??0)+dt*rate);
   if(lens.phase==='approach'){
     const target=away?-1:0;
-    const duration=mods?.wallMotionPath==='corkscrew'?.85:.45;
-    lens.z=clamp(lens.z+(away?-1:1)*dt*rate/duration,-1,0);
+    const duration=mods?.wallApproachMs?Math.max(.05,mods.wallApproachMs/1000):mods?.wallMotionPath&&mods.wallMotionPath!=='straight'?.85:.45;
+    if(mods?.wallMotionEase&&mods.wallMotionEase!=='linear'){
+      lens.age+=dt*rate;
+      const t=clamp(lens.age/duration,0,1);
+      const p=mods.wallMotionEase==='accelerate'?t*t:mods.wallMotionEase==='decelerate'?1-(1-t)*(1-t):t*t*(3-2*t);
+      lens.z=away?-p:p-1;
+    }else lens.z=clamp(lens.z+(away?-1:1)*dt*rate/duration,-1,0);
     body.vy=0;
     if(Math.abs(lens.z-target)<=1e-8){lens.z=target;lens.phase=mods?.wallImpact==='bounce'?'rebound':'impact';lens.age=0;}
   }else if(lens.phase==='impact'){
     lens.age+=dt*rate;body.vy=0;
-    if(lens.age>=.36){lens.phase='slide';lens.age=0;}
+    if(lens.age+1e-8>=(mods?.wallContactMs??360)/1000){lens.phase=mods?.wallRest==='adhere'?'rest':'slide';lens.age=0;}
   }else if(lens.phase==='rebound'){
     // Damped Z-axis rebounds, never a lateral bounce or unbounded travel.
     lens.age+=dt*rate;
     const target=away?-1:0;
-    const offset=.55*Math.exp(-lens.age*3.8)*Math.abs(Math.sin(lens.age*12));
+    const response=materialRebound(mods?.wallMotionMaterial);
+    const offset=response.amplitude*Math.exp(-lens.age*response.damping)*Math.abs(Math.sin(lens.age*response.frequency));
     lens.z=target+(away?offset:-offset);
     body.vy=0;
-    if(lens.age>=1.1){lens.z=target;lens.phase='rest';}
+    if(lens.age>=response.duration){lens.z=target;lens.phase=mods?.wallRest==='slide'?'slide':'rest';lens.age=0;}
   }else if(lens.phase==='slide'){
     const apparent=away?.65:1;
     body.vy=Math.min(180*rate*apparent,Math.max(0,body.vy)+240*rate*rate*apparent*dt);
@@ -121,11 +137,11 @@ function advanceLens(body:CollisionBody,width:number,height:number,dt:number,rat
  * Sweep-and-prune on X avoids a full pair search for sparse large walls.
  */
 export function advanceWallCollisions(
-  bodies: CollisionBody[], width: number, height: number, seconds: number, obstacle?:WallRect|null, mode:WallPhysicsMode='collide', speed=1, modifiers:Readonly<WallMotionModifiers>=DEFAULT_WALL_MOTION_MODIFIERS,
+  bodies: CollisionBody[], width: number, height: number, seconds: number, obstacle?:WallRect|null, mode:WallPhysicsMode='collide', speed=1, modifiers:Readonly<WallMotionModifiers>=DEFAULT_WALL_MOTION_MODIFIERS,forceSettings:Readonly<WallForceSettings>=DEFAULT_WALL_FORCE_SETTINGS,environment:Readonly<WallEnvironment>=DEFAULT_WALL_ENVIRONMENT,
 ): void {
   if (!(width > 0 && height > 0)) return;
   const dt = Number.isFinite(seconds) ? clamp(seconds, 0, 0.05) : 0;
-  const physical=mode!=='collide';
+  const physical=mode==='gravity';
   const rate=Number.isFinite(speed)?clamp(speed,.25,4):1;
   if(isWallLensMode(mode)){
     // Different depths are not a shared 2D collision plane. Lens decals
@@ -133,6 +149,8 @@ export function advanceWallCollisions(
     for(const body of bodies)advanceLens(body,width,height,dt,rate,mode,obstacle,mode==='custom'?modifiers:undefined);
     return;
   }
+  if(isPhysicalWallField(mode))applyWallForces(bodies,width,height,dt,rate,mode,normalizeWallForceSettings(forceSettings));
+  applyWallEnvironment(bodies,dt,rate,normalizeWallEnvironment(environment));
   const gravity=420*rate*rate;
   const settle=(body:CollisionBody, floor:boolean)=>{
     if(!physical)return;
@@ -183,7 +201,7 @@ export function advanceWallCollisions(
     bounds(body);avoid(body);
   }
 
-  const restitution=physical ? .35 : RESTITUTION;
+  const restitution=physical ? .35 : isPhysicalWallField(mode)?(mode==='cohesion'?.25:.65):RESTITUTION;
   // Two short passes settle most spawn overlaps without persistent impulses.
   for (let pass = 0; pass < 2; pass++) {
     const sorted = [...bodies].sort((a, b) => a.x - b.x);
@@ -252,6 +270,14 @@ export function createWallCollisions(root: HTMLElement, pool: ResizePool = creat
   let speed = 1;
   let mode:WallPhysicsMode='collide';
   let modifiers:Readonly<WallMotionModifiers>=DEFAULT_WALL_MOTION_MODIFIERS;
+  let forceSettings:Readonly<WallForceSettings>=DEFAULT_WALL_FORCE_SETTINGS;
+  let environment:Readonly<WallEnvironment>=DEFAULT_WALL_ENVIRONMENT;
+  let pendingShockwave:number|null=null;
+  const surfaceWarp=createWallSurfaceDeformation(root);
+  const optics=createDepthOptics();
+  const projectedHistory=new Map<HTMLElement,{x:number;y:number;width:number;height:number}>();
+  const clearOptics=(element:HTMLElement)=>{optics.clear(element);projectedHistory.delete(element);};
+  const syncWarp=()=>surfaceWarp.configure(enabled&&mode==='custom'&&!prefersReducedMotion(win)?modifiers.wallMotionMaterial:undefined,modifiers.wallSurfaceWarp??0);
   let zone:WallRect|null=null;
   let frame: number | undefined;
   let lastTime: number | undefined;
@@ -259,6 +285,8 @@ export function createWallCollisions(root: HTMLElement, pool: ResizePool = creat
     if (frame !== undefined) win?.cancelAnimationFrame?.(frame);
     frame = undefined;
     lastTime = undefined;
+    pendingShockwave=null;
+    projectedHistory.clear();
   };
   const launch=(id:string,body:CollisionBody)=>{
     resetLens(body);
@@ -268,13 +296,15 @@ export function createWallCollisions(root: HTMLElement, pool: ResizePool = creat
       body.lens={z:awayFromViewer(mode,modifiers)?0:-1,phase:'approach',age:0};
     }else if(mode==='gravity'){
       body.vx=v.vx*.6;body.vy=-Math.abs(v.vy)*.4;
-    }else Object.assign(body,v);
+    }else if(isPhysicalWallField(mode)){body.vx=v.vx*.25;body.vy=v.vy*.25;}
+    else Object.assign(body,v);
   };
   const reset = () => {
     for (const entry of entries.values()) {
       entry.element.style.translate = '';
       entry.element.style.scale = '';
       entry.element.style.zIndex = '';
+      surfaceWarp.clear(entry.element);clearOptics(entry.element);
       entry.ready = false;
       entry.geometryDirty = true;
       resetLens(entry.body);
@@ -321,7 +351,9 @@ export function createWallCollisions(root: HTMLElement, pool: ResizePool = creat
       if (entry.ready && entry.body.width > 0 && entry.body.height > 0 && entry.element.style.visibility!=='hidden') ready.push(entry);
     }
     const obstacle=projectWallSafeZone(zone,rootWidth,rootHeight);
-    advanceWallCollisions(ready.map(entry => entry.body), rootWidth, rootHeight, elapsed,obstacle,mode,speed,modifiers);
+    const bodies=ready.map(entry=>entry.body);
+    if(pendingShockwave!==null){applyWallShockwave(bodies,rootWidth,rootHeight,pendingShockwave,speed);pendingShockwave=null;}
+    advanceWallCollisions(bodies, rootWidth, rootHeight, elapsed,obstacle,mode,speed,modifiers,forceSettings,environment);
     for (const entry of ready) {
       const {body,element}=entry;
       let dx=body.x-entry.baseX,dy=body.y-entry.baseY;
@@ -332,6 +364,17 @@ export function createWallCollisions(root: HTMLElement, pool: ResizePool = creat
         element.style.scale=`${sx.toFixed(4)} ${sy.toFixed(4)}`;
         // Keep foreground decals below the standalone cue layer (z-index 12).
         element.style.zIndex=String(Math.round(10*(1+(body.lens?.z??-1))));
+        if(mode==='custom'&&(modifiers.wallDepthBlur||modifiers.wallDepthLight||modifiers.wallMotionBlur)&&body.lens){
+          const previous=projectedHistory.get(element);
+          const velocity=previous&&elapsed>0&&elapsed<.1?Math.hypot(rect.x+rect.width/2-previous.x-previous.width/2,rect.y+rect.height/2-previous.y-previous.height/2,(rect.width-previous.width)/2,(rect.height-previous.height)/2)/elapsed:0;
+          if(modifiers.wallMotionBlur)projectedHistory.set(element,rect);
+          else projectedHistory.delete(element);
+          optics.apply(element,body.lens.z,velocity,Math.sqrt(Math.max(0,sx*sy)),modifiers);
+        }else clearOptics(element);
+        if(mode==='custom'&&modifiers.wallSurfaceWarp&&body.lens){
+          const lens=body.lens,progress=awayFromViewer(mode,modifiers)?-lens.z:1+lens.z;
+          surfaceWarp.apply(element,surfaceDeformationLevel(modifiers.wallMotionMaterial,modifiers.wallSurfaceWarp,lens.phase==='approach',progress,lens.contactAge??lens.age));
+        }
       }
       element.style.translate = `${dx.toFixed(2)}px ${dy.toFixed(2)}px`;
     }
@@ -342,6 +385,7 @@ export function createWallCollisions(root: HTMLElement, pool: ResizePool = creat
     stop();
     if (prefersReducedMotion(win)) reset();
     else { rootDirty = true; schedule(); }
+    syncWarp();
   };
   const visibility = observeSurfaceVisibility(root.ownerDocument, () => { stop(); rootDirty = true; schedule(); });
   let stopPreference: (()=>void)|undefined;
@@ -368,6 +412,7 @@ export function createWallCollisions(root: HTMLElement, pool: ResizePool = creat
       const previous = entries.get(id);
       if (previous) {
         previous.stopResize?.();
+        surfaceWarp.clear(previous.element);clearOptics(previous.element);
         previous.element.style.translate = '';
         previous.element.style.scale = '';
         previous.element.style.zIndex = '';
@@ -389,6 +434,7 @@ export function createWallCollisions(root: HTMLElement, pool: ResizePool = creat
       entry.element.style.translate = '';
       entry.element.style.scale = '';
       entry.element.style.zIndex = '';
+      surfaceWarp.clear(entry.element);clearOptics(entry.element);
       entry.ready = false;
       entry.geometryDirty = true;
       if (!pool.available) rootDirty = true;
@@ -400,6 +446,7 @@ export function createWallCollisions(root: HTMLElement, pool: ResizePool = creat
       // Expiring visuals keep their last physical position until the separate
       // artwork exit completes. Moderation/removal clears the transform.
       if (!preserveExitPosition) {entry.element.style.translate = '';entry.element.style.scale = '';entry.element.style.zIndex = '';}
+      surfaceWarp.clear(entry.element);clearOptics(entry.element);
       entry.stopResize?.();
       entries.delete(id);
       if (!entries.size) stop();
@@ -414,22 +461,38 @@ export function createWallCollisions(root: HTMLElement, pool: ResizePool = creat
       }
       speed = next;
     },
+    setEnvironment(patch:Partial<WallEnvironment>){
+      if(disposed)return;environment=normalizeWallEnvironment({...environment,...patch});
+      if(!environment.wallRaidShockwave)pendingShockwave=null;
+    },
+    shockwave(strength=environment.wallShockwaveStrength){
+      if(!canRun()||isWallLensMode(mode)||pendingShockwave!==null)return false;
+      pendingShockwave=strength;schedule();return true;
+    },
+    setForceSettings(patch:Partial<WallForceSettings>){forceSettings=normalizeWallForceSettings({...forceSettings,...patch});},
     setModifiers(patch:Partial<WallMotionModifiers>){
       if(disposed)return;
       const next=normalizeWallMotionModifiers({...modifiers,...patch});
-      if(next.wallMotionPath===modifiers.wallMotionPath&&next.wallDepthDirection===modifiers.wallDepthDirection&&next.wallMotionMaterial===modifiers.wallMotionMaterial&&next.wallImpact===modifiers.wallImpact)return;
+      if(next.wallMotionPath===modifiers.wallMotionPath&&next.wallDepthDirection===modifiers.wallDepthDirection&&next.wallMotionMaterial===modifiers.wallMotionMaterial&&next.wallImpact===modifiers.wallImpact&&next.wallApproachMs===modifiers.wallApproachMs&&next.wallMotionEase===modifiers.wallMotionEase&&next.wallContactMs===modifiers.wallContactMs&&next.wallRest===modifiers.wallRest){
+        if(next.wallSurfaceWarp===modifiers.wallSurfaceWarp&&next.wallDepthBlur===modifiers.wallDepthBlur&&next.wallFocusPlane===modifiers.wallFocusPlane&&next.wallDepthLight===modifiers.wallDepthLight&&next.wallMotionBlur===modifiers.wallMotionBlur)return;
+        modifiers=next;syncWarp();
+        if(!next.wallDepthBlur&&!next.wallDepthLight&&!next.wallMotionBlur){optics.dispose();projectedHistory.clear();}
+        return;
+      }
       modifiers=next;
+      syncWarp();
       if(mode==='custom'){stop();reset();schedule();}
     },
     setMode(next:WallPhysicsMode){
       if(mode===next||disposed)return;
-      mode=next;stop();reset();
+      mode=next;stop();reset();syncWarp();
       for(const [id,entry] of entries){entry.needsLaunch=next!=='collide';if(next==='collide')launch(id,entry.body);}
       schedule();
     },
     setEnabled(next: boolean) {
       if (disposed || enabled === next) return;
       enabled = next;
+      syncWarp();
       stopPreference?.();
       stopPreference=next?subscribeReducedMotion(win,onPreferenceChange):undefined;
       stop();
@@ -450,6 +513,7 @@ export function createWallCollisions(root: HTMLElement, pool: ResizePool = creat
       reset();
       stopObserving();
       entries.clear();
+      surfaceWarp.dispose();optics.dispose();projectedHistory.clear();
       stopPreference?.();stopPreference=undefined;
     },
   };

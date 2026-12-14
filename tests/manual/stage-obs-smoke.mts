@@ -16,9 +16,11 @@ import {stageLiveURL} from '../../src/stage-live-layout';
 import {createPortableStage,renderPortableStage} from '../../src/portable-stage';
 import {DEFAULT_OPTIONS} from '../../src/options';
 import {build as bundleFixture} from 'esbuild';
+const mascotProbe=process.argv.includes('--mascots');
 const portableFast=process.argv.includes('--portable-fast');
 const portable=portableFast||process.argv.includes('--portable'),stress=process.argv.includes('--stress'),audio=process.argv.includes('--audio');
 assert.ok(!audio||!portable&&!stress,'Audio qualification is a separate managed-stage mode');
+assert.ok(!mascotProbe||!audio&&!stress&&!portable,'Mascot qualification uses the hosted stage');
 const stressViews=(process.env.OBS_STRESS_VIEWS??'wall,chat,avatars,events').split(',');
 const stressStyle=process.env.OBS_STRESS_STYLE??'baseline';
 const topology=process.env.OBS_STRESS_TOPOLOGY??'hosted';
@@ -46,7 +48,7 @@ const logPath=join(dir,'obs.log');
 let logFd:number|undefined;
 let obs:ChildProcess|undefined,host:Awaited<ReturnType<typeof createLiveServer>>|undefined;
 let emit:((event:ChatEvent)=>void)|undefined;
-const states:Array<{ready:boolean;row:boolean;retained:boolean;font:string;left:number;width:number;avatar:boolean;avatarShared:boolean;chatCue:string;avatarCue:string;wallCue:string;wallMounted:boolean;cueReady:boolean;ua:string;error?:string}>=[];
+const states:Array<{ready:boolean;row:boolean;retained:boolean;font:string;left:number;width:number;avatar:boolean;avatarShared:boolean;chatCue:string;avatarCue:string;wallCue:string;wallMounted:boolean;cueReady:boolean;ua:string;mascot?:string;mascotPixels?:number;avatarRetained?:boolean;error?:string}>=[];
 const probe=createServer(async(req,res)=>{
  res.setHeader('Access-Control-Allow-Origin','*');
  if(portable&&req.method==='GET'&&req.url?.startsWith('/events?')){
@@ -71,7 +73,7 @@ try{
  const stageFile=join(dir,'portable-stage.html');
  if(!portable)cpSync(resolve(import.meta.dirname,'../../dist-demo'),root,{recursive:true});
  const instrument=`<script>
- let firstRow,firstDoc,last='';
+ let firstRow,firstDoc,firstAvatar,last='';
  const send=state=>fetch('http://127.0.0.1:${addr.port}/probe',{method:'POST',body:JSON.stringify(state)}).catch(()=>{});
  window.addEventListener('error',e=>send({error:e.message}));
  setInterval(()=>{
@@ -83,6 +85,18 @@ try{
   const wall=document.querySelector('iframe[data-view=wall],.stage-layer-surface[data-view=wall]');
   const rect=chat?.getBoundingClientRect();
   const state={ready:!!root(chat),row:!!row,retained:!!row&&firstRow===row&&firstDoc===doc,font:row?doc.defaultView.getComputedStyle(row).fontSize:'',left:rect?.left??0,width:rect?.width??0,avatar:!!root(avatar),avatarShared:root(avatar)?.dataset.stageRelay==='shared',chatCue:root(chat)?.dataset.triggerEffect??'',avatarCue:root(avatar)?.dataset.triggerEffect??'',wallCue:root(wall)?.dataset.triggerEffect??'',wallMounted:!!wall,cueReady:[wall,chat,avatar].every(f=>root(f)?.dataset.cueTransport==='stage'),ua:navigator.userAgent};
+  ${mascotProbe?`const canvas=root(avatar)?.querySelector('canvas[data-avatar-scene]');
+  if(canvas&&canvas.width&&canvas.height){
+   firstAvatar??=canvas;
+   state.avatarRetained=firstAvatar===canvas;
+   state.mascot=canvas.dataset.avatarMascot;
+   const color={sprout:[184,107,75],'crt-buddy':[75,85,99],'lantern-spirit':[60,44,39]}[state.mascot];
+   if(color){
+    const d=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+    let count=0;for(let i=0;i<d.length;i+=4)if(d[i]===color[0]&&d[i+1]===color[1]&&d[i+2]===color[2]&&d[i+3]===255)count++;
+    state.mascotPixels=count;
+   }
+  }`:''}
   const json=JSON.stringify(state);if(json!==last){last=json;send(state);}
  },100);
  </script>`;
@@ -160,8 +174,8 @@ try{
  const target={name:'native-probe',format:'landscape'} as const;
  let revision:string|null=null;
  const post=(path:string,value:unknown)=>fetch(host!.address+'/'+path,{method:'POST',headers:{Origin:host!.address,'Content-Type':'application/json'},body:JSON.stringify(value)});
- async function publish(current:typeof layout,enabled:string[],font:number){
-  const result=await post('api/stage-layouts',{...target,expected:revision,geometry:{order:current.order,regions:current.regions},presentation:{enabled,appearance:{wall:'wallCueGroup=7&wallTriggers='+encodeURIComponent('raid -> spotlight 8s'),avatars:'avatarCueGroup=7',chat:'chatCueGroup=7&font='+font,events:audio?'eventSound=arcade&eventVolume=35&eventDuration=2&eventMotion=none&eventExit=none':''}}});
+ async function publish(current:typeof layout,enabled:string[],font:number,mascot='builtin'){
+  const result=await post('api/stage-layouts',{...target,expected:revision,geometry:{order:current.order,regions:current.regions},presentation:{enabled,appearance:{wall:'wallCueGroup=7&wallTriggers='+encodeURIComponent('raid -> spotlight 8s'),avatars:'avatarCueGroup=7&avatarMascot='+encodeURIComponent(mascot),chat:'chatCueGroup=7&font='+font,events:audio?'eventSound=arcade&eventVolume=35&eventDuration=2&eventMotion=none&eventExit=none':''}}});
   assert.equal(result.status,200);revision=(await result.json()).revision;
  }
  if(portable){
@@ -304,6 +318,20 @@ try{
  await until(()=>states.some(s=>s.retained&&s.font==='36px'&&s.left===256&&s.width===384&&s.avatar&&s.avatarShared),'native in-place geometry, appearance and membership');
  assert.equal(await clients(),1,'Three mounted native layers must share one relay socket');
  await until(()=>states.some(s=>s.cueReady),'native stage cue scope');
+ if(mascotProbe){
+  const mascotRow=parseTwitchIrcLine('@id=native-mascot-row;display-name=Fox;color=#123456;user-id=2 :fox!fox@fox.tmi.twitch.tv PRIVMSG #garden :Native mascot fixture');
+  emit!(normalizeTwitchIrcFrame(mascotRow!,{channel:'garden',fallbackId:'unused'})!);
+  const evidence:Record<string,number>={};
+  for(const mascot of ['sprout','crt-buddy','lantern-spirit']){
+   await publish(changed,['wall','chat','avatars'],36,mascot);
+   await until(()=>states.at(-1)?.mascot===mascot&&!!states.at(-1)?.mascotPixels&&states.at(-1)?.avatarRetained===true,'native mascot pixels '+mascot);
+   evidence[mascot]=states.at(-1)!.mascotPixels!;
+  }
+  await publish(changed,['wall','chat','avatars'],36);
+  await until(()=>states.at(-1)?.mascot==='builtin'&&states.at(-1)?.avatarRetained===true,'native original creature restoration');
+  console.log('PASS: native OBS/CEF mascot pixels and retained canvas',JSON.stringify(evidence));
+ }
+
  emit!({type:'raid',platform:'twitch',timestamp:Date.now(),channelName:'garden',user:{platform:'twitch',id:'native-cue',username:'native-cue'},data:{count:23}});
  await until(()=>states.some(s=>s.wallCue==='spotlight'&&s.chatCue==='spotlight'&&s.avatarCue==='confetti'),'native coordinated raid');
  await publish(changed,['chat','avatars'],36);

@@ -94,7 +94,7 @@ describe('optional motion across overlay surfaces',()=>{
     expect(css).toContain('.option-section[open] .option-row { animation: none !important; }');
   });
   it('ships matching CSS keyframes and reduced-motion fallbacks rather than inert options',()=>{
-    const chatCss=readFileSync('src/chat-motion.css','utf8');
+    const chatCss=readFileSync('src/chat-motion.css','utf8')+readFileSync('src/shared-visual-motion.css','utf8');
     const wallCss=readFileSync('src/wall-motion.css','utf8');
     const eventCss=readFileSync('src/events.css','utf8');
     for(const name of ['unfurl','soft-land']){

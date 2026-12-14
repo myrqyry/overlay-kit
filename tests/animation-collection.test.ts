@@ -35,7 +35,7 @@ it('keeps full-card motion, letter motion and wall paths independent and cleans 
    const row=a.querySelector<HTMLElement>('.overlay-chat-message')!,item=b.querySelector<HTMLElement>('[data-wall-item]')!,visual=item.querySelector<HTMLElement>('.overlay-wall-visual')!;
    expect(row.dataset.enter).toBe(enter[i]);expect(row.dataset.letterEnter).toBe('domino');expect(item.dataset.motion).toBe(paths[i]);expect(visual.dataset.wallEnter).toBe(enter[i]);
    vi.advanceTimersByTime(100);
-   for(const [element,name] of [[row,'chat-out-'+exit[i]],[visual,'wall-out-'+exit[i]]] as const){
+   for(const [element,name] of [[row,'chat-out-'+exit[i]],[visual,'chat-out-'+exit[i]]] as const){
     const completed=new Event('animationend',{bubbles:true});Object.defineProperty(completed,'animationName',{value:name});element.dispatchEvent(completed);
    }
    expect(a.childElementCount).toBe(0);expect(b.childElementCount).toBe(0);

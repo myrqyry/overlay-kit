@@ -40,3 +40,10 @@ it('built-in kits leave nonappearance fields unchanged and round-trip backups',(
  expect(parseEditorBackup(JSON.parse(JSON.stringify(backup))).lookKits).toEqual(saved);
  expect(parseEditorBackup(createEditorBackup(initial,{wall:{},chat:{},avatars:{},events:{}},'wall')).lookKits).toBeUndefined();
 });
+
+it('includes the expanded catalog without changing existing kit identities',()=>{
+ expect(BUILTIN_LOOK_KITS).toHaveLength(16);
+ expect(new Set(BUILTIN_LOOK_KITS.map(kit=>kit.name)).size).toBe(16);
+ expect(BUILTIN_LOOK_KITS[0].name).toBe('Paper Garden');
+ expect(restoreLookKits(BUILTIN_LOOK_KITS)).toEqual(BUILTIN_LOOK_KITS);
+});

@@ -63,15 +63,30 @@ Use the control room to generate a complete source URL; the tables describe appe
 | Motion path | `motion` | `float` | `still`, `float`, `bounce`, `burst`, `orbit`, `sway`, `flutter`, `collide`, `figure-eight`, `pendulum`, `zigzag`, `gravity`, `fling-stick`, `fling-away`, `custom` | Physical paths rebound, fall or fly toward or away from the camera; Burst is a one-shot motion. |
 | Motion speed | `speed` | `1` | 0.25–4 ×; step 0.05 | Multiplier for the selected path. |
 | Travel distance | `distance` | `24` | 0–160 px; step 1 | Travel range for the looping paths; physical paths use speed instead. Hidden in Custom depth motion. |
-| Trajectory | `wallMotionPath` | `corkscrew` | `straight`, `corkscrew` | Custom depth motion only. Straight travel or a tapered two-turn helix. |
+| Trajectory | `wallMotionPath` | `corkscrew` | `straight`, `corkscrew`, `arc`, `zigzag` | Custom depth motion only. Straight travel, a tapered two-turn helix, arc or zigzag. |
 | Depth direction | `wallDepthDirection` | `toward` | `toward`, `away` | Custom depth motion only. Choose foreground or distant impact plane. |
-| Motion material | `wallMotionMaterial` | `rubber` | `rigid`, `rubber` | Custom depth motion only. Rubber adds elastic deformation independently of artwork style. |
+| Motion material | `wallMotionMaterial` | `rubber` | `rigid`, `rubber`, `gelatin`, `clay`, `paper` | Custom depth motion only. Changes deformation and rebound, independently of artwork style. |
+| Depth of field | `wallDepthBlur` | `0` | 0–100%; step 5 | Softens artwork outside the focal plane in Custom depth. |
+| Focus plane | `wallFocusPlane` | `100` | 0–100%; step 5 | 0 is distant, 100 is the foreground lens. |
+| Depth lighting | `wallDepthLight` | `0` | 0–100%; step 5 | Distant dimming and desaturation; foreground brightening. |
+| Motion softness | `wallMotionBlur` | `0` | 0–100%; step 5 | Approximate isotropic blur from projected translation and size changes. |
+| Surface deformation | `wallSurfaceWarp` | `0` | 0–100%; step 5 | Optional phase-driven image displacement for Gelatin, Clay and Crumpled Paper in Custom depth; 24 active filters maximum. |
 | Impact behavior | `wallImpact` | `stick` | `stick`, `bounce` | Custom depth motion only. Hold and slide, or damped depth rebounds and settle. |
+| Travel duration | `wallApproachMs` | `0` | 0–3000 ms; step 50 | Custom depth only; 0 is automatic. |
+| Travel pacing | `wallMotionEase` | `linear` | `linear`, `accelerate`, `decelerate`, `smooth` | Custom depth only. |
+| Contact duration | `wallContactMs` | `360` | 0–2000 ms; step 20 | Custom depth Stick contact hold. |
+| After impact | `wallRest` | `auto` | `auto`, `adhere`, `slide` | Custom depth only; rest independently of impact type. |
 | Emote entrance | `wallEnter` | `none` | `none`, `fade`, `pop`, `drop`, `slide`, `spin`, `unfurl`, `spring`, `echo-print`, `impact`, `assemble`, `comet`, `color-bloom`, `prism-reveal`, `pigment-wash`, `blur-focus`, `curtain-wipe`, `glitch-split`, `dissolve`, `split-flap`, `fold-collapse`, `iris-open`, `diagonal-reveal`, `rubber-stamp` | How artwork appears, independently of ongoing movement. |
 | Entrance duration | `wallEnterMs` | `340` | 100–1500 ms; step 20 | Time for each emote to appear. |
 | Emote exit | `wallExit` | `none` | `none`, `fade`, `shrink`, `drift`, `sink`, `spin`, `lift`, `tumble`, `flip`, `spring`, `shatter`, `vortex`, `fold-away`, `color-drain`, `prism-dissolve`, `afterglow`, `blur-out`, `curtain-close`, `glitch-split`, `dissolve`, `split-flap`, `fold-collapse`, `iris-close`, `diagonal-wipe`, `rubber-peel` | How emotes disappear on natural expiry; moderation remains immediate. |
 | Exit duration | `wallExitMs` | `260` | 100–1500 ms; step 20 | Time before expired artwork is detached. |
-| Interactive field | `wallField` | `none` | `none`, `constellation`, `recursion` | Constellation connects emotes; Recursive trails creates flying, spinning emotes with image feedback. Either replaces the individual looping motion. |
+| Interactive field | `wallField` | `none` | `none`, `constellation`, `recursion`, `magnetic`, `repel`, `vortex`, `cohesion` | Replaces individual motion with links, feedback trails or physical interactions. |
+| Field strength | `wallFieldStrength` | `1` | 0.25–3×; step 0.05 | Physical fields only; scales force. |
+| Neighbor radius | `wallFieldRadius` | `240` | 60–600 px; step 10 | Physical fields only; local interaction distance. |
+| Wind | `wallWind` | `0` | −400–400 px/s²; step 20 | Horizontal acceleration in shared-plane physics. |
+| Extra gravity | `wallGravity` | `0` | −600–600 px/s²; step 20 | Additional vertical acceleration; negative lifts. |
+| Raid shockwave | `wallRaidShockwave` | `0` | 0 / 1 | Opt-in radial impulse on normalized live raids; replay ignored. |
+| Shockwave strength | `wallShockwaveStrength` | `1` | 0.25–2×; step 0.05 | Impulse multiplier; visible when Raid shockwave is enabled. |
 | Emote chorus reactions | `chorus` | `0` | 0 / 1 | Opt-in: when 3 different chatters send the same emote within 8 seconds, add up to 6 extra copies. Cooldown and moderation apply. |
 
 ### Recursive trails

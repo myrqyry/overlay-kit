@@ -17,7 +17,9 @@ Mix supported live chat sources, design independent Emote Wall, Chat, Avatars an
 Turn chat activity into a moving layer of emotes, with separate controls for how artwork looks, moves, enters and leaves.
 
 - Float, bounce, orbit, sway, flutter, burst or collide; tune speed, size, density and lifetime.
-- **Physical depth motion:** Gravity & bounce, Fling & stick toward or away from the viewer, or Custom depth motion with independent Straight/Corkscrew trajectory, Toward/Away direction, Rigid/Rubber motion material and Stick/Bounce impact. The custom starting combination is Corkscrew, Toward, Rubber, Stick at 1× speed. Artwork styling stays independent.
+- **Physical depth motion:** Gravity & bounce, Fling & stick toward or away from the viewer, or Custom depth motion with independent Straight/Corkscrew/Arc/Zigzag trajectory, Toward/Away direction, Rigid/Rubber/Gelatin/Clay/Crumpled Paper motion material, travel pacing and duration, Stick/Bounce impact, contact hold and resting behavior. Seven motion-only recipes are editable starting points. Optional phase-driven surface deformation adds ripples and crumple-like artwork distortion to Gelatin, Clay and Paper. Optional depth of field, focus plane, depth lighting and motion softness give Custom depth motion a cinematic appearance. The custom starting combination is Corkscrew, Toward, Rubber, Stick at 1× speed. Artwork styling stays independent.
+- **Interactive physical fields:** magnetic attraction, repulsion, clockwise vortex and liquid-like cohesion let emotes interact through the shared collision simulation; adjust strength and neighbor radius in Movement.
+- **Environmental forces:** signed wind and extra gravity layer over shared-plane physics; an optional raid shockwave scatters existing emotes with a bounded radial impulse.
 - **Recursive trails:** flying, spinning emotes leave winding feedback trails made from their actual images. Choose the field in Movement and tune its dedicated controls; no additional OBS plugin needed.
 - Mix independent materials, color treatments and edge finishes: cut paper, ink wash, holo foil and more.
 - Render stacked and zero-width emotes, supported FFZ modifiers, native platform emotes and optional Unicode emoji.
@@ -402,6 +404,8 @@ Refresh broadcaster authorization in Accounts to grant read-only poll, predictio
 Chat and Wall trigger rules can select an exact reward ID: `reward-redemption:REWARD-ID -> confetti 5s`. Exact case-sensitive selectors win over the generic redemption rule. Use Load rewards to choose from the local relay’s authorized Twitch catalog or observed Kick reward IDs. In browser-direct mode the editor learns Kick reward IDs from live redemptions while the source is connected, without a relay. Observed entries are session-local, not a complete catalog; manual exact IDs still work.
 
 ### Shared Event appearance and motion
+
+Chat, Wall, Events alerts and persistent widgets share a canonical bank of nine entrances and eight exits, including color transitions, iris/diagonal reveals, rubber stamp/peel, wave and twist. Each view keeps its own timing and lifecycle.
 
 Events Appearance and per-type/tier overrides now offer Chat Paper, Phosphor, Cut Paper, Ink Wash and Holo Foil alongside the original event appearances. The actual Chat style rules and Wall material registry/resources are shared; Wall filters operate on the card's decorative backing, not its text. Existing event styles and defaults are unchanged. Compatible Chat/Wall one-shot keyframes are selectable in the alert entrance and exit lists. Persistent widget appearance, entrance, completion exit and durations are independently configurable in Events Presentation; progress snapshots do not replay arrival animations. Widget exits run inside the existing five-second completion hold. Continuous wall movement, collision, emote-fragment cinematics and per-letter chat animations are not applied to persistent data cards.
 
@@ -830,3 +834,9 @@ The production wall browser test supplies an APNG fixture through an
 approved CDN URL, verifies actual retained pixels, reuse and zero local
 cache requests. Real provider CORS, GIF/WebP runtime conversion, native
 OBS CEF and performance under live traffic are not yet qualified.
+
+### Curated Studio presets
+
+Open Overlay presets for 23 curated configurations across Chat, Emote Wall, Avatars and Events. Loading one replaces the selected overlay settings while retaining ignored usernames and the local speech voice. Trigger rules, alert overrides and event copy also have explicit replace-with-recipe controls. Use Composite → Look Kits for 16 coordinated visual looks or Arrange → Compositions for nine dual-format layouts. The optional Studio Showcase backup can be downloaded in the presets dialog; export your own settings before importing it, because a full backup replaces saved settings. The three shipped pixel mascots are available under Avatars → Behavior.
+
+Maintainers can regenerate the checked-in showcase with `pnpm exec tsx scripts/generate-studio-showcase.mts`. The built Studio integration is exercised with `pnpm exec tsx tests/manual/curated-presets-smoke.mts` (local Chromium and Playwright required).
