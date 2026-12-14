@@ -1,9 +1,10 @@
+import type {AuditionControl} from './command-tester';
 import {supportsTriggerArtwork} from '../src/wall-spectacles';
 import {COLORWAY_CHOICES} from '../src/colorway';
 import {VISUAL_EVENTS,visualEffects,VISUAL_SOUNDS,hasThreshold,newVisualRule,draftFromRule,readVisualRules,visualRuleLine,changeVisualRules,type VisualRuleDraft} from '../src/visual-trigger-editor';
 import {parseTriggerRules,rulePriority,MAX_TRIGGER_COOLDOWN_SECONDS,type TriggerView} from '../src/overlay-triggers';
 import {writeOptions,type OverlayOptions} from '../src/options';
-export function createVisualTriggerEditor(raw:HTMLTextAreaElement,changed:()=>void,settings:()=>OverlayOptions,options:{view?:TriggerView;prefix?:string;onApply?:()=>void}={}){
+export function createVisualTriggerEditor(raw:HTMLTextAreaElement,changed:()=>void,settings:()=>OverlayOptions,options:{view?:TriggerView;prefix?:string;onApply?:()=>void;audition?:AuditionControl}={}){
  const view=options.view??'wall',prefix=options.prefix??'visual-rule-',title=view==='chat'?'Chat':'Wall';
  const element=document.createElement('section');element.className='visual-trigger-editor';
  const control=<T extends HTMLElement>(tag:string,id:string)=>{const el=document.createElement(tag) as T;el.id=prefix+id;return el;};
@@ -29,10 +30,11 @@ export function createVisualTriggerEditor(raw:HTMLTextAreaElement,changed:()=>vo
  const preview=document.createElement('div');preview.className='visual-rule-preview';preview.hidden=true;
  const previewNote=document.createElement('small');previewNote.textContent='Synthetic '+title+' preview · silent · no live connection';
  const mount=document.createElement('div');mount.className='visual-rule-preview-mount';preview.append(previewNote,mount);
- element.append(top,fields,report,actions,preview);
+ element.append(top,fields,report,actions);if(!options.audition)element.append(preview);
  let index:number|null=null,baseline='',dirty=false,syncedText:string|undefined;
  const draft=():VisualRuleDraft=>({event:event.value,identifier:identifier.value,effect:effect.value,palette:palette.value,access:access.value,duration:duration.value,threshold:threshold.value,cooldown:cooldown.value,sound:sound.value,art:art.checked});
- const stopPreview=()=>{mount.replaceChildren();preview.hidden=true;};
+ let auditioning=false;
+ const stopPreview=()=>{if(auditioning)options.audition?.('stop');auditioning=false;mount.replaceChildren();preview.hidden=true;};
  function update(){
   const d=draft(),valid=visualRuleLine(d,view),parsed=parseTriggerRules(raw.value,view),plan=changeVisualRules(raw.value,index,d,view);
   idField.hidden=d.event!=='command'&&d.event!=='reward-redemption';identifier.placeholder=d.event==='command'?'hype':'Optional specific reward ID';
@@ -70,7 +72,9 @@ export function createVisualTriggerEditor(raw:HTMLTextAreaElement,changed:()=>vo
  save.addEventListener('click',()=>applyRule(draft()));remove.addEventListener('click',()=>applyRule(null));
  test.addEventListener('click',()=>{
   const result=visualRuleLine(draft(),view);if(!result.line)return;
-  stopPreview();const rule=parseTriggerRules(result.line,view).rules[0]!;
+  stopPreview();
+  if(options.audition){auditioning=options.audition('play',result.line);return;}
+  const rule=parseTriggerRules(result.line,view).rules[0]!;
   const params=new URLSearchParams(writeOptions({...settings(),[view==='wall'?'wallTriggerRules':'chatTriggerRules']:result.line,[view==='wall'?'wallCueGroup':'chatCueGroup']:0},view));
   params.set('preview','1');params.set('live','0');params.set('rulePreview','1');
   const frame=document.createElement('iframe');frame.id=prefix+'preview-frame';frame.title='Synthetic '+title+' effect preview';frame.referrerPolicy='no-referrer';

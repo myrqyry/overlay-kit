@@ -224,10 +224,31 @@ const applyTriggerAppearance=(cue:TriggerCue|null)=>{
 };
 const triggerPresentation=triggerView?createTriggerPresentation(root):null;
 let triggerAudio:EventChimes|undefined,localMuted=false;
+// Audition rules have independent authorization, cooldown and lifetime state,
+// but share the one existing canvas presentation and appearance lifecycle.
+let normalCue:TriggerCue|null=null,normalDeadline=0,auditionCue:TriggerCue|null=null;
+let auditionOwner:string|null=null;
+let auditionDirector:ReturnType<typeof createTriggerDirector>|null=null;
+const renderTriggerCue=(restoring=false)=>{
+  const cue=auditionCue??(restoring&&normalCue?normalDeadline>Date.now()?{...normalCue,durationMs:Math.max(1,normalDeadline-Date.now())}:null:normalCue);
+  applyTriggerAppearance(cue);triggerPresentation?.show(cue);
+};
+const stopAudition=(owner?:string)=>{
+  if(owner!==undefined&&owner!==auditionOwner)return;
+  const director=auditionDirector;auditionDirector=null;auditionOwner=null;
+  const wasActive=!!auditionCue;auditionCue=null;director?.dispose();
+  if(wasActive)renderTriggerCue(true);
+};
 const triggerDirector=triggerView
   ?createTriggerDirector(triggerView,
     triggerView==='chat'?options.chatTriggerRules:options.wallTriggerRules,
-    {onChange:cue=>{if(!cue)triggerAudio?.stop();applyTriggerAppearance(cue);triggerPresentation?.show(cue);}}):null;
+    {onChange:cue=>{
+      normalCue=cue;normalDeadline=cue?Date.now()+cue.durationMs:0;
+      if(!cue)triggerAudio?.stop();
+      // Real activity wins over a test. Stopping a test never clears real rules.
+      if(cue&&auditionDirector){stopAudition();return;}
+      if(!auditionCue)renderTriggerCue();
+    }}):null;
 
 // Choreography has a distinct channel and a single configured publisher.
 const cueView=(view==='wall'||view==='chat'||view==='avatars'||view==='events')?view:null;
@@ -632,22 +653,22 @@ if(!managed)window.addEventListener('message',onSimulatedChat);
 // Explicitly synthetic manual trigger tests are accepted only from the owning
 // same-origin control-room iframe, never from outside websites or live chat.
 let syntheticTriggerId=0;
-const testTrigger=(type:unknown,key:unknown,argument?:unknown)=>{
-  if(!triggerDirector||(type!=='command'&&type!=='event')||typeof key!=='string')return;
-  const configured=parseTriggerRules(triggerView==='chat'?options.chatTriggerRules:options.wallTriggerRules,
+const testTrigger=(type:unknown,key:unknown,argument?:unknown,director=triggerDirector,ruleText?:string)=>{
+  if(!director||(type!=='command'&&type!=='event')||typeof key!=='string')return;
+  const configured=parseTriggerRules(ruleText??(triggerView==='chat'?options.chatTriggerRules:options.wallTriggerRules),
     triggerView==='chat'?'chat':'wall').rules;
   const selected=configured.find(rule=>rule.kind===type&&(rule.key===key||rule.key==='chorus'&&key==='chorus:'+rule.minCount));if(!selected)return;
   const id='synthetic-trigger-'+(++syntheticTriggerId);
   if(selected.key==='chorus'){
     const message={...sampleMessage(0),id,sourceId:'preview:chorus'};
     const part=message.parts.find(p=>p.type==='emote');
-    if(part?.type==='emote')triggerDirector.receiveChorus({message,art:{...part.emote,url:new URL(part.emote.url,location.href).href},participants:selected.minCount!,thresholds:[selected.minCount!]},options[emoteSafetyKey]);
+    if(part?.type==='emote')director.receiveChorus({message,art:{...part.emote,url:new URL(part.emote.url,location.href).href},participants:selected.minCount!,thresholds:[selected.minCount!]},options[emoteSafetyKey]);
     return;
   }
   if(type==='command'){
     const lettering=preview&&selected.effect==='text'&&argument!==undefined?normalizeFormationText(argument):undefined;
     if(preview&&selected.effect==='text'&&argument!==undefined&&!lettering)return;
-    triggerDirector.receiveMessage({
+    director.receiveMessage({
       id,timestamp:Date.now(),sourceId:'preview:trigger',
       user:{name:preview&&selected.access==='broadcaster'?'Preview broadcaster':'Preview moderator',username:'preview_mod',roles:preview&&selected.access==='broadcaster'?['broadcaster']:['moderator'],badges:[]},
       parts:[{type:'text',text:key+(lettering?' '+lettering:'')},...(selected.emoteParticles?sampleMessage(0).parts.flatMap(p=>p.type==='emote'?[{...p,emote:{...p.emote,url:new URL(p.emote.url,location.href).href}}]:[]):[])],
@@ -657,17 +678,37 @@ const testTrigger=(type:unknown,key:unknown,argument?:unknown)=>{
   const sample=sampleSocialSignal(syntheticTriggerId);
   const count=selected.minCount??(configured.some(r=>r.key===key&&r.minCount!==undefined)?0:42);
   const activity=sampleTikTokAudience(key,count,id);
-  if(activity){triggerDirector.receiveSignal(activity);return;}
+  if(activity){director.receiveSignal(activity);return;}
   const rewardKey=key.startsWith('reward-redemption:')?key.slice('reward-redemption:'.length):undefined;
-  triggerDirector.receiveSignal({...sample,
+  director.receiveSignal({...sample,
     ...(rewardKey?{reward:{id:rewardKey}}:{}),
     event:{...sample.event,id,type:(rewardKey?'reward-redemption':key) as typeof sample.event.type},
     ...(key==='cheer'?{measurements:{bits:count}}:key==='raid'||key==='gift-subscription'?{measurements:{count}}:key==='donation'&&selected.minCount!==undefined?{kickGift:{amount:count}}:{}),
     source:{...sample.source,...(key==='donation'&&selected.minCount!==undefined?{platform:'kick' as const}:{}),origin:'test'}});
 };
 const onPreviewTrigger=(event:MessageEvent)=>{
- if(!preview||event.source!==window.parent||event.origin!==location.origin||event.data?.type!=='overlay-kit-trigger-preview')return;
- testTrigger(event.data.kind,event.data.key,event.data.argument);
+ if(!preview||event.source!==window.parent||event.origin!==location.origin)return;
+ const data=event.data;
+ if(data?.type==='overlay-kit-trigger-preview'){testTrigger(data.kind,data.key,data.argument);return;}
+ if(data?.type!=='overlay-kit-trigger-audition'||!triggerView||isolatedRulePreview||!['command-tester','visual-builder'].includes(data.owner))return;
+ if(data.action==='stop'){stopAudition(data.owner);return;}
+ if(data.action!=='play'||typeof data.line!=='string')return;
+ const parsed=parseTriggerRules(data.line,triggerView);
+ if(parsed.errors.length||parsed.rules.length!==1)return;
+ const rule=parsed.rules[0]!;
+ if(data.owner==='command-tester'&&rule.kind!=='command')return;
+ if(rule.effect==='text'&&data.argument!==undefined&&!normalizeFormationText(data.argument))return;
+ stopAudition();
+ auditionOwner=data.owner;
+ const director=createTriggerDirector(triggerView,data.line,{onChange:cue=>{
+   if(auditionDirector!==director)return;
+   auditionCue=cue;
+   if(!cue){auditionDirector=null;auditionOwner=null;director.dispose();}
+   renderTriggerCue(!cue);
+ }});
+ auditionDirector=director;
+ testTrigger(rule.kind,rule.key==='chorus'?'chorus:'+rule.minCount:rule.key,data.argument,director,data.line);
+ if(!director.active())stopAudition();
 };
 if(!managed)window.addEventListener('message',onPreviewTrigger);
 const onRehearsalPacket=(event:MessageEvent)=>{
@@ -709,7 +750,7 @@ const dispose=()=>{
   window.removeEventListener('message',onParentPacket);
   hostedFeeds?.dispose();window.removeEventListener('message',onPreviewSources);
   for(const feed of liveFeeds)feed.dispose(); bridge?.dispose();
-  cueBus?.dispose();followerPresentation?.dispose();triggerDirector?.dispose();triggerPresentation?.dispose();triggerAudio?.dispose();
+  stopAudition();cueBus?.dispose();followerPresentation?.dispose();triggerDirector?.dispose();triggerPresentation?.dispose();triggerAudio?.dispose();
   window.removeEventListener('pointerdown',unlockEventAudio,true);window.removeEventListener('keydown',unlockEventAudio,true);
   actionSubscription?.dispose();sourceProfile?.dispose();
   consumer?.dispose();atlasPlayback?.dispose(); eventOverlay?.dispose();hypeWidget?.dispose();engagementWidget?.dispose();pinWidget?.dispose();streamWidget?.dispose();milestoneWidget?.dispose();widgetMaterial?.dispose();widgetHost?.remove();paletteHandle.dispose();

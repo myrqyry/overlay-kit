@@ -29,7 +29,7 @@ try{
     return node;
    }
   };
-  localStorage.setItem('myrqyry-overlay-kit-preview-enabled-v1',JSON.stringify({wall:true,chat:false,avatars:false,events:false}));
+  localStorage.setItem('myrqyry-overlay-kit-preview-enabled-v1',JSON.stringify({wall:true,chat:true,avatars:false,events:false}));
  });
  const base=server.resolvedUrls.local[0];
  const rules='cheer >= 500 -> confetti cd:20s sound:arcade 2s\n!hype -> pulse @vip sound:marimba 2s';
@@ -86,14 +86,16 @@ try{
  await studio.locator('#chat-rule-access').selectOption('subs');
  await studio.locator('#chat-rule-cooldown').fill('600');
  await studio.locator('#chat-rule-sound').selectOption('fanfare');
+ await studio.locator('#chat-preview[data-preview-ready=true]').waitFor();
  await studio.locator('#chat-rule-test').click();
- const chatAudition=studio.frameLocator('#chat-rule-preview-frame');
+ const chatAudition=studio.frameLocator('#chat-preview');
  await chatAudition.locator('#overlay-root[data-trigger-effect=morph]').waitFor();
  assert.equal(await chatAudition.locator('body').evaluate(()=>window.soundProbe.length),0);
  await studio.locator('#chat-rule-save').click();
  const chatLink=new URL(await studio.locator('#chat-url').evaluate(e=>e.href));
  assert.equal(chatLink.searchParams.get('chatTriggers'),'!paper -> style:paper @subs cd:600s sound:fanfare 6s');
  assert.equal(await studio.locator('#chat-rule-preview-frame').count(),0);
+ await chatAudition.locator('#overlay-root[data-trigger-effect=morph]').waitFor({state:'detached'});
  assert.deepEqual(errors,[]);
  console.log('PASS: Chat visual rule builder, invalid draft retained, source URL round trip and silent style audition');
  console.log({belowThresholdRejected:true,standaloneSoundCount:await count(wall),coordinatedWallSilent:true,eventsOwnedCommandSound:await count(events)-before,vipGate:true,customCooldown:true,studioThresholdPreview:true,previewSilent:true,urlRoundTrip:true});

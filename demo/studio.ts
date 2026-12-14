@@ -1091,9 +1091,19 @@ for (const def of OPTION_DEFINITIONS) {
     const report=document.createElement('small');report.className='trigger-rules-report';
     const builder=document.createElement('details');builder.className='inspector-rule-builder';
     const summary=document.createElement('summary');summary.textContent='Visual rule builder';builder.append(summary);
-    const visual=createVisualTriggerEditor(rulesField,()=>{},()=>resolvedPalette(current[target],target),{view:target,prefix:target+'-rule-',onApply:()=>rulesField.dispatchEvent(new Event('change',{bubbles:true}))});
+    const sendAudition=(owner:string,action:'play'|'stop',line?:string,argument?:string)=>{
+      const frame=previewFrames[target];
+      if(!enabledPreviews[target]||frame.dataset.previewReady!=='true'){
+        if(action==='play')notify('Enable the '+target+' preview before testing a command.');
+        return false;
+      }
+      frame.contentWindow?.postMessage({type:'overlay-kit-trigger-audition',owner,action,line,argument},location.origin);
+      if(action==='play')setMobilePanel('preview');
+      return true;
+    };
+    const visual=createVisualTriggerEditor(rulesField,()=>{},()=>resolvedPalette(current[target],target),{view:target,prefix:target+'-rule-',onApply:()=>rulesField.dispatchEvent(new Event('change',{bubbles:true})),audition:(action,line,argument)=>sendAudition('visual-builder',action,line,argument)});
     builder.append(visual.element);builder.addEventListener('toggle',()=>{if(!builder.open)visual.stopPreview();});
-    const commandTester=createCommandTester(target,()=>resolvedPalette(current[target],target));
+    const commandTester=createCommandTester(target,(action,line,argument)=>sendAudition('command-tester',action,line,argument));
     const stopRulePreviews=()=>{visual.stopPreview();commandTester.stopPreview();};
     rulePreviewStops.set(def.key,stopRulePreviews);
     section.addEventListener('toggle',()=>{if(!section!.open)stopRulePreviews();});
