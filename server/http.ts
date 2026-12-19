@@ -292,6 +292,13 @@ export async function createLiveServer(options:LiveServerOptions = {}) {
       sendJson(res,snapshot?200:503,snapshot??{error:'System media unavailable'});
       return;
     }
+    if(path==='/api/targets'){
+      if(!actions){reject(res,404);return;}
+      const host=req.headers.host,loopbackProxy=publicOrigin&&new URL(publicOrigin).hostname==='127.0.0.1'?publicOrigin:undefined;
+      if((host!==new URL(address).host&&(!loopbackProxy||host!==new URL(loopbackProxy).host))||(origin&&origin!==address&&origin!==loopbackProxy)){reject(res,403);return;}
+      if(req.method!=='GET'){reject(res,405);return;}
+      sendJson(res,200,{targets:actions.listTargets()});return;
+    }
     if(path==='/api/actions'||path==='/api/actions/stream'){
       if(!actions){reject(res,404);return;}
       const host=req.headers.host,loopbackProxy=publicOrigin&&new URL(publicOrigin).hostname==='127.0.0.1'?publicOrigin:undefined;

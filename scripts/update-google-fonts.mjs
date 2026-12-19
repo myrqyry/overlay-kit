@@ -19,10 +19,12 @@ for(const item of catalog.familyMetadataList){
  if(typeof item.family!=='string'||!fontNames.test(item.family))continue;
  const category=typeof item.category==='string' ? item.category : 'Other';
  const popularity=Number.isFinite(item.popularity) ? item.popularity : 100_000;
- fontMap.set(item.family,{family:item.family,category,popularity});
+ const subsets=Array.isArray(item.subsets) ? [...new Set(item.subsets.filter(s=>typeof s==='string'&&s.trim()).map(s=>s.trim()))].sort() : [];
+ const weights=item.fonts&&typeof item.fonts==='object' ? [...new Set(Object.keys(item.fonts).map(k=>Number.parseInt(k,10)).filter(w=>Number.isFinite(w)&&w>=100&&w<=900))].sort((a,b)=>a-b) : [];
+ fontMap.set(item.family,{family:item.family,category,popularity,...(subsets.length?{subsets}:{}),...(weights.length?{weights}:{})});
 }
 if(fontMap.size<1000)throw Error('Catalog contained too few valid names');
 const fonts=[...fontMap.values()].sort((a,b)=>a.popularity-b.popularity || a.family.localeCompare(b.family));
-const result={source:url,updated:new Date().toISOString().slice(0,10),fonts:fonts.map(({family,category})=>({family,category}))};
+const result={source:url,updated:new Date().toISOString().slice(0,10),fonts:fonts.map(({family,category,subsets,weights})=>({family,category,...(subsets?.length?{subsets}:{}),...(weights?.length?{weights}:{})}))};
 await writeFile('public/google-fonts.json',JSON.stringify(result)+'\n');
 console.log('Google Fonts families saved: '+fonts.length);

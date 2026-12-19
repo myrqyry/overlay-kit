@@ -40,6 +40,8 @@ curl --fail-with-body -sS http://127.0.0.1:5219/api/actions \
 
 Example trigger request: `{"view":"wall","target":"main","action":"test-command","key":"!hype"}`. The source uses the existing configured rule, permission fixture, threshold and cooldown; missing rules produce no cue. Tests are silent. No arbitrary script, raw provider event, arbitrary audio URL or OBS RPC is accepted.
 
+With local actions enabled, `GET /api/targets` returns the currently connected targets as a read-only snapshot (`{"targets":[...]}`). Each entry reports `view`, `target`, `connections`, `connectedAt` (earliest active stream timestamp), mirrored `paused` and `muted` booleans, `lastAction`, and `lastActionAt`. The flags mirror `pause`/`resume`/`mute`/`unmute` actions sent through this protocol since a stream connected; they do not read source settings, OBS scene holds or actual playback state and are not execution acknowledgement. A target disappears when its last action stream closes. The route requires the same loopback Host/Origin guards, accepts only GET, and returns 404 when local actions are disabled.
+
 The response `{"delivered":1}` means the server wrote the command to one matching connected stream, not that the browser executed it. No subscribers returns 409; disabled integration 404; invalid request 400; disallowed host/origin/headers 403; rate limit 429. Commands are not persisted, queued for offline clients or replayed on reconnect. Runtime mute and manual holds last for that document, not across reloads. Repeated explicit button clicks are independent commands.
 
 ## Boundaries

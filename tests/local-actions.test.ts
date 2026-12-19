@@ -50,3 +50,37 @@ it('accepts only fixed Playalong visual reactions on wall targets',()=>{
  expect(normalizeLocalAction({view:'wall',target:'main',action:'playalong-reaction',key:'clear'})).toBeNull();
  expect(normalizeLocalAction({view:'wall',target:'main',action:'playalong-reaction',key:'https://example.org'})).toBeNull();
 });
+it('exposes GET /api/targets with loopback guards and mirrored target state',async()=>{
+ const source={connect(){return {close(){}};},emotes:async()=>({complete:true,emotes:{}})};
+ const off=await createLiveServer({port:0,restore:false,source});
+ try{expect((await fetch(off.address+'/api/targets')).status).toBe(404);}finally{await off.close();}
+ const host=await createLiveServer({port:0,restore:false,source,localActions:true});
+ const readers:ReadableStreamDefaultReader<Uint8Array>[]=[];
+ try{
+  expect((await fetch(host.address+'/api/targets',{headers:{Origin:'https://foreign.invalid'}})).status).toBe(403);
+  expect((await fetch(host.address+'/api/targets',{method:'POST'})).status).toBe(405);
+  expect(await (await fetch(host.address+'/api/targets')).json()).toEqual({targets:[]});
+  const connect=async(view:string,target:string)=>{
+   const r=await fetch(host.address+'/api/actions/stream?'+new URLSearchParams({view,target}));
+   const reader=r.body!.getReader();readers.push(reader);
+   expect(new TextDecoder().decode((await reader.read()).value)).toContain('ready');return reader;
+  };
+  const post=(data:unknown)=>fetch(host.address+'/api/actions',{method:'POST',headers:{'Content-Type':'application/json','X-Overlay-Action':'1',Origin:host.address},body:JSON.stringify(data)});
+  const main=await connect('events','main');
+  await connect('events','other');
+  expect((await post({view:'events',target:'main',action:'pause'})).status).toBe(200);
+  expect((await post({view:'events',target:'main',action:'mute'})).status).toBe(200);
+  const afterPause=await (await fetch(host.address+'/api/targets')).json() as {targets:Array<Record<string,unknown>>};
+  expect(afterPause.targets).toHaveLength(2);
+  expect(afterPause.targets.find(t=>t.target==='main')).toMatchObject({view:'events',target:'main',connections:1,paused:true,muted:true,lastAction:'mute'});
+  expect(afterPause.targets.find(t=>t.target==='other')).toMatchObject({view:'events',target:'other',connections:1,paused:false,muted:false,lastAction:null});
+  expect((await post({view:'events',target:'main',action:'resume'})).status).toBe(200);
+  expect((await post({view:'events',target:'main',action:'unmute'})).status).toBe(200);
+  const afterResume=await (await fetch(host.address+'/api/targets')).json() as {targets:Array<Record<string,unknown>>};
+  expect(afterResume.targets.find(t=>t.target==='main')).toMatchObject({paused:false,muted:false,lastAction:'unmute'});
+  await main.cancel();
+  await new Promise(r=>setTimeout(r,20));
+  const afterClose=await (await fetch(host.address+'/api/targets')).json() as {targets:Array<Record<string,unknown>>};
+  expect(afterClose.targets.map(t=>t.target)).toEqual(['other']);
+ }finally{await Promise.all(readers.map(r=>r.cancel()));await host.close();}
+});

@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
-import {googleFontCssUrl, loadGoogleFont, normalizeGoogleFontFamily, searchGoogleFonts} from '../src/google-fonts';
+import {collectFontSubsets, googleFontCssUrl, loadGoogleFont, normalizeGoogleFontFamily, searchGoogleFonts} from '../src/google-fonts';
 import {DEFAULT_OPTIONS,normalizeOptions,readOptions,writeOptions,optionsForEditor} from '../src/options';
 import {createChatMessageElement} from '../src/renderers';
 
@@ -55,5 +55,17 @@ describe('actual Google Fonts catalog',()=>{
    expect(row.style.fontFamily).toContain('"Playfair Display"');
    expect(row.style.fontFamily).toContain('Georgia');
    expect(document.querySelector<HTMLLinkElement>('link[data-google-font-sheet]')?.href).toContain('Playfair%20Display');
+ });
+ it('supports optional script/subset filtering without inventing metadata for legacy entries',()=>{
+   const sample=[
+     {family:'Noto Sans JP',category:'Sans Serif',subsets:['japanese','latin'],weights:[400,700]},
+     {family:'Inter',category:'Sans Serif',subsets:['cyrillic','latin'],weights:[400,600]},
+     {family:'Legacy Family',category:'Serif'},
+   ];
+   expect(collectFontSubsets(sample)).toEqual(['cyrillic','japanese','latin']);
+   expect(searchGoogleFonts(sample,'',undefined,40,'japanese').map(f=>f.family)).toEqual(['Noto Sans JP']);
+   expect(searchGoogleFonts(sample,'',undefined,40,'latin').map(f=>f.family)).toEqual(['Noto Sans JP','Inter']);
+   expect(searchGoogleFonts(catalog.fonts,'',undefined,40,'japanese')).toEqual([]);
+   expect(collectFontSubsets(catalog.fonts)).toEqual([]);
  });
 });
