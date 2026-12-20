@@ -1,4 +1,6 @@
 import {createConnectedTriggerArtwork} from '../src/trigger-artwork';
+import {createVisualModerationBuffer} from '../src/visual-moderation-buffer';
+import type {DisplayMessage} from '../src/chatbus';
 import {normalizeFormationText} from '../src/wall-spectacle-formations';
 import {createExternalThemePlayback} from '../src/external-theme-playback';
 import {createWallAtlasPlayback} from '../src/wall-atlas-playback';
@@ -191,9 +193,10 @@ if(!preview&&(eventOverlay||view==='chat'||view==='wall')){
   window.addEventListener('keydown',unlockEventAudio,{capture:true});
 }
 const chatFeed = view==='chat' ? createChatFeed(root,{...chatSettings(options),batching:!preview}) : null;
+const visualBuffer=createVisualModerationBuffer<DisplayMessage>();
 const atlasPlayback=view==='wall'?createWallAtlasPlayback(root):null;
 const wallFeed = view==='wall' ? createEmoteWall(root,{...wallSettings(options),batching:!preview,renderArtwork:atlasPlayback?.renderArtwork}) : null;
-atlasPlayback?.configure(options,()=>wallFeed?.clear());
+atlasPlayback?.configure(options,()=>{visualBuffer.clear();wallFeed?.clear();});
 const avatarScene = view==='avatars' ? createAvatarScene(root,avatarSettings(options)) : null;
 const consumer = chatFeed ?? wallFeed ?? avatarScene;
 const audienceGlow=wallFeed?createAudienceGlow(root):null;
@@ -287,7 +290,11 @@ const syncChoreography=()=>{
   }catch{followerPresentation?.dispose();followerPresentation=null;cueScope='';}
 };
 const setCueRooms=(rooms:string[])=>{
-  if(JSON.stringify([...new Set(cueRooms)].sort())!==JSON.stringify([...new Set(rooms)].sort())){triggerDirector?.cancelArtwork();triggerDirector?.cancelChorus();chorus?.reset();}
+  if(JSON.stringify([...new Set(cueRooms)].sort())!==JSON.stringify([...new Set(rooms)].sort())){
+    const removed=cueRooms.filter(room=>!rooms.includes(room));
+    if(removed.length)visualBuffer.cancelWhere(message=>removed.some(room=>message.sourceId===room||messageRoom(message)===room));
+    triggerDirector?.cancelArtwork();triggerDirector?.cancelChorus();chorus?.reset();
+  }
   cueRooms=rooms;syncChoreography();
 };
 const publishCue=(room:string|null,kind:CueKind,id:unknown)=>{
@@ -325,24 +332,28 @@ const handleChorus=(cue:EmoteChorusCue|null,trustedLive:boolean,commandFired:boo
   if(room&&id)cueBus.publish(room,id,'chorus',{effect:'confetti',key:'chorus',label:'chorus',durationMs:4000});
  }
 };
-const receiveEvent = (event: OverlayLiveEvent,trustedLive=false) => {
-  if(!admission.accept(event))return;
-  if(trustedLive)pinWidget?.observeLocal(event);
+// A live message's visual effects are held, not its text row or its moderation event.
+const messageEffects=(event:Extract<OverlayLiveEvent,{type:'message'}>,trustedLive:boolean):boolean=>{
+  if(trustedLive&&!event.replay)previewArtwork?.observe(messageRoom(event.message),event.message,options[emoteSafetyKey]);
+  if(!event.replay&&(!wantsChoreography()||(view==='wall'&&trustedLive&&roomAllowed(messageRoom(event.message))))){
+    if(triggerDirector?.receiveMessage(event.message,trustedLive?options[emoteSafetyKey]:undefined)&&trustedLive){
+      playTriggerSound();
+      if(view==='wall')publishCue(messageRoom(event.message),'command',event.message.id);
+      return true;
+    }
+  }
+  return false;
+};
+const renderEvent=(event:OverlayLiveEvent,trustedLive:boolean,runEffects=true)=>{
+  if(disposed||!admission.accept(event))return;
   if(event.type==='delete'||event.type==='clear'||event.type==='user-clear'){clearPreviewArtwork();triggerDirector?.cancelArtwork();triggerDirector?.cancelChorus();}
   let commandFired=false;
   if(event.type==='message'){
     if(event.replay&&view!=='chat')return;
-    if(trustedLive&&!event.replay)previewArtwork?.observe(messageRoom(event.message),event.message,options[emoteSafetyKey]);
-    if(!event.replay&&(!wantsChoreography()||(view==='wall'&&trustedLive&&roomAllowed(messageRoom(event.message))))){
-      if(triggerDirector?.receiveMessage(event.message,trustedLive?options[emoteSafetyKey]:undefined)&&trustedLive){
-        commandFired=true;
-        playTriggerSound();
-        if(view==='wall')publishCue(messageRoom(event.message),'command',event.message.id);
-      }
-    }
+    if(runEffects)commandFired=messageEffects(event,trustedLive);
     const filtered=filterEmoteArtwork(event.message,options[emoteSafetyKey]);
     if(chatFeed){
-      handleChorus(observeChorus({...event,message:filtered},trustedLive),trustedLive,commandFired);
+      if(runEffects)handleChorus(observeChorus({...event,message:filtered},trustedLive),trustedLive,commandFired);
       if(!chatDisplay.accept(event.message))return;
       // Filtering artwork can hide paid-cheer evidence; preserve original priority.
       const accepted=chatFeed.receive(filtered,filtered!==event.message&&options.chatPacingRate>0&&isPriorityChatMessage(event.message));
@@ -356,6 +367,38 @@ const receiveEvent = (event: OverlayLiveEvent,trustedLive=false) => {
   if(consumer)applyLiveEvent(consumer,event);
   if(event.type==='delete'||event.type==='clear'||event.type==='user-clear')chatAnnouncements?.clear();
   handleChorus(cue,trustedLive,commandFired);
+};
+const cancelSourceVisuals=(sourceId:string)=>visualBuffer.cancelWhere(message=>message.sourceId===sourceId||messageRoom(message)===sourceId);
+const receiveEvent=(event:OverlayLiveEvent,trustedLive=false)=>{
+  if(disposed||!admission.accept(event))return;
+  if(trustedLive)pinWidget?.observeLocal(event);
+  if(event.type==='delete')visualBuffer.cancelWhere(message=>message.id===event.messageId);
+  else if(event.type==='clear'){
+    if(event.sourceId)cancelSourceVisuals(event.sourceId);else visualBuffer.clear();
+  }else if(event.type==='user-clear'){
+    visualBuffer.cancelWhere(message=>
+      (!event.sourceId||message.sourceId===event.sourceId||messageRoom(message)===event.sourceId)&&Boolean(
+        (event.userId&&message.user.id===event.userId)||
+        (event.username&&message.user.username?.toLowerCase()===event.username.toLowerCase())
+      ));
+  }
+  if(trustedLive&&event.type==='message'&&!event.replay){
+    if(wallFeed||avatarScene){
+      visualBuffer.hold(event.message,()=>renderEvent(event,true));
+      return;
+    }
+    if(chatFeed){
+      visualBuffer.hold(event.message,()=>{
+        if(disposed||!admission.accept(event))return;
+        const fired=messageEffects(event,true);
+        const filtered=filterEmoteArtwork(event.message,options[emoteSafetyKey]);
+        handleChorus(observeChorus({...event,message:filtered},true),true,fired);
+      });
+      renderEvent(event,true,false);
+      return;
+    }
+  }
+  renderEvent(event,trustedLive);
 };
 const bridge = managed||isolatedRulePreview||portable||view==='events' ? null : createOverlayBridge('myrqyry-overlay-kit-v1', event => {
   receiveEvent({type:'message',message:event.message});
@@ -374,8 +417,8 @@ const seedPreview=()=>{
 };
 const previewGate=createPreviewLiveGate({
   preview,
-  onEnter:()=>{chorus?.reset();triggerDirector?.clear();consumer?.clear();eventOverlay?.clear();hypeWidget?.clear();engagementWidget?.clear();pinWidget?.clear();streamWidget?.clear();milestoneWidget?.beginLive();},
-  onLeave:()=>{chorus?.reset();triggerDirector?.clear();consumer?.clear();eventOverlay?.clear();hypeWidget?.clear();engagementWidget?.clear();pinWidget?.clear();streamWidget?.clear();milestoneWidget?.clear();seedPreview();},
+  onEnter:()=>{visualBuffer.clear();chorus?.reset();triggerDirector?.clear();consumer?.clear();eventOverlay?.clear();hypeWidget?.clear();engagementWidget?.clear();pinWidget?.clear();streamWidget?.clear();milestoneWidget?.beginLive();},
+  onLeave:()=>{visualBuffer.clear();chorus?.reset();triggerDirector?.clear();consumer?.clear();eventOverlay?.clear();hypeWidget?.clear();engagementWidget?.clear();pinWidget?.clear();streamWidget?.clear();milestoneWidget?.clear();seedPreview();},
 });
 const receiveLiveEvent=(event:OverlayLiveEvent)=>{
   if(event.type==='audience'){if(options.wallAudienceGlow)audienceGlow?.receive(event.envelope);return;}
@@ -443,6 +486,11 @@ const onPreviewSources=(event:MessageEvent)=>{
 if(!managed)window.addEventListener('message',onPreviewSources);
   const onLocalStatus=(status:WireLiveStatus)=>{
     const sources=status.sources??[];
+    for(const source of sources.length?sources:[status]){
+      if(source.state==='connected')continue;
+      const room=cueRoom(source.platform,source.channel);
+      if(room)cancelSourceVisuals(room);else if(!sources.length)visualBuffer.clear();
+    }
     if(!preview){
       const rooms=(sources.length?sources:[status]).flatMap(s=>{
         const room=cueRoom(s.platform,s.channel);
@@ -492,14 +540,14 @@ const startPreferredFeeds=(capability:PreferredLiveCapability|null)=>{
         const state=sourceConnectionState(source,packet.value);
         if(sourceStates.get(key)!==state){
           sourceStates.set(key,state);syncHostedPreviewArtwork();
-          if(state!=='connected'){pinWidget?.removeLocalSource(key);audienceGlow?.remove(key);}
+          if(state!=='connected'){cancelSourceVisuals(key);pinWidget?.removeLocalSource(key);audienceGlow?.remove(key);}
           if(!hasLiveSourceIntent(state)){triggerDirector?.cancelArtwork();triggerDirector?.cancelChorus();chorus?.reset();}
           invalidateSourceWidgets(source.platform,source.channel,widgetRetention(source.platform,state));
           previewGate.connectivityChanged(anyLiveIntent());
         }
       }
     },onRemove:source=>{
-      const key=sourceKey(source);sourceStates.delete(key);syncHostedPreviewArtwork();audienceGlow?.remove(key);
+      const key=sourceKey(source);cancelSourceVisuals(key);sourceStates.delete(key);syncHostedPreviewArtwork();audienceGlow?.remove(key);
       triggerDirector?.cancelArtwork();triggerDirector?.cancelChorus();chorus?.reset();consumer?.removeSource?.(key);invalidateSourceWidgets(source.platform,source.channel);
       previewGate.connectivityChanged(anyLiveIntent());
     }});
@@ -529,7 +577,7 @@ const applySettings=(next:OverlayOptions)=>{
   configureAnnouncements(next);
   const previousInsets=sourceBroadcastInsets(previous,view),nextInsets=sourceBroadcastInsets(next,view);
   if(JSON.stringify(previousInsets)!==JSON.stringify(nextInsets))applyBroadcastInsets(surface,nextInsets);
-  if(next[emoteSafetyKey]!==previous[emoteSafetyKey]){triggerDirector?.cancelChorus();consumer?.clear();chorus?.reset();chatAnnouncements?.clear();}
+  if(next[emoteSafetyKey]!==previous[emoteSafetyKey]){visualBuffer.clear();triggerDirector?.cancelChorus();consumer?.clear();chorus?.reset();chatAnnouncements?.clear();}
   setEffectivePalette(previousAppearance,nextAppearance);
   const ignoredKey=view==='wall'?'wallIgnoredUsers':view==='avatars'?'avatarIgnoredUsers':'chatIgnoredUsers';
   if(next[ignoredKey]!==previous[ignoredKey]){clearPreviewArtwork();chorus?.reset();triggerDirector?.cancelChorus();triggerDirector?.cancelArtwork();admission=createUserAdmissionFilter(next[ignoredKey]);}
@@ -610,7 +658,7 @@ if(!managed&&!portable&&!preview&&profileName&&profileKey(view,profileName)){
 const onPreviewAssetsReset=(event:MessageEvent)=>{
   if(!preview||event.source!==window.parent||event.origin!==location.origin||
     event.data?.type!=='overlay-kit-preview-assets-reset'||previewGate.isLive()||!consumer)return;
-  consumer.clear();chorus?.reset();seedPreview();
+  visualBuffer.clear();consumer.clear();chorus?.reset();seedPreview();
 };
 if(!managed)window.addEventListener('message',onPreviewAssetsReset);
 // Synthetic button events are accepted only by preview iframes, never ordinary OBS sources.
@@ -741,7 +789,7 @@ if(!managed&&!preview&&!portable&&import.meta.env.VITE_OVERLAY_BROWSER_ONLY!=='1
    case 'replay':if(!playbackHolds?.held())eventOverlay?.replayLast();break;
    case 'mute':case 'unmute':localMuted=action.action==='mute';eventOverlay?.setMuted(localMuted);if(localMuted)triggerAudio?.stop();break;
    case 'clear':
-    consumer?.clear();chorus?.reset();triggerDirector?.clear();triggerPresentation?.show(null);followerPresentation?.show(null);chatAnnouncements?.clear();
+    visualBuffer.clear();consumer?.clear();chorus?.reset();triggerDirector?.clear();triggerPresentation?.show(null);followerPresentation?.show(null);chatAnnouncements?.clear();
     if(eventOverlay){eventOverlay.clear();playbackHolds?.restore();}
     break;
    case 'playalong-reaction':{
@@ -756,7 +804,7 @@ if(!managed&&!preview&&!portable&&import.meta.env.VITE_OVERLAY_BROWSER_ONLY!=='1
 }
 
 const dispose=()=>{
-  if(disposed)return;disposed=true;
+  if(disposed)return;disposed=true;visualBuffer.clear();
   disposeProductionMorph();audienceGlow?.dispose();lookReveal.cancel();diagnostics?.dispose();chatAnnouncements?.dispose();eventAnnouncements?.dispose();engagementAnnouncements?.dispose();
   window.removeEventListener('message',onParentPacket);
   hostedFeeds?.dispose();window.removeEventListener('message',onPreviewSources);

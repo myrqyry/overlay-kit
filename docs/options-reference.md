@@ -294,7 +294,7 @@ Use the control room to generate a complete source URL; the tables describe appe
 | Alert text size | `eventFont` | `36` | 16–80 px; step 1 | Main notification text size in pixels. |
 | Placement | `eventPosition` | `center` | `top`, `center`, `bottom` | Where notifications appear in the source. |
 | Colorway palette | `eventPalette` | `theme` | 169 manifest choices; use Studio picker | Use actual Colorway theme roles on Soft alerts and widgets. Material-specific styles retain their own colors. |
-| Appearance | `eventStyle` | `soft` | `soft`, `paper`, `minimal`, `chat-paper`, `phosphor`, `cut-paper`, `ink-wash`, `holo-foil` | Background and typography treatment. |
+| Appearance | `eventStyle` | `soft` | `soft`, `paper`, `minimal`, `chat-paper`, `phosphor`, `cut-paper`, `ink-wash`, `holo-foil`, `editorial-print` | Background and typography treatment. Editorial Print selects a ticket, newspaper or postal letter for subscriptions, raids and gifts. |
 | Accent | `eventAccent` | `theme` | `theme`, `mint`, `amber`, `rose`, `violet`, `monochrome` | Heading, rim and glow color, independent of the appearance and event type. |
 | Typeface | `eventFamily` | `system` | `system`, `rounded`, `mono`, `serif` | Font family for both the heading and message, independent of text size. |
 | Entrance | `eventMotion` | `rise` | 30 manifest choices; use Studio picker | Optional one-shot arrival; no continuous animation loops. |

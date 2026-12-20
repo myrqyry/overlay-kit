@@ -28,12 +28,21 @@ export interface EventSubHealth {reason:'subscribed'|'degraded'|'revoked'|'repai
 export interface WireLiveSourceStatus {
   provider?:'chatterino'|'chatbus';
   eventSub?:EventSubHealth;
+  emoteFailures?:string[];
+  emoteRetrying?:boolean;
   platform?: ViewerPlatform|null;
   channel: string | null;
   state: 'idle'|'connecting'|'connected'|'reconnecting'|'disconnected'|'error';
   emotes: 'idle'|'loading'|'ready'|'degraded';
   badges: 'idle'|'loading'|'ready'|'degraded';
   error: string | null;
+}
+/** Keep readiness truthful while a failed optional catalog is retried. */
+export function describeEmoteReadiness(status?:{emotes:string;emoteFailures?:string[];emoteRetrying?:boolean}){
+ const state=status?.emotes??'idle';
+ if(state!=='degraded')return state;
+ const failures=status?.emoteFailures?.length?': '+status.emoteFailures.join(', '):'';
+ return state+failures+(status?.emoteRetrying?' (retrying automatically)':'');
 }
 export interface WireLiveStatus extends WireLiveSourceStatus {
   sources?:WireLiveSourceStatus[];

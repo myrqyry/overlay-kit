@@ -16,12 +16,19 @@ function listen(server:ReturnType<typeof createHostedLiveServer>):Promise<string
   });
  });
 }
+// Subscribe before the handshake resolves so coalesced initial frames are not lost.
+const inboxes=new WeakMap<WebSocket,any[]>();
 function packet(ws:WebSocket,type:string,predicate:(value:any)=>boolean=()=>true):Promise<any>{
+ const inbox=inboxes.get(ws)!;
+ const matches=(value:any)=>value.type===type&&predicate(value);
+ const take=()=>{const i=inbox.findIndex(matches);return i<0?undefined:inbox.splice(i,1)[0];};
+ const queued=take();
+ if(queued!==undefined)return Promise.resolve(queued);
  return new Promise((resolve,reject)=>{
   const timer=setTimeout(()=>{ws.off('message',onMessage);reject(new Error('Timed out: '+type));},4000);
-  const onMessage=(raw:unknown)=>{
-   const result=JSON.parse(String(raw));
-   if(result.type!==type||!predicate(result))return;
+  const onMessage=()=>{
+   const result=take();
+   if(result===undefined)return;
    clearTimeout(timer);ws.off('message',onMessage);resolve(result);
   };
   ws.on('message',onMessage);
@@ -30,6 +37,8 @@ function packet(ws:WebSocket,type:string,predicate:(value:any)=>boolean=()=>true
 function open(addr:string,origin=addr):Promise<WebSocket>{
  return new Promise((resolve,reject)=>{
   const ws=new WebSocket(addr.replace('http:','ws:')+'/api/live?channel=allowed',{origin});
+  const inbox:any[]=[];inboxes.set(ws,inbox);
+  ws.on('message',raw=>inbox.push(JSON.parse(String(raw))));
   ws.once('open',()=>resolve(ws));ws.once('error',reject);
  });
 }
@@ -51,6 +60,8 @@ describe('hosted WebSocket Chatbus adapter',()=>{
    const deny=await fetch(addr+'/api/live');
    expect(deny.status).toBe(426);
    ws=await open(addr);
+   // The handshake and initial status may arrive in the same network read.
+   await vi.waitFor(()=>expect(inboxes.get(ws!)?.some(p=>p.type==='status'&&p.status.state==='connected')).toBe(true));
    const status=await packet(ws,'status',x=>x.status.state==='connected');
    expect(status.status.channel).toBe('allowed');
    const next=packet(ws,'event',x=>x.event.type==='message');

@@ -1,3 +1,4 @@
+import {loadKickEmoteCatalog} from './kick-emote-catalog';
 import {loadBrowserKickRoles} from './kick-role-runtime';
 import {readBrowserYouTubeApiKey} from './youtube-browser-key';
 import {createBrowserChatSource,supportsBrowserPublicChat,connectBrowserTwitchBroadcaster} from '@myrqyry/chatbus/browser';
@@ -29,7 +30,8 @@ export function connectBrowserLiveSource(
   return {dispose(){}};
  }
  let disposed=false;
- const base=createBrowserChatSource({youtubeApiKey});
+ const browser=createBrowserChatSource({youtubeApiKey});
+ const base:LiveSource={connect:browser.connect,emotes:(channel,platform)=>platform==='kick'?loadKickEmoteCatalog(channel):browser.emotes(channel,platform)};
  const authenticated:LiveSource|undefined=twitch?{
   emotes:base.emotes,
   connect(input){

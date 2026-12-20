@@ -7,6 +7,7 @@ import {eventInteger,normalizeLocale,type OverlayLocale} from './overlay-locale'
 import type {EventWording,EventWordingKind} from './event-localization';
 import {prefersReducedMotion} from './reduced-motion';
 import {createEventCoalescer,normalizeCoalesceMs} from './event-coalescing';
+import {resolvedEditorialStyle,syncEditorialArtwork} from './editorial-events';
 import {createEventBacking,createEventMaterial,eventEntranceName,eventExitName} from './event-appearance';
 import {createEventChimes,resolveChime,type EventSound,type EventChimes} from './event-chimes';
 import {parseEventTemplates,applyEventTemplate,type EventTemplateValues} from './event-templates';
@@ -318,8 +319,11 @@ export function createEventOverlay(root:HTMLElement,options:EventOverlayOptions=
     surface.style.setProperty('--event-entrance-name',eventEntranceName(visual.motion));
     surface.style.setProperty('--event-exit-name',eventExitName(visual.exit));
   };
-  const visualFor=(alert:EventAlert|null):EventVisualSettings=>crispEventVisual(alert
-    ? resolveEventVisual(base,overrides,alert.kind,alert.tier,alert.thresholdCount) : base,crispKey);
+  const visualFor=(alert:EventAlert|null):EventVisualSettings=>{
+    const visual=crispEventVisual(alert?resolveEventVisual(base,overrides,alert.kind,alert.tier,alert.thresholdCount):base,crispKey);
+    const style=resolvedEditorialStyle(visual.style,alert);
+    return style===visual.style?visual:{...visual,style};
+  };
   applyVisual(visualFor(null));
   root.append(materialHost);
   let timer:ReturnType<typeof setTimeout>|null=null;
@@ -440,6 +444,7 @@ export function createEventOverlay(root:HTMLElement,options:EventOverlayOptions=
         text.dir='auto';
         card.append(heading,text);createEventBacking(card);
         updateCard(card,current);
+        syncEditorialArtwork(card,current,visualFor(current).style,locale);
         surface.append(card);
         if(!isReplay)remember(current,heading.textContent??'',text.textContent??'');
         options.onAnnouncement?.(heading.textContent+': '+text.textContent);
@@ -501,6 +506,8 @@ export function createEventOverlay(root:HTMLElement,options:EventOverlayOptions=
       base=next;
       if(queue.snapshot()&&resolveChime(visualFor(queue.snapshot()).sound,queue.snapshot()!.kind)==='off')audio.stop();
       applyVisual(visualFor(queue.snapshot()));
+      const current=queue.snapshot(),card=surface.querySelector<HTMLElement>('.overlay-event-alert');
+      if(current&&card)syncEditorialArtwork(card,current,visualFor(current).style,locale);
       if(crispKey&&exitCard){finishExit();return;}
       if(queue.duration()!==previousDuration||patch.showProgress!==undefined)syncProgress(true);
       render();

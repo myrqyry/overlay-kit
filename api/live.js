@@ -4829,6 +4829,18 @@ async function loadTwitchSourcePortrait(login, lookup = fetchTwitchUserIdentity)
 import { createServer } from "node:http";
 import { WebSocketServer, WebSocket as WebSocket4 } from "ws";
 
+// src/kick-emote-catalog.ts
+async function loadKickEmoteCatalog(channel) {
+  const global = fetchGlobalSevenTv();
+  const scoped = resolveKickChannel(channel).then(
+    (resolved) => resolved.userId ? fetchKickChannelSevenTv(resolved.userId) : { candidates: [], status: { provider: "7tv", scope: "channel", ok: false, count: 0 } },
+    () => ({ candidates: [], status: { provider: "7tv", scope: "channel", ok: false, count: 0 } })
+  );
+  const results = await Promise.all([global, scoped]);
+  const providers = results.map((result) => result.status);
+  return { emotes: mergeCandidates(results.flatMap((result) => result.candidates)), providers, complete: providers.every((status) => status.ok) };
+}
+
 // node_modules/.pnpm/@myrqyry+chatbus@file+vendor+chatbus_debug@4.4.3/node_modules/@myrqyry/chatbus/src/platforms/youtube/innertube-normalize.ts
 var imageUrl2 = (value) => {
   const url2 = value.startsWith("//") ? `https:${value}` : value;
@@ -5673,6 +5685,11 @@ function createLiveHub(source, emit, makeBadges = createTwitchBadgeCatalog, make
   let viewerLookup = null;
   let generation = 0;
   let emotes = {};
+  let emoteRetry;
+  const stopEmoteRetry = () => {
+    if (emoteRetry !== void 0) clearTimeout(emoteRetry);
+    emoteRetry = void 0;
+  };
   let badgeCatalog = null;
   let kickBadgeCatalog = null;
   let cosmeticsResolver = null;
@@ -5685,6 +5702,7 @@ function createLiveHub(source, emit, makeBadges = createTwitchBadgeCatalog, make
   const pinEvidence = createPinInlineEvidence();
   const disconnect = () => {
     generation++;
+    stopEmoteRetry();
     viewerLookup?.close();
     viewerLookup = null;
     connection?.close();
@@ -5697,7 +5715,7 @@ function createLiveHub(source, emit, makeBadges = createTwitchBadgeCatalog, make
     awaiting.clear();
     pinEvidence.clear();
     emit({ type: "event", event: { type: "clear" } });
-    update({ platform: null, channel: null, state: "disconnected", emotes: "idle", badges: "idle", error: null, eventSub: void 0 });
+    update({ platform: null, channel: null, state: "disconnected", emotes: "idle", badges: "idle", error: null, eventSub: void 0, emoteFailures: void 0, emoteRetrying: void 0 });
   };
   return {
     status: () => ({ ...status }),
@@ -5719,9 +5737,50 @@ function createLiveHub(source, emit, makeBadges = createTwitchBadgeCatalog, make
         emotes: "loading",
         badges: "loading",
         error: null,
-        eventSub: void 0
+        eventSub: void 0,
+        emoteFailures: void 0,
+        emoteRetrying: void 0
       });
       const valid = () => generation === current && status.platform === platform && status.channel === channel;
+      let emoteAttempts = 0, emoteLoading = false;
+      const active = () => valid() && status.state !== "disconnected" && status.state !== "error";
+      const scheduleEmoteRetry = () => {
+        if (!active() || emoteLoading || emoteRetry !== void 0) return;
+        const base = Math.min(3e5, 15e3 * 2 ** Math.min(emoteAttempts++, 5));
+        const delay = Math.min(3e5, Math.round(base * (1 + Math.random() * 0.2)));
+        emoteRetry = setTimeout(() => {
+          emoteRetry = void 0;
+          if (active()) loadEmotes();
+        }, delay);
+        if (typeof emoteRetry === "object") emoteRetry.unref?.();
+      };
+      const degraded = (providers) => {
+        if (!valid()) return;
+        const names = { "7tv": "7TV", bttv: "BTTV", ffz: "FFZ", twitch: "Twitch", kick: "Kick", youtube: "YouTube", "twitch-cheer": "Twitch cheers" };
+        const failures = [...new Set((providers ?? []).filter((p) => !p.ok && names[p.provider] && (p.scope === "channel" || p.scope === "global")).map((p) => names[p.provider] + " " + p.scope))];
+        scheduleEmoteRetry();
+        update({ emotes: "degraded", emoteFailures: failures.length ? failures : void 0, emoteRetrying: emoteRetry !== void 0 || void 0 });
+      };
+      const loadEmotes = () => {
+        if (!valid() || emoteLoading) return;
+        emoteLoading = true;
+        void source.emotes(channel, platform).then((result) => {
+          emoteLoading = false;
+          if (!valid()) return;
+          if (result.complete) {
+            emotes = result.emotes;
+            emoteAttempts = 0;
+            stopEmoteRetry();
+            update({ emotes: "ready", emoteFailures: void 0, emoteRetrying: void 0 });
+          } else {
+            emotes = { ...result.emotes, ...emotes };
+            degraded(result.providers);
+          }
+        }, () => {
+          emoteLoading = false;
+          degraded();
+        });
+      };
       let sourceAvatarUrl = null;
       let sourceAvatarColor;
       let colorSeenInChat = false;
@@ -5888,7 +5947,12 @@ function createLiveHub(source, emit, makeBadges = createTwitchBadgeCatalog, make
           onStateChange: (state) => {
             if (!valid()) return;
             if (state === "reconnecting" || state === "disconnected" || state === "error") pinEvidence.clear();
-            update(state === "connected" ? { state, error: null } : { state, eventSub: void 0 });
+            if (state === "disconnected" || state === "error") stopEmoteRetry();
+            update(state === "connected" ? { state, error: null } : { state, eventSub: void 0, ...state === "disconnected" || state === "error" ? { emoteRetrying: void 0 } : {} });
+            if (state === "connected" && status.emotes === "degraded" && !emoteLoading) {
+              scheduleEmoteRetry();
+              if (emoteRetry !== void 0 && !status.emoteRetrying) update({ emoteRetrying: true });
+            }
           },
           onEventSubHealth: (health) => {
             if (valid()) update({ eventSub: health });
@@ -5901,13 +5965,7 @@ function createLiveHub(source, emit, makeBadges = createTwitchBadgeCatalog, make
         if (valid()) update({ state: "error", emotes: "degraded", error: error instanceof Error ? error.message : "Connection failed" });
         throw error;
       }
-      void source.emotes(channel, platform).then((result) => {
-        if (!valid()) return;
-        emotes = result.emotes;
-        update({ emotes: result.complete ? "ready" : "degraded" });
-      }, (error) => {
-        if (valid()) update({ emotes: "degraded", error: error instanceof Error ? error.message : "Emote loading failed" });
-      });
+      loadEmotes();
     },
     disconnect,
     close: disconnect
@@ -5929,6 +5987,8 @@ function createLiveMixer(source, emit, makeBadges = createTwitchBadgeCatalog, ma
       emotes: readiness("emotes"),
       badges: readiness("badges"),
       error: sources.find((item) => item.error)?.error ?? null,
+      emoteFailures: only?.emoteFailures,
+      emoteRetrying: only?.emoteRetrying,
       sources
     };
   };
@@ -6040,16 +6100,7 @@ var kickChatbusSource = {
       active = null;
     } };
   },
-  async emotes(channel) {
-    const resolved = await resolveKickChannel(channel);
-    const global = fetchGlobalSevenTv();
-    const kick = resolved.channelId ? fetchKickChannelSevenTv(resolved.channelId) : Promise.resolve({ candidates: [], status: { provider: "7tv", scope: "channel", ok: true, count: 0 } });
-    const results = await Promise.all([global, kick]);
-    return {
-      emotes: mergeCandidates(results.flatMap((result) => result.candidates)),
-      complete: results.every((result) => result.status.ok)
-    };
-  }
+  emotes: loadKickEmoteCatalog
 };
 function createYouTubeSource(credentials, connectPublic = connectYouTubeInnertubeChat) {
   return {

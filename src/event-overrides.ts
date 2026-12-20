@@ -5,7 +5,7 @@ export const ALERT_KINDS: readonly AlertKind[] = [
   'subscription','gift-subscription','raid','follow','cheer','donation','reward-redemption','shoutout','ad-break',
 ];
 
-export type EventStyle = 'soft'|'paper'|'minimal'|'chat-paper'|'phosphor'|'cut-paper'|'ink-wash'|'holo-foil';
+export type EventStyle = 'soft'|'paper'|'minimal'|'chat-paper'|'phosphor'|'cut-paper'|'ink-wash'|'holo-foil'|'editorial-print';
 export type EventAccent = 'theme'|'mint'|'amber'|'rose'|'violet'|'monochrome';
 export type EventFamily = 'system'|'rounded'|'mono'|'serif';
 export type EventEntrance =
@@ -15,7 +15,8 @@ export type EventExit =
   'none'|'fade'|'sink'|'shrink'|'flip'|'spring'|
   'blur-out'|'curtain-close'|'glitch-split'|'dissolve'|'split-flap'|'fold-collapse'|'slide-left'|'slide-right'|'float-away'|'tuck'|'wave'|'twist'|'drift'|'spin'|'color-drain'|'prism-dissolve'|'afterglow'|'lift'|'tumble' | SharedVisualExit;
 
-export const EVENT_STYLES: readonly EventStyle[] = ['soft','paper','minimal','chat-paper','phosphor','cut-paper','ink-wash','holo-foil'];
+export const EVENT_WIDGET_STYLES: readonly EventStyle[] = ['soft','paper','minimal','chat-paper','phosphor','cut-paper','ink-wash','holo-foil'];
+export const EVENT_STYLES: readonly EventStyle[] = [...EVENT_WIDGET_STYLES,'editorial-print'];
 export const EVENT_ACCENTS: readonly EventAccent[] = ['theme','mint','amber','rose','violet','monochrome'];
 export const EVENT_FAMILIES: readonly EventFamily[] = ['system','rounded','mono','serif'];
 export const EVENT_ENTRANCES: readonly EventEntrance[] = [...new Set<EventEntrance>([

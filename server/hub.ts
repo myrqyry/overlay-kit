@@ -1,6 +1,6 @@
+import {loadKickEmoteCatalog} from '../src/kick-emote-catalog';
 import {
   connectKickChat, connectYouTubeChat, connectTikTokChat,
-  fetchGlobalSevenTv, fetchKickChannelSevenTv, mergeCandidates, resolveKickChannel,
   type ChatConnectionState, type ChatEvent,
 } from '@myrqyry/chatbus';
 import {createBrowserChatSource} from '@myrqyry/chatbus/browser';
@@ -42,18 +42,7 @@ export const kickChatbusSource:LiveSource={
       active=null;
     }};
   },
-  async emotes(channel){
-    const resolved=await resolveKickChannel(channel);
-    const global=fetchGlobalSevenTv();
-    const kick=resolved.channelId
-      ? fetchKickChannelSevenTv(resolved.channelId)
-      : Promise.resolve({candidates:[],status:{provider:'7tv' as const,scope:'channel' as const,ok:true,count:0}});
-    const results=await Promise.all([global,kick]);
-    return {
-      emotes:mergeCandidates(results.flatMap(result=>result.candidates)),
-      complete:results.every(result=>result.status.ok),
-    };
-  },
+  emotes:loadKickEmoteCatalog,
 };
 
 export function createYouTubeSource(

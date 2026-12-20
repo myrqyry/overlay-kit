@@ -25,6 +25,7 @@ Turn chat activity into a moving layer of emotes, with separate controls for how
 - Render stacked and zero-width emotes, supported FFZ modifiers, native platform emotes and optional Unicode emoji.
 - React to shared emotes with Emote Chorus, or map chat commands and supported channel events to temporary effects.
 - Optionally show Twitch subscriber GIFs.
+- Live message-driven artwork, avatar activity and visual triggers use a one-second moderation grace period. Deletes, user timeouts/bans and source clears cancel matching pending effects. Regular chat rows, direct previews and non-message social events are not delayed. Moderation received after admission still uses the existing removal behavior; provider coverage and timing vary.
 
 See [wall materials](docs/wall-materials.md), [motion](docs/motion.md), [recursive trails](docs/wall-recursion.md) and [overlay triggers](docs/overlay-triggers.md).
 
@@ -344,7 +345,7 @@ Overlay Kit combines sources in one normalized chat stream. Provider capabilitie
 | YouTube | Official Live Chat API with server credentials or optional browser key; Node public reader | Public reader uses undocumented endpoints and has reduced event coverage. |
 | TikTok | Optional server-side public LIVE connector | Unofficial signing service; native TikTok emote and badge art is not implemented. |
 
-BTTV, FFZ, 7TV and Chatterino cosmetics are resolved through Chatbus where available. Chatterino badges use the public Twitch-ID membership catalog, fetched once per runtime cache window, and load artwork directly from provider URLs. Some badge/identity lookups use third-party services. Unofficial providers may change or become unavailable; failures should not be mistaken for successful connections.
+BTTV, FFZ, 7TV and Chatterino cosmetics are resolved through Chatbus where available. Chatterino badges use the public Twitch-ID membership catalog, fetched once per runtime cache window, and load artwork directly from provider URLs. Some badge/identity lookups use third-party services. Unofficial providers may change or become unavailable; failures should not be mistaken for successful connections. Emote catalog failures are reported separately from chat connectivity, with provider and global/channel scope when available. Incomplete catalogs retry automatically while the source is active (starting at 15–18 seconds, backing off to five minutes); usable emotes remain available until a complete catalog replaces them. No chat reconnect is required.
 
 ## Optional artwork
 
@@ -361,7 +362,7 @@ See [optional Kick artwork](docs/kick-badges.md#optional-personal-artwork) for a
 
 Each overlay has independent settings and a dedicated browser-source URL. The compact header aligns the title with the settings sidebar, leaving more canvas space. Connection controls and per-source readiness chips sit directly above the sticky settings search; click a chip to reconnect or disconnect that source. On phones, open Settings to manage connections and return to Preview for the canvas. Preview changes, save presets, compare views and export/import settings without restarting the entire overlay.
 
-All four workspaces are independent. Composite preview stacks enabled overlays on one 1280 × 720 scene backdrop, including an optional local image, without adding provider connections or changing actual source URLs. Preview settings and backdrops are local; OBS retains its own source dimensions and scene transforms. **Copy Stage URL** additionally exports the enabled layers as one transparent browser-source snapshot; see [Unified stage snapshot](docs/stage-source.md) for the current composition and synchronization boundaries.
+All four workspaces are independent. Expanded and collapsed settings sections and utility disclosures are remembered in this browser, independently of overlay presets and exported source URLs. Settings search temporarily opens matching sections and restores their preferred state when cleared. Composite preview stacks enabled overlays on one 1280 × 720 scene backdrop, including an optional local image, without adding provider connections or changing actual source URLs. Preview settings and backdrops are local; OBS retains its own source dimensions and scene transforms. **Copy Stage URL** additionally exports the enabled layers as one transparent browser-source snapshot; see [Unified stage snapshot](docs/stage-source.md) for the current composition and synchronization boundaries.
 
 Broadcast safe margins, independent artwork filtering and coordinated live cues are available across supported views. See [Studio and cross-view guides](docs/index.md#studio-and-cross-view).
 
@@ -840,3 +841,7 @@ OBS CEF and performance under live traffic are not yet qualified.
 Open Overlay presets for 23 curated configurations across Chat, Emote Wall, Avatars and Events. Loading one replaces the selected overlay settings while retaining ignored usernames and the local speech voice. Trigger rules, alert overrides and event copy also have explicit replace-with-recipe controls. Use Composite → Look Kits for 16 coordinated visual looks or Arrange → Compositions for nine dual-format layouts. The optional Studio Showcase backup can be downloaded in the presets dialog; export your own settings before importing it, because a full backup replaces saved settings. The three shipped pixel mascots are available under Avatars → Behavior.
 
 Maintainers can regenerate the checked-in showcase with `pnpm exec tsx scripts/generate-studio-showcase.mts`. The built Studio integration is exercised with `pnpm exec tsx tests/manual/curated-presets-smoke.mts` (local Chromium and Playwright required).
+
+### Editorial Print event appearance
+
+In Events → Design → Appearance, select **Editorial Print** (or use it in a type/tier override). Subscriptions and renewals use a letterpress membership ticket with an impressed seal; raids use the Chat Gazette with layered sheets and an illustrated pennant banner; gifted subscriptions use addressed stationery with a postage stamp and envelope. The existing localized alert title/message, custom templates, optional quote, progress, timing and audio remain intact. The compositions have their own print palette and typography; the common entrance/exit controls remain available, and reduced motion disables ornamental animation. Unrelated events keep the Soft appearance when this collection is selected; persistent widgets retain their independent appearance choice. Gift letters name the destination channel only when supplied, not an individual recipient (the normalized social signal does not carry one). Try the existing synthetic Events preview and overrides editor to compare treatments.

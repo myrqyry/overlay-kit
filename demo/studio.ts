@@ -1,3 +1,4 @@
+import {describeEmoteReadiness} from '../src/live-client';
 import {WALL_MOTION_RECIPES,applyWallMotionRecipe} from '../src/wall-motion-recipes';
 import {listViewPresets,getViewPreset} from '../src/view-presets';
 import {applyBroadcastFrame} from '../src/broadcast-frames';
@@ -8,6 +9,7 @@ import {alignStageLayer,distributeStageLayers,stagePixelRegion,stagePercentRegio
 import {restoreStageLocks,canReorderStageLayer,moveStageLayerTo,stageHit} from '../src/stage-edit-guards';
 import {mountStageLayerStack} from '../src/stage-layer-stack';
 import {mountInspectorNavigation} from '../src/inspector-navigation';
+import {createWorkspaceDisclosures} from '../src/workspace-disclosures';
 import {normalizeLookReveal,type LookReveal} from '../src/look-reveal';
 import {createCoordinatedHistory} from '../src/coordinated-history';
 import {BUILTIN_LOOK_KITS,lookPreviewSettings,applyLookKit,restoreLookKits,saveLookKit,type LookKit} from '../src/look-kits';
@@ -242,7 +244,7 @@ function renderLive(status:WireLiveStatus) {
         const detail=sourceStatuses.get(sourceKey(source));
         return source.platform+' '+source.channel+': '+(detail?.state??(directBrowserLive&&!livePreview.checked?'preview off':'connecting'))
           +(detail?.provider?' · '+(detail.provider==='chatterino'?'Chatterino':'Chatbus'):'')
-          +' · Emotes: '+(detail?.emotes??'idle')+' · Badges: '+(detail?.badges??'idle')
+          +' · Emotes: '+describeEmoteReadiness(detail)+' · Badges: '+(detail?.badges??'idle')
           +(detail?.eventSub?' · EventSub: '+detail.eventSub.reason+' ('+detail.eventSub.active.join(', ')+')':'')
           +(detail?.error?' · '+detail.error:'');
       }).join('; ')
@@ -897,6 +899,15 @@ const controls = new Map<keyof OverlayOptions, HTMLInputElement | HTMLSelectElem
 let fontPicker:ReturnType<typeof createGoogleFontPicker>|null=null;
 let overridesEditor:ReturnType<typeof createEventOverridesEditor>|null=null;
 const sections = new Map<string, HTMLDetailsElement>();
+const DISCLOSURES_KEY='myrqyry-overlay-kit-workspace-disclosures-v1';
+const disclosures=createWorkspaceDisclosures(()=>loadObject(DISCLOSURES_KEY),value=>{
+  try{localStorage.setItem(DISCLOSURES_KEY,JSON.stringify(value));}catch{/* Workspace preferences are optional. */}
+});
+for(const id of ['source-profiles-panel','event-history-deck','stage-cue-advanced']){
+  disclosures.register('utility:'+id,input<HTMLDetailsElement>(id));
+}
+const simulatorDisclosure=document.querySelector<HTMLDetailsElement>('details.preview-simulator');
+if(simulatorDisclosure)disclosures.register('utility:preview-simulator',simulatorDisclosure);
 const labels = new Map<string, HTMLElement>();
 const cueRows=new Map<keyof OverlayOptions,HTMLElement>();
 const ruleDiagnostics=new Map<keyof OverlayOptions,()=>void>();
@@ -918,6 +929,7 @@ for (const def of OPTION_DEFINITIONS) {
     const sectionVisual=sectionCue(def.section);
     section.dataset.cueTone=sectionVisual.tone;
     section.open = sections.size === 0 || def.section === 'Chat • Typography' || def.section === 'Chat • Badges' || def.section === 'Wall • Movement';
+    disclosures.register('section:'+def.section,section);
     const summary = document.createElement('summary');
     const summaryMarker = document.createElement('span');
     summaryMarker.className = 'option-section-marker';
@@ -1090,6 +1102,7 @@ for (const def of OPTION_DEFINITIONS) {
     const actions=document.createElement('div');actions.className='trigger-rules-actions';
     const report=document.createElement('small');report.className='trigger-rules-report';
     const builder=document.createElement('details');builder.className='inspector-rule-builder';
+    disclosures.register('builder:'+target,builder);
     const summary=document.createElement('summary');summary.textContent='Visual rule builder';builder.append(summary);
     const sendAudition=(owner:string,action:'play'|'stop',line?:string,argument?:string)=>{
       const frame=previewFrames[target];
@@ -2244,7 +2257,7 @@ function filter() {
       if (matched) any = true;
     }
     section.hidden = !any;
-    if (any && term) section.open = true;
+    disclosures.reveal(section,any&&Boolean(term));
   }
 }
 function setMobilePanel(mode: 'preview' | 'settings') {
@@ -2602,6 +2615,7 @@ input<HTMLButtonElement>('send-burst').addEventListener('click', () => {
 const refreshSpeechVoices=()=>{const select=controls.get('eventSpeechVoice');if(select instanceof HTMLSelectElement)updateSpeechVoices(select,settings.eventSpeechVoice);};
 window.speechSynthesis?.addEventListener('voiceschanged',refreshSpeechVoices);
 window.addEventListener('pagehide', () => {
+  disclosures.flush();
   stageSyncSession.stop();
   window.speechSynthesis?.removeEventListener('voiceschanged',refreshSpeechVoices);
   auditionAudio.dispose();auditionSpeech.dispose();

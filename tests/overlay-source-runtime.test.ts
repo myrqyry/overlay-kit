@@ -23,6 +23,7 @@ it('isolates independently mounted source settings, admission, moderation and te
  const packet:SharedPacket={type:'event',value:{type:'message',message}};
  a.send(packet);b.send(packet);
  // Live sources commit their admitted visual rows on the next frame.
+ await new Promise<void>(resolve=>setTimeout(resolve,1000));
  await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
  const row=a.root.querySelector('.overlay-chat-message')!;
  expect(row).toBeTruthy();
@@ -72,4 +73,28 @@ it('routes trusted managed cues only through the owning stage and resets on Wall
   wall.mount.dispose();await Promise.resolve();
   expect(chat.root.dataset.triggerEffect).toBeUndefined();
  }finally{wall.mount.dispose();chat.mount.dispose();outside.mount.dispose();hub.dispose();other.dispose();}
+});
+
+it('buffers live wall emotes, cancels moderated bursts by source and leaves chat immediate',async()=>{
+ vi.useFakeTimers();
+ try{
+  const wall=setup('wall','?motion=still'),chat=setup('chat','?font=20');
+  const send=(id:string,user:string,sourceId:string)=>{
+   const base=sampleMessage(0);
+   const packet:SharedPacket={type:'event',value:{type:'message',message:{...base,id,sourceId,user:{...base.user,id:user,username:user}}}};
+   wall.send(packet);chat.send(packet);
+  };
+  send('spam-a','spam','twitch:garden');send('spam-b','spam','twitch:garden');send('ok','spam','kick:garden');
+  await vi.advanceTimersByTimeAsync(50);
+  expect(chat.root.querySelectorAll('.overlay-chat-message')).toHaveLength(3);
+  expect(wall.root.querySelector('[data-wall-item]')).toBeNull();
+  await vi.advanceTimersByTimeAsync(650);
+  wall.send({type:'event',value:{type:'user-clear',sourceId:'twitch:garden',userId:'spam'}});
+  await vi.advanceTimersByTimeAsync(350);
+  expect(wall.root.querySelector('[data-wall-item]')).toBeTruthy();
+  expect(wall.root.querySelector('[data-wall-item^="spam-"]')).toBeNull();
+  expect(wall.root.querySelector('[data-wall-item^="ok:emote:"]')).toBeTruthy();
+  wall.send({type:'event',value:{type:'delete',messageId:'ok'}});
+  expect(wall.root.querySelector('[data-wall-item]')).toBeNull();
+ }finally{for(const mount of mounts.splice(0))mount.dispose();vi.useRealTimers();}
 });

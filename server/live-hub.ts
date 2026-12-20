@@ -2,7 +2,7 @@ import {createPinInlineEvidence} from '../src/event-inline-evidence';
 import type {EventSubHealth} from '../src/live-client';
 /** Transport-neutral live presentation/mixer core shared by Node relay and
  * static browser clients. No Node APIs or provider credentials. */
-import {mergeBadges,createKickBadgeCatalog,type KickBadgeCatalog,type Badge,type BadgeRef,type ChatConnectionState,type ChatEvent,type EmoteSet,type SocialSignalV1} from '@myrqyry/chatbus';
+import {mergeBadges,createKickBadgeCatalog,type KickBadgeCatalog,type Badge,type BadgeRef,type ChatConnectionState,type ChatEvent,type EmoteSet,type ProviderStatus,type SocialSignalV1} from '@myrqyry/chatbus';
 import { fromChatbusEvent,fromChatbusSignal, type OverlayLiveEvent } from '../src/live';
 import { projectDisplayBadges,projectNamePaint } from '../src/chatbus';
 import type { ResolvedCosmetics, CosmeticResolver } from './cosmetics';
@@ -13,6 +13,8 @@ import {normalizeLiveChannel,type LivePlatform} from '../src/live-platform';
 export type HubState = ChatConnectionState;
 export interface LiveHubStatus {
   eventSub?:EventSubHealth;
+  emoteFailures?:string[];
+  emoteRetrying?:boolean;
   platform: LivePlatform|null;
   channel: string | null;
   state: HubState;
@@ -35,7 +37,7 @@ export interface LiveSource {
     onError?: (error: Error) => void;
     onEventSubHealth?: (health:EventSubHealth)=>void;
   }): { close(): void };
-  emotes(channel: string, platform?:LivePlatform): Promise<{ emotes: EmoteSet; complete: boolean }>;
+  emotes(channel: string, platform?:LivePlatform): Promise<{ emotes: EmoteSet; complete: boolean; providers?:ProviderStatus[] }>;
 }
 export function normalizeChannel(input:string,platform:LivePlatform='twitch'):string {
   const channel=normalizeLiveChannel(input,platform);
@@ -65,6 +67,8 @@ export function createLiveHub(
   let viewerLookup:ReturnType<typeof createTwitchViewerAvatarLookup>|null=null;
   let generation = 0;
   let emotes: EmoteSet = {};
+  let emoteRetry:ReturnType<typeof setTimeout>|undefined;
+  const stopEmoteRetry=()=>{if(emoteRetry!==undefined)clearTimeout(emoteRetry);emoteRetry=undefined;};
   let badgeCatalog:TwitchBadgeCatalog|null = null;
   let kickBadgeCatalog:KickBadgeCatalog|null = null;
   let cosmeticsResolver:(Pick<CosmeticResolver,'resolve'> & Partial<Pick<CosmeticResolver,'close'>>)|null=null;
@@ -81,7 +85,7 @@ export function createLiveHub(
   };
   const pinEvidence=createPinInlineEvidence();
   const disconnect = () => {
-    generation++;
+    generation++;stopEmoteRetry();
     viewerLookup?.close();viewerLookup=null;
     connection?.close();
     connection = null;
@@ -92,7 +96,7 @@ export function createLiveHub(
     cosmeticsResolver=null;
     awaiting.clear();pinEvidence.clear();
     emit({type:'event',event:{type:'clear'}});
-    update({platform:null,channel:null,state:'disconnected',emotes:'idle',badges:'idle',error:null,eventSub:undefined});
+    update({platform:null,channel:null,state:'disconnected',emotes:'idle',badges:'idle',error:null,eventSub:undefined,emoteFailures:undefined,emoteRetrying:undefined});
   };
   return {
     status: () => ({...status}),
@@ -108,8 +112,43 @@ export function createLiveHub(
       kickBadgeCatalog=platform==='kick'?makeKickBadges():null;
       cosmeticsResolver=platform==='twitch'?(makeCosmetics?.() ?? null):null;
       update({platform,channel,state:'connecting',emotes:'loading',
-        badges:'loading',error:null,eventSub:undefined});
+        badges:'loading',error:null,eventSub:undefined,emoteFailures:undefined,emoteRetrying:undefined});
       const valid=()=>generation===current && status.platform===platform && status.channel===channel;
+      // Catalog recovery is independent of transport reconnects. Retain partial
+      // winners until a complete authoritative snapshot can replace them.
+      let emoteAttempts=0,emoteLoading=false;
+      const active=()=>valid()&&status.state!=='disconnected'&&status.state!=='error';
+      const scheduleEmoteRetry=()=>{
+        if(!active()||emoteLoading||emoteRetry!==undefined)return;
+        const base=Math.min(300000,15000*2**Math.min(emoteAttempts++,5));
+        const delay=Math.min(300000,Math.round(base*(1+Math.random()*.2)));
+        emoteRetry=setTimeout(()=>{emoteRetry=undefined;if(active())loadEmotes();},delay);
+        // Node relay timers need not keep an otherwise idle process alive.
+        if(typeof emoteRetry==='object')emoteRetry.unref?.();
+      };
+      const degraded=(providers?:ProviderStatus[])=>{
+        if(!valid())return;
+        const names:Partial<Record<ProviderStatus['provider'],string>>={'7tv':'7TV',bttv:'BTTV',ffz:'FFZ',twitch:'Twitch',kick:'Kick',youtube:'YouTube','twitch-cheer':'Twitch cheers'};
+        const failures=[...new Set((providers??[]).filter(p=>!p.ok&&names[p.provider]&&(p.scope==='channel'||p.scope==='global')).map(p=>names[p.provider]+' '+p.scope))];
+        scheduleEmoteRetry();
+        update({emotes:'degraded',emoteFailures:failures.length?failures:undefined,emoteRetrying:emoteRetry!==undefined||undefined});
+      };
+      const loadEmotes=()=>{
+        if(!valid()||emoteLoading)return;
+        emoteLoading=true;
+        void source.emotes(channel,platform).then(result=>{
+          emoteLoading=false;if(!valid())return;
+          if(result.complete){
+            emotes=result.emotes;emoteAttempts=0;stopEmoteRetry();
+            update({emotes:'ready',emoteFailures:undefined,emoteRetrying:undefined});
+          }else{
+            // A lower-priority partial result must not displace an already
+            // available winner. The complete load restores exact precedence.
+            emotes={...result.emotes,...emotes};degraded(result.providers);
+          }
+        },()=>{emoteLoading=false;degraded();});
+      };
+
       let sourceAvatarUrl:string|null=null;
       let sourceAvatarColor:string|undefined;
       let colorSeenInChat=false;
@@ -271,7 +310,9 @@ export function createLiveHub(
           onStateChange: state => {
             if(!valid())return;
             if(state==='reconnecting'||state==='disconnected'||state==='error')pinEvidence.clear();
-            update(state==='connected'?{state,error:null}:{state,eventSub:undefined});
+            if(state==='disconnected'||state==='error')stopEmoteRetry();
+            update(state==='connected'?{state,error:null}:{state,eventSub:undefined,...(state==='disconnected'||state==='error'?{emoteRetrying:undefined}:{})});
+            if(state==='connected'&&status.emotes==='degraded'&&!emoteLoading){scheduleEmoteRetry();if(emoteRetry!==undefined&&!status.emoteRetrying)update({emoteRetrying:true});}
           },
           onEventSubHealth: health => {if(valid())update({eventSub:health});},
           onError: error => { if (valid()) update({error:error.message}); },
@@ -280,13 +321,7 @@ export function createLiveHub(
         if (valid()) update({state:'error',emotes:'degraded',error:error instanceof Error? error.message:'Connection failed'});
         throw error;
       }
-      void source.emotes(channel,platform).then(result => {
-        if (!valid()) return;
-        emotes = result.emotes;
-        update({emotes:result.complete?'ready':'degraded'});
-      }, error => {
-        if (valid()) update({emotes:'degraded',error:error instanceof Error?error.message:'Emote loading failed'});
-      });
+      loadEmotes();
     },
     disconnect,
     close: disconnect,
@@ -325,7 +360,7 @@ export function createLiveMixer(
     const only=sources.length===1?sources[0]:undefined;
     return {platform:only?.platform??null,channel:only?.channel??null,state,
       emotes:readiness('emotes'),badges:readiness('badges'),
-      error:sources.find(item=>item.error)?.error??null,sources};
+      error:sources.find(item=>item.error)?.error??null,emoteFailures:only?.emoteFailures,emoteRetrying:only?.emoteRetrying,sources};
   };
   const emitStatus=()=>emit({type:'status',status:aggregate()});
   const addSource=(input:string,platform:LivePlatform='twitch')=>{

@@ -24,12 +24,39 @@ try{
  const emitCommand=(s,id)=>emit({type:'message',message:{id,timestamp:Date.now(),platform:'twitch',channelName:'garden',sourceId:'twitch:garden',user:{id:'fox',username:'fox',name:'Fox',roles:['moderator'],badges:[]},parts:[{type:'text',text:'!'+s+(s==='text'?' HI':' ')},{type:'emote',emote:{id:'test',code:'test',url:'https://example.invalid/test.svg',overlays:[],modifiers:[],animated:false}}]}});
  for(const s of styles){
   emitCommand(s,s);await page.locator('.overlay-trigger-scene[data-effect="'+s+'"]').waitFor({state:'attached'});
-  const expected=({'small-pyramid':15,pyramid:28,'pyramid-collapse':28,cube:26,gg:34,domino:24,march:30,pinball:24,dance:24,orbit:24,text:20})[s]??36;
+  const expected=({fireworks:57,'small-pyramid':15,pyramid:28,'pyramid-collapse':28,cube:26,gg:34,domino:24,march:30,pinball:24,dance:24,orbit:24,text:20})[s]??36;
   await page.waitForFunction(n=>document.querySelectorAll('.overlay-spectacle-path[data-artwork=ready]').length===n,expected);
   const paths=page.locator('.overlay-spectacle-path');
   const first=paths.nth(s==='pyramid'?27:s==='small-pyramid'?14:0);
   const inspect=()=>first.evaluate(el=>({transform:getComputedStyle(el).transform,animations:el.getAnimations().length,box:el.getBoundingClientRect().toJSON()}));
-  if(['cube','gg','domino','march','pyramid-collapse','pinball','dance','orbit','text'].includes(s)){
+  if(s==='fireworks'){
+   const sample=async(fraction)=>paths.evaluateAll((es,f)=>es.map(e=>{
+    const a=e.getAnimations()[0];a.pause();a.currentTime=f*6000;
+    for(const g of e.querySelector('.overlay-spectacle-glyph').getAnimations()){g.pause();g.currentTime=f*6000;}
+    const r=e.getBoundingClientRect(),style=getComputedStyle(e);
+    return {group:e.dataset.fireworkGroup,role:e.dataset.spectacleRole,layer:e.dataset.fireworkLayer,x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,opacity:Number(style.opacity),trail:getComputedStyle(e,'::before').backgroundImage};
+   }),fraction);
+   const early=await sample(.12);
+   assert.equal(early.filter(p=>p.role==='spark'&&p.opacity>0).length,0,'no prematurely visible sparks');
+   assert.equal(early.filter(p=>p.role==='rocket'&&p.opacity>.1).length,1);
+   const burst=await sample(.40);
+   assert.ok(burst.filter(p=>p.role==='spark'&&p.opacity>.5).length>=30);
+   assert.ok(burst.filter(p=>p.role==='spark'&&p.opacity>.5).every(p=>p.trail.includes('gradient')));
+   const ring=page.locator('.overlay-firework-ring');assert.equal(await ring.count(),3);
+   for(const viewport of [{width:450,height:800},{width:1280,height:720}]){
+    await page.setViewportSize(viewport);
+    const mid=await sample(.45);
+    assert.ok(mid.filter(p=>p.opacity>.5).every(p=>p.x-p.w/2>=0&&p.x+p.w/2<=viewport.width&&p.y-p.w/2>=viewport.height*.1&&p.y+p.w/2<=viewport.height));
+    if(process.env.SPECTACLE_GALLERY){
+     mkdirSync(process.env.SPECTACLE_GALLERY,{recursive:true});
+     await ring.evaluateAll(es=>es.forEach(e=>{const a=e.getAnimations()[0];a.pause();a.currentTime=2700;}));
+     await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('.overlay-trigger-scene')).opacity)>.95);
+     await page.screenshot({path:join(process.env.SPECTACLE_GALLERY,'fireworks-'+viewport.width+'.png')});
+    }
+   }
+   await page.setViewportSize({width:450,height:800});
+   const late=await sample(.99);assert.ok(late.every(p=>p.opacity===0),'all sparks fade within cue');
+  }else if(['cube','gg','domino','march','pyramid-collapse','pinball','dance','orbit','text'].includes(s)){
    // Seek the actual CSS timelines: this exercises rendered transforms and
    // is deterministic even when a stagger has not yet reached its first item.
    const sample=async (fraction)=>paths.evaluateAll((es,f)=>es.map(e=>{
