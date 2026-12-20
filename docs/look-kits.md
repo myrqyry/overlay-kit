@@ -25,13 +25,13 @@ Choose a local printmaking **Theme frame** independently in Chat or Events:
 
 | Frame | Material and finish |
 | --- | --- |
-| Risograph | Two offset halftone plates, warm stock and misregistered colored edges. |
-| Linocut | Diagonal carved relief marks, contrasting stock and heavy inset ink rims. |
-| Cyanotype | Fine and coarse blueprint grids, deep blue exposure and pale rules. |
-| Photocopied zine | Toner flecks, scan streaks and irregular dark edges. |
-| Paper collage | Layered paper seams, warm stock and contrasting cut-paper edge accents. |
+| Risograph (`risograph`) | Two offset halftone plates, warm stock and misregistered colored edges. |
+| Linocut (`linocut`) | Diagonal carved relief marks, contrasting stock and heavy inset ink rims. |
+| Cyanotype (`cyanotype`) | Fine and coarse blueprint grids, deep blue exposure and pale rules. |
+| Photocopied zine (`xerox`) | Toner flecks, scan streaks and irregular dark edges. |
+| Paper collage (`collage`) | Layered paper seams, warm stock and contrasting cut-paper edge accents. |
 
-These are material frames, not new coordinated Look Kits or event-specific
+These are material frames, not coordinated Look Kits or event-specific
 compositions. They use the existing renderer, local CSS repeat tiles and
 frame selection, without texture downloads, animated filters or per-row
 animation resources. The Chat tiles and borders fade with the existing
@@ -225,3 +225,11 @@ This manual regression uses the real pinned upstream URLs in Chromium
 with a local static preview (no live host), then blocks the upstream
 network and confirms verified cache playback and integrity fallback.
 Native OBS and actual hosted deployment remain separately unqualified.
+
+## Theme frame IDs
+
+Set `chatFrame` for Chat or `eventFrame` for Events. Both default to `original`.
+Built-in frame IDs are `original`, `psone`, `pixel`, `desktop`, `aero`, `hud`,
+`risograph`, `linocut`, `cyanotype`, `xerox` and `collage`. The on-demand
+choices are `psone-css` and `98-css`; their local fallbacks are `psone`
+and `desktop`, respectively.

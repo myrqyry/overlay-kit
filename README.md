@@ -22,6 +22,7 @@ Turn chat activity into a moving layer of emotes, with separate controls for how
 - **Environmental forces:** signed wind and extra gravity layer over shared-plane physics; an optional raid shockwave scatters existing emotes with a bounded radial impulse.
 - **Recursive trails:** flying, spinning emotes leave winding feedback trails made from their actual images. Choose the field in Movement and tune its dedicated controls; no additional OBS plugin needed.
 - Mix independent materials, color treatments and edge finishes: cut paper, ink wash, holo foil and more.
+- Configure Wall commands or channel events for effects like three staggered Fireworks bursts, an outward Spiral, or a Fountain with staggered jets. Try them silently in the [Command tester](docs/overlay-triggers.md#command-tester).
 - Render stacked and zero-width emotes, supported FFZ modifiers, native platform emotes and optional Unicode emoji.
 - React to shared emotes with Emote Chorus, or map chat commands and supported channel events to temporary effects.
 - Optionally show Twitch subscriber GIFs.
@@ -36,7 +37,7 @@ Design a chat overlay around your own typography, layout and visual style.
 ![Chat editor showing customized message styling](docs/media/chat-styled.webp)
 
 - Vertical stack, horizontal strip, latest-message-only and Danmaku layouts, with independent message and text alignment. Danmaku sends chat across the source from right to left in measured lanes at an adjustable speed (0.5–4×).
-- Flexible message widths, floating nameplates, fonts, spacing, opacity and edge fades.
+- Flexible message widths, floating nameplates, fonts, spacing, opacity and edge fades. The [Theme frame picker](docs/look-kits.md#printmaking-frames) includes Risograph, Linocut, Cyanotype, Photocopied zine and Paper collage for theme-colored cards.
 - Native and third-party emotes, badges, 7TV name paints and supported viewer/source portraits. Optional grouped badge order, platform-colored message stripes and FFZ bot/role pairing (Chat → Badges).
 - Native Twitch gigantified emotes retain their provider designation in Chat, independently of the optional jumbo-emote setting. Their height is four times the configured base size, capped at 240 px.
 - Name-paint backgrounds and outlines, configurable color palettes, message and letter animations.
@@ -187,7 +188,7 @@ pnpm typecheck
 pnpm build
 ```
 
-The development host defaults to port 5173. The standalone host defaults to 5219 and binds to loopback. See the [technical reference](TECHNICAL.md) for alternate ports, OAuth setup, hosted deployment and architecture.
+The development host defaults to port 5173. The standalone host defaults to 5219 and binds to loopback. See the [technical reference](TECHNICAL.md#development-and-self-hosting) for build and maintenance commands, or [platform accounts](docs/live-source-field.md#platform-accounts) for sign-in.
 
 ## Browser-only hosting
 
@@ -451,6 +452,10 @@ are not raid arrivals; ad notifications describe reported starts, not
 individual viewers' actual ad exposure. Test individual overrides in the
 Events preview.
 
+
+### Emote catalog readiness
+
+Open a live source chip’s status to see whether its emote catalog is ready or degraded. Chat can remain connected while a catalog is degraded. For Chatbus sources, successful artwork stays available while the catalog retries in the background. See [per-source readiness](docs/live-source-field.md#per-source-readiness-and-context-actions) for status details and transport differences.
 
 ### Twitch lifecycle and startup recovery
 

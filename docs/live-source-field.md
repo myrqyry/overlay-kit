@@ -43,6 +43,8 @@ still restores the source field. Keyboard dismissal and navigation work;
 keyed chips retain their DOM identity during readiness changes. The
 compact source chips wrap onto additional rows. Very large source lists scroll vertically within a bounded area.
 
+A degraded emote status does not mean the chat connection is down. The tooltip names failed provider scopes when available (for example, **7TV channel**) and indicates when a relay retry is queued. Browser-direct, local relay and hosted relay Chatbus catalogs retain available artwork during partial failures. They retry independently of chat, starting at about 15 seconds and backing off to at most five minutes. A complete response restores normal provider precedence and clears the retry status. Disconnecting the source stops its retry. Kick 7TV channel lookup uses the broadcaster’s user ID; a failed channel lookup does not discard a successful global result. Native Chatterino feeds use their own catalog lifecycle.
+
 Local mode uses the server's per-source status array and a same-origin
 POST /api/live/reconnect operation. Reconnect removes and restarts just
 the specified existing source; absent sources return 404. Other provider
