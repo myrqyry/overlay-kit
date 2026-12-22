@@ -11,6 +11,12 @@ export const supportsTriggerArtwork=(effect:unknown)=>effect==='confetti'||effec
 
 type Point=readonly [number,number,number?,number?];
 const palette=['#e6c896','#9bd6c5','#c2b5db','#ecaeb7','#a4c8da'];
+const FIREWORKS=[
+ {x:28,y:40,start:0,launch:.22,color:'#ffc878'},
+ {x:52,y:34,start:.15,launch:.18,color:'#a2f7d6'},
+ {x:73,y:43,start:.30,launch:.22,color:'#d6b4ff'},
+] as const;
+const FIREWORK_GROUP_SIZE=19; // One rocket, six inner sparks, twelve outer sparks.
 const fract=(n:number)=>n-Math.floor(n);
 const clamp=(n:number)=>Math.max(4,Math.min(96,n));
 
@@ -39,12 +45,9 @@ function trajectory(effect:WallSpectacle,i:number,count:number):Point[]{
  const phase=fract((i+1)*.61803398875), angle=i*GOLDEN_ANGLE_DEG*Math.PI/180;
  const dx=Math.cos(angle),dy=Math.sin(angle), x=8+phase*84;
  switch(effect){
-  case 'fireworks':{
-   const r=15+phase*23, cx=25+(i%3)*25,cy=30+(i%2)*15;
-   return [[cx,90,0,.35],[cx,cy,0,.7],[clamp(cx+dx*r),clamp(cy+dy*r),120,1],[clamp(cx+dx*r*1.2),clamp(cy+dy*r*1.2+12),230,.8],[clamp(cx+dx*r*1.25),clamp(cy+dy*r*1.25+30),300,.4]];
-  }
-  case 'spiral':return Array.from({length:5},(_,k)=>{const a=angle+k*Math.PI*.8,r=4+k*8+phase*6;return [50+Math.cos(a)*r,50+Math.sin(a)*r, k*110,.6+k*.1];});
-  case 'fountain':return [[50,94,0,.5],[50+dx*9,60,45,.9],[50+dx*(12+phase*22),18+phase*20,120,1],[50+dx*35,48,220,.95],[clamp(50+dx*45),94,300,.65]];
+  case 'fireworks':return []; // Dedicated, synchronized launch and burst timelines below.
+  case 'spiral':return []; // Polar CSS transforms trace continuous arcs rather than straight chords.
+  case 'fountain':return []; // Ballistic fan with a shared nozzle and staggered emissions.
   case 'conga':{
    const row=i%3, lane=28+row*20, start=-38+(i/count)*26;
    return [[start,lane,0,.95],[start+42,lane+4,12,1],[start+86,lane-4,-12,1],[start+130,lane+4,12,1],[start+168,lane,0,.95]];
@@ -94,7 +97,7 @@ export function mountWallSpectacle(scene:HTMLElement,effect:WallSpectacle,durati
  if(prefersReducedMotion(scene.ownerDocument.defaultView))return;
  scene.classList.add('overlay-spectacle-scene');
  const lettering=effect==='text'?textFormation(formationText):null;
- const images=particleUrls(artwork),rows=effect==='pyramid'||effect==='pyramid-collapse'?7:effect==='small-pyramid'?5:0,count=rows?rows*(rows+1)/2:effect==='cube'?26:effect==='gg'?GG_SLOTS.length:effect==='domino'?24:effect==='march'?30:lettering?lettering.slots.length:isFormationAction(effect)?FORMATION_COUNTS[effect]:36;
+ const images=particleUrls(artwork),rows=effect==='pyramid'||effect==='pyramid-collapse'?7:effect==='small-pyramid'?5:0,count=effect==='fireworks'?FIREWORKS.length*FIREWORK_GROUP_SIZE:rows?rows*(rows+1)/2:effect==='cube'?26:effect==='gg'?GG_SLOTS.length:effect==='domino'?24:effect==='march'?30:lettering?lettering.slots.length:isFormationAction(effect)?FORMATION_COUNTS[effect]:36;
  // An authored, static, locally embedded fallback keeps plain commands
  // recognizable without fetching arbitrary provider art.
  const fallback='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><circle cx="48" cy="48" r="43" fill="#ffe0a3" stroke="#442d2a" stroke-width="4"/><path d="M27 43q5-12 12 0m18 0q5-12 12 0M27 56q21 30 42 0" fill="none" stroke="#51362e" stroke-width="5" stroke-linecap="round"/><circle cx="23" cy="52" r="7" fill="#ea8598" opacity=".45"/><circle cx="73" cy="52" r="7" fill="#ea8598" opacity=".45"/></svg>');
@@ -119,6 +122,24 @@ export function mountWallSpectacle(scene:HTMLElement,effect:WallSpectacle,durati
     path.style.setProperty('--sp-collapse-x',String(slot.x*1.7+(fract(i*.618)-.5)*5));
     path.style.setProperty('--sp-collapse-r',String((i%2?1:-1)*(65+slot.row*20)));
    }
+  }else if(effect==='spiral'){
+   path.dataset.spectacleRole='spiral';
+   // Emit a single-file train along one shared three-turn track. At the
+   // midpoint, successive sprites occupy different coils, not one ring.
+   delay=duration*.46*i/(count-1);
+   flight=duration*.46;
+  }else if(effect==='fountain'){
+   // Six symmetric jets, repeated in six pulses. Match flight time to
+   // launch height (constant gravity); keep the artwork upright and full-size.
+   const lane=Math.floor(i%6/2),pulse=Math.floor(i/6),side=i%2?1:-1;
+   const variation=(fract((pulse+1)*.618)-.5)*4;
+   const rise=[72,63,49][lane]!+variation;
+   const range=side*([7,24,40][lane]!+variation*.6);
+   path.dataset.spectacleRole='fountain';
+   path.style.setProperty('--sp-fountain-rise',String(rise));
+   path.style.setProperty('--sp-fountain-range',String(range));
+   delay=duration*(pulse*.08+lane*.009);
+   flight=duration*.46*Math.sqrt(rise/72);
   }else if(effect==='cube'||effect==='march'){
    path.dataset.spectacleRole=effect;delay=0;flight=duration*.88;
   }else if(isFormationAction(effect)){
@@ -140,17 +161,39 @@ export function mountWallSpectacle(scene:HTMLElement,effect:WallSpectacle,durati
    path.style.setProperty('--sp-tip',i<12?'80':'-80');
    delay=duration*(.16+i*.026);flight=duration*.14;
   }else if(effect==='fireworks'){
-   // One visible rocket, then all sparks originate at the same apex.
-   path.dataset.spectacleRole=i===0?'rocket':'spark';
-   const a=(i-1)*GOLDEN_ANGLE_DEG*Math.PI/180,r=24+fract(i*.618)*12;
-   path.style.setProperty('--sp-burst-x',String(Math.cos(a)*r));
-   path.style.setProperty('--sp-burst-y',String(Math.sin(a)*r));
-   delay=i===0?0:duration*.28;
-   flight=i===0?duration*.28:duration*.6;
+   const group=Math.floor(i/FIREWORK_GROUP_SIZE),slot=i%FIREWORK_GROUP_SIZE;
+   const burst=FIREWORKS[group]!;
+   const inner=slot>0&&slot<=6;
+   const angle=slot===0?0:(inner?(slot-1)/6:(slot-7)/12)*Math.PI*2+group*.45+(inner?.24:0)+(fract(i*.75487766)-.5)*.14;
+   const radius=inner?10+fract(i*.618)*3:19+fract(i*.618)*4;
+   path.dataset.spectacleRole=slot===0?'rocket':'spark';
+   path.dataset.fireworkGroup=String(group);
+   path.style.setProperty('--sp-cx',String(burst.x));
+   path.style.setProperty('--sp-cy',String(burst.y));
+   path.style.setProperty('--sp-burst-x',String(Math.cos(angle)*radius));
+   path.style.setProperty('--sp-burst-y',String(Math.sin(angle)*radius));
+   path.style.setProperty('--sp-angle',String(angle*180/Math.PI));
+   path.style.setProperty('--sp-spin',String((i%2?1:-1)*(25+fract(i*.618)*75)));
+   path.style.setProperty('--sp-tail',String(.85+fract(i*.41421356)*.5));
+   path.style.setProperty('--sp-color',burst.color);
+   if(slot===0){
+    delay=duration*burst.start;flight=duration*burst.launch;
+    const ring=doc.createElement('i');ring.className='overlay-firework-ring';
+    ring.style.setProperty('--sp-cx',String(burst.x));
+    ring.style.setProperty('--sp-cy',String(burst.y));
+    ring.style.setProperty('--sp-color',burst.color);
+    ring.style.setProperty('--sp-delay',Math.round(duration*(burst.start+burst.launch))+'ms');
+    ring.style.setProperty('--sp-duration',Math.round(duration*.19)+'ms');
+    fragment.append(ring);
+   }else{
+    path.dataset.fireworkLayer=inner?'inner':'outer';
+    delay=duration*(burst.start+burst.launch+(inner?.025:0));
+    flight=duration*((inner?.36:.40)+fract(i*.381966)*.03);
+   }
   }
   path.style.setProperty('--sp-delay',Math.round(delay)+'ms');
   path.style.setProperty('--sp-duration',Math.round(flight)+'ms');
-  path.style.setProperty('--sp-color',palette[i%palette.length]!);
+  if(effect!=='fireworks')path.style.setProperty('--sp-color',palette[i%palette.length]!);
   const glyph=doc.createElement('span');glyph.className='overlay-spectacle-glyph';path.append(glyph);
   {
    const img=doc.createElement('img');img.alt='';img.decoding='async';img.referrerPolicy='no-referrer';

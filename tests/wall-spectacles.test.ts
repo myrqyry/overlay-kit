@@ -55,9 +55,28 @@ it('provides a silent command pack, new choreography choices, and complete pyram
   const delays=Array.from(document.querySelectorAll<HTMLElement>('[data-spectacle-role="pyramid"]')).map(x=>parseFloat(x.style.getPropertyValue('--sp-delay')));
   expect(delays[0]).toBeGreaterThan(delays[27]!);
   p.show({effect:'fireworks',label:'fireworks',key:'!fireworks',durationMs:6000});
-  expect(document.querySelectorAll('[data-spectacle-role="rocket"]')).toHaveLength(1);
-  expect(document.querySelectorAll('[data-spectacle-role="spark"]')).toHaveLength(35);
-  expect(document.querySelectorAll('.overlay-spectacle-glyph img')).toHaveLength(36);
+  expect(document.querySelectorAll('[data-spectacle-role="rocket"]')).toHaveLength(3);
+  expect(document.querySelectorAll('[data-spectacle-role="spark"]')).toHaveLength(54);
+  expect(document.querySelectorAll('.overlay-spectacle-glyph img')).toHaveLength(57);
+  expect(document.querySelectorAll('.overlay-firework-ring')).toHaveLength(3);
+  const value=(el:HTMLElement,key:string)=>parseFloat(el.style.getPropertyValue('--sp-'+key));
+  let lastLaunch=-1;
+  for(let group=0;group<3;group++){
+   const rocket=document.querySelector<HTMLElement>('[data-firework-group="'+group+'"][data-spectacle-role="rocket"]')!;
+   const sparks=Array.from(document.querySelectorAll<HTMLElement>('[data-firework-group="'+group+'"][data-spectacle-role="spark"]'));
+   expect(sparks).toHaveLength(18);
+   expect(sparks.filter(s=>s.dataset.fireworkLayer==='inner')).toHaveLength(6);
+   expect(sparks.filter(s=>s.dataset.fireworkLayer==='outer')).toHaveLength(12);
+   expect(value(rocket,'delay')).toBeGreaterThan(lastLaunch);lastLaunch=value(rocket,'delay');
+   const apex=value(rocket,'delay')+value(rocket,'duration');
+   for(const spark of sparks){
+    expect(value(spark,'cx')).toBe(value(rocket,'cx'));
+    expect(value(spark,'cy')).toBe(value(rocket,'cy'));
+    expect(value(spark,'delay')).toBeGreaterThanOrEqual(apex);
+    expect(value(spark,'delay')+value(spark,'duration')).toBeLessThanOrEqual(6000);
+   }
+  }
+  p.show(null);expect(document.querySelectorAll('.overlay-firework-ring')).toHaveLength(0);
  }finally{p.dispose();root.remove();}
 });
 

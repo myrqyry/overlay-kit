@@ -19,6 +19,33 @@ remain retired. Events retain their existing supported material choices.
 
 Ink & Washi, Velvet Studio, Typewriter Press, Amphibian Arcade, Vaporwave Cinema and Crisp Broadcaster offer six additional coordinated looks. The original ten choices remain available in their original order.
 
+## Printmaking frames
+
+Choose a local printmaking **Theme frame** independently in Chat or Events:
+
+| Frame | Material and finish |
+| --- | --- |
+| Risograph (`risograph`) | Two offset halftone plates, warm stock and misregistered colored edges. |
+| Linocut (`linocut`) | Diagonal carved relief marks, contrasting stock and heavy inset ink rims. |
+| Cyanotype (`cyanotype`) | Fine and coarse blueprint grids, deep blue exposure and pale rules. |
+| Photocopied zine (`xerox`) | Toner flecks, scan streaks and irregular dark edges. |
+| Paper collage (`collage`) | Layered paper seams, warm stock and contrasting cut-paper edge accents. |
+
+These are material frames, not coordinated Look Kits or event-specific
+compositions. They use the existing renderer, local CSS repeat tiles and
+frame selection, without texture downloads, animated filters or per-row
+animation resources. The Chat tiles and borders fade with the existing
+background opacity; zero leaves no material ink or stock visible. User-color
+and name-paint backgrounds and crisp-key retain precedence. Username paints
+remain unchanged, so readability of arbitrary provider colors still depends
+on the selected material and identity settings. Text/emote content and
+message lifetime are not recreated when switching frames.
+
+Events applies the selected frame to Soft alerts and Soft widgets; Editorial
+Print and other dedicated event appearances retain precedence. The frame
+IDs travel in the existing `chatFrame` and `eventFrame` options, including
+saved settings and source URLs.
+
 ## Retro broadcast collection
 
 Five additional coordinated looks combine local CSS framing with the
@@ -198,3 +225,11 @@ This manual regression uses the real pinned upstream URLs in Chromium
 with a local static preview (no live host), then blocks the upstream
 network and confirms verified cache playback and integrity fallback.
 Native OBS and actual hosted deployment remain separately unqualified.
+
+## Theme frame IDs
+
+Set `chatFrame` for Chat or `eventFrame` for Events. Both default to `original`.
+Built-in frame IDs are `original`, `psone`, `pixel`, `desktop`, `aero`, `hud`,
+`risograph`, `linocut`, `cyanotype`, `xerox` and `collage`. The on-demand
+choices are `psone-css` and `98-css`; their local fallbacks are `psone`
+and `desktop`, respectively.

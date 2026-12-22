@@ -5,7 +5,7 @@ overlay being edited; their existing hover/focus actions still enable,
 copy or download the independent source. Live channel selection stays
 above the inspector, independent of the selected inspector tool.
 
-The inspector now has three tools:
+The inspector has three tools:
 
 - **Design:** searchable settings for the selected overlay.
 - **Test:** synthetic messages, event playback and alert history,
@@ -38,6 +38,10 @@ geometry at 1440, 1024 and 390 px. Existing manual workflows have been
 updated to select the corresponding inspector tool before using its
 controls. This is a workspace organization change, not a renderer
 rewrite or a new output protocol.
+
+## Remembered sections
+
+The browser remembers which settings groups and visual rule builders you open or close. This also applies to Source profiles, Event history, the Traffic simulator and the advanced choreography controls. Searching the Design inspector temporarily opens matching settings groups; clearing the search restores their preferred state. These preferences belong to the current browser and site. They do not travel with presets, source URLs or HTML downloads.
 
 ## Stage layer stack
 

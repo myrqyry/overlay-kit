@@ -23,6 +23,10 @@ Events presets, current editor settings and OBS source URLs. The parser is
 bounded to 12 rules and silently drops malformed entries so one bad link cannot
 break the whole Events configuration.
 
+## Editorial Print
+
+Choose **Editorial Print** (`editorial-print`) in the base alert appearance or matching rule. Subscriptions use a membership ticket, raids use the Chat Gazette and gift subscriptions use postal stationery. Other alert kinds fall back to Soft. The alert still uses its configured wording, quote, audio and timing; a gift letter can name the destination channel when supplied. Persistent widgets use their own appearance and do not offer Editorial Print.
+
 ## Matching
 
 1. A rule must match the alert's event kind.

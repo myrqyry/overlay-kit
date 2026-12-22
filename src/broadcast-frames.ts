@@ -14,6 +14,11 @@ export const BROADCAST_FRAME_CHOICES=[
  {value:'desktop',label:'Classic Desktop · 90s'},
  {value:'aero',label:'Glass Horizon · Aero'},
  {value:'hud',label:'Neon Interface · HUD'},
+ {value:'risograph',label:'Risograph · Two-ink print'},
+ {value:'linocut',label:'Linocut · Carved relief'},
+ {value:'cyanotype',label:'Cyanotype · Blueprint'},
+ {value:'xerox',label:'Photocopied zine · Toner'},
+ {value:'collage',label:'Paper collage · Cut and paste'},
  {value:'psone-css',label:'PSone.css · on demand'},
  {value:'98-css',label:'98.css · on demand'},
 ] as const;

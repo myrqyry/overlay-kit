@@ -96,4 +96,4 @@ Start with the [project README](../README.md) for setup, supported providers and
 
 - [Look Kits](look-kits.md)
 
-- [Studio workspace](studio-workspace.md)
+- [Studio workspace](studio-workspace.md#remembered-sections)

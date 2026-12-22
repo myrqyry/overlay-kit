@@ -128,6 +128,51 @@ describe('server-owned Chatbus lifecycle and admission',()=>{
   expect(stops).toHaveBeenCalledTimes(1);
   hub.close();
  });
+ it('recovers partial emote catalogs without reconnecting or losing usable artwork',async()=>{
+  vi.useFakeTimers();
+  const a={id:'a',code:'A',url:'https://example.invalid/a.png',provider:'7tv' as const,zeroWidth:false};
+  const b={id:'b',code:'B',url:'https://example.invalid/b.png',provider:'bttv' as const,zeroWidth:false};
+  const c={id:'c',code:'C',url:'https://example.invalid/c.png',provider:'ffz' as const,zeroWidth:false};
+  let getEmotes:()=>EmoteSet=()=>({});
+  const connect=vi.fn((opts:Parameters<LiveSource['connect']>[0])=>{getEmotes=opts.getEmotes;opts.onStateChange?.('connected');return {close:vi.fn()};});
+  const load=vi.fn()
+   .mockResolvedValueOnce({emotes:{A:a},complete:false,providers:[{provider:'bttv',scope:'channel',ok:false,count:0,error:'untrusted secret text'}]})
+   .mockResolvedValueOnce({emotes:{B:b},complete:false,providers:[{provider:'7tv',scope:'global',ok:false,count:0}]})
+   .mockResolvedValueOnce({emotes:{B:b,C:c},complete:true});
+  const hub=createLiveHub({connect,emotes:load},()=>{});
+  try{
+   hub.connect('garden');await vi.advanceTimersByTimeAsync(0);
+   expect(hub.status()).toMatchObject({state:'connected',emotes:'degraded',emoteFailures:['BTTV channel'],emoteRetrying:true,error:null});
+   expect(getEmotes()).toEqual({A:a});
+   await vi.advanceTimersByTimeAsync(18000);
+   expect(getEmotes()).toEqual({A:a,B:b});
+   expect(hub.status()).toMatchObject({emotes:'degraded',emoteFailures:['7TV global']});
+   await vi.advanceTimersByTimeAsync(36000);
+   expect(getEmotes()).toEqual({B:b,C:c});
+   expect(hub.status()).toMatchObject({state:'connected',emotes:'ready'});
+   expect(hub.status().emoteFailures).toBeUndefined();
+   expect(hub.status().emoteRetrying).toBeUndefined();
+   await vi.advanceTimersByTimeAsync(600000);
+   expect(load).toHaveBeenCalledTimes(3);expect(connect).toHaveBeenCalledTimes(1);
+  }finally{hub.close();vi.useRealTimers();}
+ });
+ it('cancels scheduled retries and ignores late catalog recovery after a channel switch',async()=>{
+  vi.useFakeTimers();
+  let finish:(value:{emotes:EmoteSet;complete:boolean})=>void=()=>{};
+  const load=vi.fn().mockResolvedValueOnce({emotes:{},complete:false})
+   .mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}))
+   .mockResolvedValueOnce({emotes:{},complete:false});
+  const hub=createLiveHub({connect:opts=>{opts.onStateChange?.('connected');return {close(){}};},emotes:load},()=>{});
+  try{
+   hub.connect('old');await vi.advanceTimersByTimeAsync(18000);
+   expect(load).toHaveBeenCalledTimes(2);
+   hub.connect('new');await vi.advanceTimersByTimeAsync(0);
+   finish({emotes:{},complete:true});await vi.advanceTimersByTimeAsync(0);
+   expect(hub.status()).toMatchObject({channel:'new',emotes:'degraded'});
+   hub.close();await vi.advanceTimersByTimeAsync(600000);
+   expect(load).toHaveBeenCalledTimes(3);
+  }finally{hub.close();vi.useRealTimers();}
+ });
  it('propagates moderation mutations and defers independent provider failures',async()=>{
   const callbacks: ((e:ChatEvent)=>void)[]=[];
   const source:LiveSource={connect:opts=>{callbacks.push(opts.onEvent);return {close:()=>{}};},

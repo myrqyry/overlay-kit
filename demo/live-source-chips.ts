@@ -1,10 +1,11 @@
+import {describeEmoteReadiness} from '../src/live-client';
 import {createServiceBadge} from '../src/renderers';
 import {sourceKey} from '../src/source-subscriptions';
 import type {ViewerSource} from '../src/channel-choice';
 import {hydrateMingcuteIcons} from './mingcute-icons';
 
 export type SourceAction='reconnect'|'disconnect';
-type Readiness={provider?:'chatbus'|'chatterino';state:string;emotes:string;badges?:string;error?:string|null;eventSub?:import('../src/live-client').EventSubHealth};
+type Readiness={provider?:'chatbus'|'chatterino';state:string;emotes:string;emoteFailures?:string[];emoteRetrying?:boolean;badges?:string;error?:string|null;eventSub?:import('../src/live-client').EventSubHealth};
 const labels={twitch:'Twitch',kick:'Kick',youtube:'YouTube',tiktok:'TikTok'};
 const definitions=[['Connection','signal'],['Emotes','emoji'],['Badges','badge']] as const;
 export function createLiveSourceChips({root,menu,onAction,onSelect}:{
@@ -105,7 +106,7 @@ export function createLiveSourceChips({root,menu,onAction,onSelect}:{
     }
     const status=statuses.get(key);
     const states=[status?.state??(previewEnabled?'connecting':'idle'),status?.emotes??'idle',status?.badges??'idle'];
-    const description=definitions.map(([label],i)=>label+': '+states[i]);
+    const description=definitions.map(([label],i)=>label+': '+(i===1?describeEmoteReadiness(status):states[i]));
     const provider=status?.provider;
     entry.provider.hidden=!provider||(!options.showProvider&&provider!=='chatterino');
     entry.provider.textContent=provider==='chatterino'?'Chatterino':provider==='chatbus'?'Chatbus':'';

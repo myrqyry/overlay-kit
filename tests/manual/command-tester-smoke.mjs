@@ -56,7 +56,7 @@ try{
  await rules.fill('!custom -> fireworks @broadcaster cd:60s sound:off art:emotes 6s\n!ordinary -> pulse @mods cd:60s 8s');await rules.dispatchEvent('change');
  await select.selectOption('rule:!custom');await play.click();
  await frame.locator('.overlay-trigger-scene[data-effect=fireworks]').waitFor({state:'attached'});
- assert.equal(await frame.locator('[data-spectacle-role=rocket]').count(),1);
+ assert.equal(await frame.locator('[data-spectacle-role=rocket]').count(),3);
  // An ordinary configured cue supersedes an audition; Stop must not clear it.
  await page.evaluate(()=>document.querySelector('#wall-preview').contentWindow.postMessage({type:'overlay-kit-trigger-preview',kind:'command',key:'!ordinary'},location.origin));
  await frame.locator('#overlay-root[data-trigger-effect=pulse]').waitFor();

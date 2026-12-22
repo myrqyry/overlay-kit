@@ -189,7 +189,13 @@
 
 /* Retain the abstract particle until its image is decoded; the cue owns at
    most its existing 22/18 particle nodes, with one base image per particle. */
-.overlay-trigger-particle>img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;visibility:hidden;pointer-events:none;}
+/* Keep choreography anchors square, but size decoded artwork by height.
+   A wide emote may extend horizontally around the same motion center. */
+.overlay-trigger-particle>img,.overlay-spectacle-glyph>img{
+ position:absolute;top:0;left:50%;translate:-50% 0;
+ width:auto;height:100%;max-width:none;max-height:none;
+ object-fit:contain;visibility:hidden;pointer-events:none;
+}
 .overlay-trigger-scene .overlay-trigger-particle[data-artwork=ready]{
  width:calc(28px * var(--particle-scale,1));height:calc(28px * var(--particle-scale,1));
  background:none!important;box-shadow:none;border-radius:0;
@@ -208,7 +214,6 @@
  position:absolute;inset:20%;border-radius:35%;background:var(--sp-color);
  box-shadow:inset 0 0 0 1px #ffffff40;
 }
-.overlay-spectacle-glyph>img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;visibility:hidden;}
 .overlay-spectacle-path[data-artwork=ready] .overlay-spectacle-glyph{inset:0;background:none;box-shadow:none}
 .overlay-spectacle-path[data-artwork=ready] img{visibility:visible}
 @keyframes overlay-spectacle-flight{
@@ -218,6 +223,40 @@
  50%{opacity:1;transform:translate3d(calc(var(--sp-x2)*1cqw),calc(var(--sp-y2)*1cqh),0) rotate(calc(var(--sp-r2)*1deg)) scale(var(--sp-s2))}
  75%{opacity:1;transform:translate3d(calc(var(--sp-x3)*1cqw),calc(var(--sp-y3)*1cqh),0) rotate(calc(var(--sp-r3)*1deg)) scale(var(--sp-s3))}
  100%{opacity:0;transform:translate3d(calc(var(--sp-x4)*1cqw),calc(var(--sp-y4)*1cqh),0) rotate(calc(var(--sp-r4)*1deg)) scale(var(--sp-s4))}
+}
+/* One continuous Archimedean track, staggered in cue time. Matching
+   polar transforms keep the artwork size constant and the spiral circular. */
+.overlay-spectacle-path[data-spectacle-role="spiral"]{animation-name:overlay-spiral-bloom}
+@keyframes overlay-spiral-bloom{
+ 0%{opacity:0;transform:translate3d(50cqw,50cqh,0) rotate(-90deg) translateX(2cqmin) rotate(90deg)}
+ 5%{opacity:1}
+ 90%{opacity:1}
+ 100%{opacity:0;transform:translate3d(50cqw,50cqh,0) rotate(990deg) translateX(42cqmin) rotate(-990deg)}
+}
+/* Sample a ballistic arc at 16 equal time intervals. Horizontal velocity
+   is constant; vertical position follows 4t(1-t), with gravity-driven descent.
+   The bounded CSS timeline reuses the same artwork and cue lifecycle. */
+.overlay-spectacle-path[data-spectacle-role="fountain"]{animation-name:overlay-fountain-flight}
+@keyframes overlay-fountain-flight{
+ 0%{opacity:0;transform:translate3d(calc(50cqw + var(--sp-fountain-range)*0cqw),calc(94cqh - var(--sp-fountain-rise)*0cqh),0)}
+ 6.25%{transform:translate3d(calc(50cqw + var(--sp-fountain-range)*0.0625cqw),calc(94cqh - var(--sp-fountain-rise)*0.234375cqh),0)}
+ 12.5%{transform:translate3d(calc(50cqw + var(--sp-fountain-range)*0.125cqw),calc(94cqh - var(--sp-fountain-rise)*0.4375cqh),0)}
+ 18.75%{transform:translate3d(calc(50cqw + var(--sp-fountain-range)*0.1875cqw),calc(94cqh - var(--sp-fountain-rise)*0.609375cqh),0)}
+ 25%{transform:translate3d(calc(50cqw + var(--sp-fountain-range)*0.25cqw),calc(94cqh - var(--sp-fountain-rise)*0.75cqh),0)}
+ 31.25%{transform:translate3d(calc(50cqw + var(--sp-fountain-range)*0.3125cqw),calc(94cqh - var(--sp-fountain-rise)*0.859375cqh),0)}
+ 37.5%{transform:translate3d(calc(50cqw + var(--sp-fountain-range)*0.375cqw),calc(94cqh - var(--sp-fountain-rise)*0.9375cqh),0)}
+ 43.75%{transform:translate3d(calc(50cqw + var(--sp-fountain-range)*0.4375cqw),calc(94cqh - var(--sp-fountain-rise)*0.984375cqh),0)}
+ 50%{transform:translate3d(calc(50cqw + var(--sp-fountain-range)*0.5cqw),calc(94cqh - var(--sp-fountain-rise)*1cqh),0)}
+ 56.25%{transform:translate3d(calc(50cqw + var(--sp-fountain-range)*0.5625cqw),calc(94cqh - var(--sp-fountain-rise)*0.984375cqh),0)}
+ 62.5%{transform:translate3d(calc(50cqw + var(--sp-fountain-range)*0.625cqw),calc(94cqh - var(--sp-fountain-rise)*0.9375cqh),0)}
+ 68.75%{transform:translate3d(calc(50cqw + var(--sp-fountain-range)*0.6875cqw),calc(94cqh - var(--sp-fountain-rise)*0.859375cqh),0)}
+ 75%{transform:translate3d(calc(50cqw + var(--sp-fountain-range)*0.75cqw),calc(94cqh - var(--sp-fountain-rise)*0.75cqh),0)}
+ 81.25%{transform:translate3d(calc(50cqw + var(--sp-fountain-range)*0.8125cqw),calc(94cqh - var(--sp-fountain-rise)*0.609375cqh),0)}
+ 87.5%{transform:translate3d(calc(50cqw + var(--sp-fountain-range)*0.875cqw),calc(94cqh - var(--sp-fountain-rise)*0.4375cqh),0)}
+ 93.75%{transform:translate3d(calc(50cqw + var(--sp-fountain-range)*0.9375cqw),calc(94cqh - var(--sp-fountain-rise)*0.234375cqh),0)}
+ 100%{opacity:0;transform:translate3d(calc(50cqw + var(--sp-fountain-range)*1cqw),calc(94cqh - var(--sp-fountain-rise)*0cqh),0)}
+ 5%{opacity:1}
+ 87%{opacity:1}
 }
 @media(prefers-reduced-motion:reduce){.overlay-spectacle-path{display:none;animation:none}}
 
@@ -238,20 +277,72 @@
  48%,84%{opacity:1;transform:translate3d(var(--sp-target-x),var(--sp-target-y),0) scale(1)}
  100%{opacity:0;transform:translate3d(var(--sp-target-x),calc(var(--sp-target-y) + 10cqmin),0) scale(.75)}
 }
-.overlay-spectacle-path[data-spectacle-role="rocket"]{animation-name:overlay-firework-launch;}
+/* Three staggered, short-axis radial bursts. Trails are paint-only
+   decorations on the existing emote paths; no secondary particle loop. */
+.overlay-spectacle-path:is([data-spectacle-role="rocket"],[data-spectacle-role="spark"]){
+ --sp-apex-x:calc(var(--sp-cx)*1cqw);
+ --sp-apex-y:calc(var(--sp-cy)*1cqh);
+ width:clamp(18px,6.4cqmin,60px);
+}
+.overlay-spectacle-path[data-spectacle-role="rocket"]{
+ animation-name:overlay-firework-launch;z-index:1;
+}
+.overlay-spectacle-path[data-spectacle-role="rocket"]::before{
+ content:"";position:absolute;top:55%;left:35%;width:30%;height:240%;
+ background:linear-gradient(to bottom,var(--sp-color),transparent);
+ clip-path:polygon(0 0,100% 0,50% 100%);
+ opacity:.85;
+}
+.overlay-spectacle-path[data-spectacle-role="rocket"]::after{
+ content:"";position:absolute;inset:12%;border-radius:50%;z-index:-1;
+ box-shadow:0 0 12px 5px var(--sp-color);opacity:.6;
+}
 @keyframes overlay-firework-launch{
- 0%{opacity:0;transform:translate3d(50cqw,96cqh,0) scale(.55)}
- 8%{opacity:1}
- 95%{opacity:1;transform:translate3d(50cqw,42cqh,0) scale(1)}
- 100%{opacity:0;transform:translate3d(50cqw,42cqh,0) scale(1.35)}
+ 0%{opacity:0;transform:translate3d(var(--sp-apex-x),101cqh,0) scale(.65)}
+ 10%{opacity:1}
+ 48%{opacity:1;transform:translate3d(var(--sp-apex-x),calc(var(--sp-apex-y) + (100cqh - var(--sp-apex-y))*.26),0) scale(.9);animation-timing-function:ease-out}
+ 88%{opacity:1;transform:translate3d(var(--sp-apex-x),calc(var(--sp-apex-y) + 1cqmin),0) scale(1)}
+ 100%{opacity:0;transform:translate3d(var(--sp-apex-x),var(--sp-apex-y),0) scale(1.25)}
 }
-.overlay-spectacle-path[data-spectacle-role="spark"]{animation-name:overlay-firework-burst;}
+.overlay-spectacle-path[data-spectacle-role="spark"]{
+ animation-name:overlay-firework-burst;
+}
+.overlay-spectacle-path[data-firework-layer="inner"]{width:clamp(14px,4.5cqmin,42px)}
+.overlay-spectacle-path[data-spectacle-role="spark"]::before{
+ content:"";position:absolute;right:50%;top:43%;width:calc(135% * var(--sp-tail));height:14%;
+ transform-origin:100% 50%;transform:rotate(calc(var(--sp-angle)*1deg));
+ background:linear-gradient(90deg,transparent,var(--sp-color));
+ border-radius:50%;opacity:.7;
+}
+.overlay-spectacle-path[data-firework-layer="inner"]::before{width:calc(90% * var(--sp-tail));opacity:.9}
 @keyframes overlay-firework-burst{
- 0%{opacity:1;transform:translate3d(50cqw,42cqh,0) scale(.25)}
- 25%{opacity:1;transform:translate3d(calc(50cqw + var(--sp-burst-x)*.75cqmin),calc(42cqh + var(--sp-burst-y)*.75cqmin),0) scale(.9)}
- 58%{opacity:1;transform:translate3d(calc(50cqw + var(--sp-burst-x)*1cqmin),calc(42cqh + var(--sp-burst-y)*1cqmin + 6cqmin),0) scale(.82)}
- 100%{opacity:0;transform:translate3d(calc(50cqw + var(--sp-burst-x)*1.1cqmin),calc(42cqh + var(--sp-burst-y)*1.1cqmin + 22cqmin),0) scale(.4)}
+ 0%{opacity:0;transform:translate3d(var(--sp-apex-x),var(--sp-apex-y),0) scale(.22);animation-timing-function:ease-out}
+ 5%{opacity:1}
+ 28%{opacity:1;transform:translate3d(calc(var(--sp-apex-x) + var(--sp-burst-x)*.84cqmin),calc(var(--sp-apex-y) + var(--sp-burst-y)*.84cqmin),0) scale(1);animation-timing-function:ease-out}
+ 60%{opacity:.88;transform:translate3d(calc(var(--sp-apex-x) + var(--sp-burst-x)*1cqmin),calc(var(--sp-apex-y) + var(--sp-burst-y)*1cqmin + 4cqmin),0) scale(.92)}
+ 78%{opacity:.55;transform:translate3d(calc(var(--sp-apex-x) + var(--sp-burst-x)*1.04cqmin),calc(var(--sp-apex-y) + var(--sp-burst-y)*1.04cqmin + 10cqmin),0) scale(.72)}
+ 100%{opacity:0;transform:translate3d(calc(var(--sp-apex-x) + var(--sp-burst-x)*1.07cqmin),calc(var(--sp-apex-y) + var(--sp-burst-y)*1.07cqmin + 19cqmin),0) scale(.28)}
 }
+.overlay-spectacle-path[data-spectacle-role="spark"] .overlay-spectacle-glyph{
+ animation:overlay-firework-tumble var(--sp-duration) var(--sp-delay) ease-out both;
+}
+@keyframes overlay-firework-tumble{
+ 0%{transform:rotate(0)}
+ 100%{transform:rotate(calc(var(--sp-spin)*1deg))}
+}
+.overlay-firework-ring{
+ position:absolute;left:calc(var(--sp-cx)*1%);top:calc(var(--sp-cy)*1%);
+ width:36cqmin;aspect-ratio:1;translate:-50% -50%;border-radius:50%;
+ border:1px solid var(--sp-color);box-shadow:0 0 14px var(--sp-color),inset 0 0 10px var(--sp-color);
+ opacity:0;pointer-events:none;animation:overlay-firework-ring var(--sp-duration) var(--sp-delay) ease-out both;
+}
+@keyframes overlay-firework-ring{
+ 0%{opacity:0;transform:scale(.04)}
+ 12%{opacity:.65}
+ 55%{opacity:.28}
+ 100%{opacity:0;transform:scale(1)}
+}
+@media(prefers-reduced-motion:reduce){.overlay-firework-ring{display:none;animation:none}.overlay-spectacle-path[data-spectacle-role="spark"] .overlay-spectacle-glyph{animation:none}}
 @media(prefers-reduced-motion:reduce){.overlay-spectacle-path[data-spectacle-role]{display:none;animation:none}}
 
 

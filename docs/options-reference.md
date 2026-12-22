@@ -218,6 +218,7 @@ Use the control room to generate a complete source URL; the tables describe appe
 | Username size | `usernameSize` | `0` | 0–64 px; step 1 | Set independently in pixels. Zero keeps usernames matched to message text size, preserving old presets. |
 | Readable identity colors | `identityContrast` | `0` | 0 / 1 | Adjust solid username and mention colors to 4.5:1 against known opaque fills; use a contrasting edge on transparent, textured or floating labels. Keeps name paints unchanged. |
 | Message text color source | `textColorSource` | `theme` | `theme`, `user-color`, `name-paint` | Theme keeps the style-pack color. User color follows the chatter; Name paint renders their safe 7TV paint colors/gradients with user-color fallback. Does not recolor usernames or emote images. |
+| Theme frame | `chatFrame` | `original` | See [frame IDs](look-kits.md#theme-frame-ids) | Decorates theme-colored chat cards. Transparent, custom-colored and crisp-key cards retain their normal treatment. |
 | Google Font | `gfont` | empty | Built-in or validated Google font | Search the full Google Fonts catalog. Only the selected font is downloaded for the chat source. |
 | Fallback typeface | `family` | `system` | `system`, `rounded`, `mono`, `serif` | Used when no Google Font is chosen or while it loads. |
 | Font weight | `fontWeight` | `400` | 400–700; step 100 | Regular 400 through bold 700. Requests the selected Google Font weight when available; otherwise uses the browser fallback. |
@@ -294,7 +295,7 @@ Use the control room to generate a complete source URL; the tables describe appe
 | Alert text size | `eventFont` | `36` | 16–80 px; step 1 | Main notification text size in pixels. |
 | Placement | `eventPosition` | `center` | `top`, `center`, `bottom` | Where notifications appear in the source. |
 | Colorway palette | `eventPalette` | `theme` | 169 manifest choices; use Studio picker | Use actual Colorway theme roles on Soft alerts and widgets. Material-specific styles retain their own colors. |
-| Appearance | `eventStyle` | `soft` | `soft`, `paper`, `minimal`, `chat-paper`, `phosphor`, `cut-paper`, `ink-wash`, `holo-foil` | Background and typography treatment. |
+| Appearance | `eventStyle` | `soft` | `soft`, `paper`, `minimal`, `chat-paper`, `phosphor`, `cut-paper`, `ink-wash`, `holo-foil`, `editorial-print` | Background and typography treatment. Editorial Print selects a ticket, newspaper or postal letter for subscriptions, raids and gifts. |
 | Accent | `eventAccent` | `theme` | `theme`, `mint`, `amber`, `rose`, `violet`, `monochrome` | Heading, rim and glow color, independent of the appearance and event type. |
 | Typeface | `eventFamily` | `system` | `system`, `rounded`, `mono`, `serif` | Font family for both the heading and message, independent of text size. |
 | Entrance | `eventMotion` | `rise` | 30 manifest choices; use Studio picker | Optional one-shot arrival; no continuous animation loops. |
@@ -306,6 +307,7 @@ Use the control room to generate a complete source URL; the tables describe appe
 | Compact persistent banners | `widgetCompact` | `0` | 0 / 1 | Render goals, charity, stream status and pins as single-line banners. Long text can be visually shortened; polls and predictions retain their full layout. |
 | Dim persistent banners after | `widgetDimAfter` | `0` | 0–120 s; step 5 | Zero disables dimming. Quiet goals, charity, stream status and pins fade to 65% opacity after 5–120 seconds; substantive updates restore full visibility. Crisp-key mode suppresses dimming. |
 | Widget countdowns | `widgetCountdown` | `0` | 0 / 1 | Show remaining time for polls, open predictions and Hype Trains when expiry is known, and display lease time for pinned messages. |
+| Theme frame | `eventFrame` | `original` | See [frame IDs](look-kits.md#theme-frame-ids) | Decorates Soft alerts and widgets. Dedicated materials and crisp-key take precedence. |
 | Persistent widget appearance | `widgetStyle` | `soft` | `soft`, `paper`, `minimal`, `chat-paper`, `phosphor`, `cut-paper`, `ink-wash`, `holo-foil` | Apply the same local Chat and Wall material packs to Hype Train, poll, prediction and goal cards, independently of alerts. |
 | Persistent widget entrance | `widgetMotion` | `none` | 30 manifest choices; use Studio picker | One-shot animation for newly displayed widgets. |
 | Widget entrance duration | `widgetMotionMs` | `340` | 100–1500 ms; step 20 | Time for the selected entrance. |

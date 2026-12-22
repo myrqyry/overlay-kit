@@ -88,3 +88,103 @@
 [data-broadcast-frame="98-css"]:not([data-crisp-key="true"]) :is(.overlay-events[data-style="soft"] .overlay-event-alert,[data-event-material="soft"] :is(.overlay-engagement-card,.overlay-hype-train-card)) {text-shadow:none;}
 :is([data-broadcast-frame="psone-css"],[data-broadcast-frame="98-css"]):not([data-crisp-key="true"]) [data-event-material="soft"] progress::-webkit-progress-bar {background:var(--bf-track);}
 :is([data-broadcast-frame="psone-css"],[data-broadcast-frame="98-css"]):not([data-crisp-key="true"]) [data-event-material="soft"] progress::-webkit-progress-value {background:var(--bf-progress-fill);}
+
+/* Local printmaking frames. Each has distinct ink geometry, stock and
+   finishing details. All color layers use the same alpha as the chat fill;
+   no filters, extra elements, timers or remote assets. */
+[data-broadcast-frame="risograph"] {
+ --bf-top:#f4e8d0;--bf-bottom:#ead9ba;--bf-rim:#3b376b;--bf-text:#2a2549;--bf-accent:#9e3154;
+ --bf-radius:2px;--bf-border:1px solid #3b376b;--bf-shadow:2px 2px 0 #d75270,3px 5px 0 #3b376b55;
+ --print-a:#3b376b22;--print-b:#d7527033;
+ --print-edge-b:#d75270;
+}
+[data-broadcast-frame="linocut"] {
+ --bf-top:#e9d7b4;--bf-bottom:#e2cba5;--bf-rim:#302a21;--bf-text:#241f18;--bf-accent:#6b452d;
+ --bf-radius:0;--bf-border:3px solid #302a21;--bf-shadow:inset 0 0 0 2px #e9d7b4,inset 0 0 0 5px #302a21,3px 3px 0 #302a21;
+ --print-a:#302a212c;--print-b:#6b452d20;
+ --print-edge-b:#302a21;
+}
+[data-broadcast-frame="cyanotype"] {
+ --bf-top:#153d77;--bf-bottom:#103269;--bf-rim:#b5deef;--bf-text:#f4f9fc;--bf-accent:#d0ebfa;
+ --bf-radius:1px;--bf-border:1px solid #b5deef;--bf-shadow:inset 0 0 0 4px #153d77,inset 0 0 0 5px #b5deef88;
+ --print-a:#b5deef1f;--print-b:#b5deef36;
+ --print-edge-b:#b5deef;
+}
+[data-broadcast-frame="xerox"] {
+ --bf-top:#e9e8e3;--bf-bottom:#dcdad3;--bf-rim:#343333;--bf-text:#1d1d1d;--bf-accent:#454545;
+ --bf-radius:0;--bf-border:2px solid #343333;--bf-shadow:3px 3px 0 #343333,inset 0 -3px 0 #34333333;
+ --print-a:#34333326;--print-b:#34333336;
+ --print-edge-b:#34333366;
+}
+[data-broadcast-frame="collage"] {
+ --bf-top:#f0dbb6;--bf-bottom:#ebd3a9;--bf-rim:#65523b;--bf-text:#392c21;--bf-accent:#82522d;
+ --bf-radius:3px;--bf-border:1px solid #65523b;--bf-shadow:-3px 3px 0 #749085,3px 5px 0 #bd7858;
+ --print-a:#65523b1f;--print-b:#fff4d94d;
+ --print-edge-b:#bd7858;
+}
+:is([data-broadcast-frame="risograph"],[data-broadcast-frame="linocut"],[data-broadcast-frame="cyanotype"],[data-broadcast-frame="xerox"],[data-broadcast-frame="collage"]) {
+ --print-opacity:1;
+ --print-ink-a:color-mix(in srgb,var(--print-a) calc(var(--print-opacity)*100%),transparent);
+ --print-ink-b:color-mix(in srgb,var(--print-b) calc(var(--print-opacity)*100%),transparent);
+ --print-rim-a:color-mix(in srgb,var(--bf-rim) calc(var(--print-opacity)*100%),transparent);
+ --print-rim-b:color-mix(in srgb,var(--print-edge-b) calc(var(--print-opacity)*100%),transparent);
+ --print-stock:color-mix(in srgb,var(--bf-top) calc(var(--print-opacity)*100%),transparent);
+ --print-fill:linear-gradient(145deg,var(--print-stock),color-mix(in srgb,var(--bf-bottom) calc(var(--print-opacity)*100%),transparent));
+ --bf-panel-background:var(--print-texture),var(--print-fill);
+}
+.overlay-surface[data-view="chat"]:is([data-broadcast-frame="risograph"],[data-broadcast-frame="linocut"],[data-broadcast-frame="cyanotype"],[data-broadcast-frame="xerox"],[data-broadcast-frame="collage"]):not([data-crisp-key="true"]) :is(#overlay-root,.stage-layer-root)[data-chat-style="plain"] .overlay-chat-message[data-message-background="theme"] {
+ --print-opacity:var(--chat-bg-alpha,.72);
+ /* Resolve locally: inherited computed custom properties would otherwise
+    freeze the texture at the ancestor's opaque value. */
+ --print-ink-a:color-mix(in srgb,var(--print-a) calc(var(--print-opacity)*100%),transparent);
+ --print-ink-b:color-mix(in srgb,var(--print-b) calc(var(--print-opacity)*100%),transparent);
+ --print-rim-a:color-mix(in srgb,var(--bf-rim) calc(var(--print-opacity)*100%),transparent);
+ --print-rim-b:color-mix(in srgb,var(--print-edge-b) calc(var(--print-opacity)*100%),transparent);
+ --print-stock:color-mix(in srgb,var(--bf-top) calc(var(--print-opacity)*100%),transparent);
+ --print-fill:linear-gradient(145deg,var(--print-stock),color-mix(in srgb,var(--bf-bottom) calc(var(--print-opacity)*100%),transparent));
+ background:var(--print-texture),var(--print-fill)!important;
+ border-radius:var(--bf-radius)!important;
+ text-shadow:none!important;
+ box-shadow:var(--print-edge)!important;
+}
+
+[data-broadcast-frame="risograph"], [data-broadcast-frame="risograph"] .overlay-chat-message {
+ --print-texture:radial-gradient(circle at 2px 2px,var(--print-ink-a) .85px,transparent 1.2px) 0 0/7px 7px,
+ radial-gradient(circle at 5px 5px,var(--print-ink-b) .65px,transparent 1px) 0 0/7px 7px;
+ --print-edge:inset -3px -2px 0 var(--print-rim-b),inset 1px 1px 0 var(--print-rim-a);
+}
+
+[data-broadcast-frame="linocut"], [data-broadcast-frame="linocut"] .overlay-chat-message {
+ --print-texture:linear-gradient(145deg,transparent 22%,var(--print-ink-a) 23% 29%,transparent 30% 62%,var(--print-ink-a) 63% 66%,transparent 67%) 0 0/31px 19px,
+ linear-gradient(32deg,transparent 43%,var(--print-ink-b) 44% 47%,transparent 48%) 4px 0/21px 13px;
+ --print-edge:inset 0 0 0 2px var(--print-stock),inset 0 0 0 4px var(--print-rim-a);
+}
+
+[data-broadcast-frame="cyanotype"], [data-broadcast-frame="cyanotype"] .overlay-chat-message {
+ --print-texture:linear-gradient(var(--print-ink-b) 1px,transparent 1px) 0 0/32px 32px,
+ linear-gradient(90deg,var(--print-ink-b) 1px,transparent 1px) 0 0/32px 32px,
+ linear-gradient(var(--print-ink-a) 1px,transparent 1px) 0 0/8px 8px,
+ linear-gradient(90deg,var(--print-ink-a) 1px,transparent 1px) 0 0/8px 8px;
+ --print-edge:inset 0 0 0 3px var(--print-stock),inset 0 0 0 4px var(--print-rim-a);
+}
+
+[data-broadcast-frame="xerox"], [data-broadcast-frame="xerox"] .overlay-chat-message {
+ --print-texture:radial-gradient(ellipse at 2px 3px,var(--print-ink-a) .65px,transparent 1.2px) 0 0/11px 13px,
+ radial-gradient(ellipse at 6px 9px,var(--print-ink-b) .55px,transparent 1.1px) 2px 1px/17px 19px,
+ repeating-linear-gradient(0deg,transparent 0 27px,var(--print-ink-a) 28px,transparent 30px);
+ --print-edge:inset 3px 0 0 var(--print-rim-b),inset 0 -2px 0 var(--print-rim-a);
+}
+
+[data-broadcast-frame="collage"], [data-broadcast-frame="collage"] .overlay-chat-message {
+ --print-texture:linear-gradient(172deg,transparent 44%,var(--print-ink-a) 45% 47%,var(--print-ink-b) 48% 51%,transparent 52%) 0 0/63px 27px,
+ repeating-linear-gradient(106deg,transparent 0 17px,var(--print-ink-b) 18px,transparent 19px);
+ --print-edge:inset -3px -3px 0 var(--print-rim-b),inset 2px 2px 0 var(--print-stock);
+}
+
+.overlay-surface[data-view="chat"]:is([data-broadcast-frame="risograph"],[data-broadcast-frame="linocut"],[data-broadcast-frame="cyanotype"],[data-broadcast-frame="xerox"],[data-broadcast-frame="collage"]):not([data-crisp-key="true"]) :is(#overlay-root,.stage-layer-root)[data-chat-style="plain"] .overlay-chat-message[data-message-background="theme"] {
+ outline:1px solid var(--print-rim-a);outline-offset:-1px;
+}
+
+:is([data-broadcast-frame="risograph"],[data-broadcast-frame="linocut"],[data-broadcast-frame="cyanotype"],[data-broadcast-frame="xerox"],[data-broadcast-frame="collage"]) .look-gallery-sample {background:var(--bf-panel-background);text-shadow:none;}
+
+:is([data-broadcast-frame="risograph"],[data-broadcast-frame="linocut"],[data-broadcast-frame="cyanotype"],[data-broadcast-frame="xerox"],[data-broadcast-frame="collage"]):not([data-crisp-key="true"]) :is(.overlay-events[data-style="soft"] .overlay-event-alert,[data-event-material="soft"] :is(.overlay-engagement-card,.overlay-hype-train-card)){text-shadow:none;}

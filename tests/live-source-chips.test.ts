@@ -42,6 +42,20 @@ describe('per-source chip readiness and actions',()=>{
    expect(menu.hidden).toBe(true);
   }finally{chips.dispose();root.remove();menu.remove();}
  });
+ it('explains degraded emote providers and recovery in the existing readiness indicator',()=>{
+  const root=document.createElement('div'),menu=document.createElement('div');
+  document.body.append(root,menu);
+  const chips=createLiveSourceChips({root,menu,onAction:vi.fn(),onSelect:vi.fn()});
+  try{
+   chips.render([twitch],new Map([['twitch:garden',{state:'connected',emotes:'degraded',emoteFailures:['7TV channel','BTTV global'],emoteRetrying:true}]]),null,new Set());
+   const chip=root.querySelector<HTMLButtonElement>('.live-source-chip')!;
+   expect(chip.title).toContain('7TV channel, BTTV global');
+   expect(chip.title).toContain('retrying automatically');
+   expect(chip.querySelectorAll<HTMLElement>('.live-status-dot')[1]!.title).toContain('7TV channel');
+   chips.render([twitch],new Map([['twitch:garden',{state:'connected',emotes:'ready'}]]),null,new Set());
+   expect(chip.title).not.toContain('7TV channel');
+  }finally{chips.dispose();root.remove();menu.remove();}
+ });
  it('shows actual provider only in the detected integration and distinguishes configured idle sources',()=>{
   const root=document.createElement('div'),menu=document.createElement('div');
   document.body.append(root,menu);

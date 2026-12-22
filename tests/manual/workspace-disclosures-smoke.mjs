@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {createServer} from 'vite';
+const root=resolve(import.meta.dirname,'../..');
+const {chromium}=await import(pathToFileURL(process.env.PLAYWRIGHT_ENTRY??resolve(root,'../sketchy-chat/node_modules/playwright/index.mjs')).href);
+const scratch=mkdtempSync(resolve(tmpdir(),'workspace-disclosures-'));
+const server=await createServer({root,cacheDir:resolve(scratch,'vite'),server:{host:'127.0.0.1',port:0,hmr:false},logLevel:'error'});
+let browser;
+try{
+ await server.listen();browser=await chromium.launch({executablePath:process.env.BROWSER_BIN??'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
+ const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(server.resolvedUrls.local[0]);
+ const section=(key)=>page.locator('.option-section').filter({has:page.locator('[data-option-key="'+key+'"]')});
+ const isOpen=element=>element.evaluate(e=>e.open);
+ const setOpen=async(element,open)=>{await element.waitFor({state:'visible'});if(await isOpen(element)!==open)await element.locator(':scope > summary').click();assert.equal(await isOpen(element),open);};
+ const movement=section('motion'),content=section('wallIgnoredUsers');
+ await setOpen(movement,false);await setOpen(content,true);
+ await page.locator('#edit-chat').click();
+ const typography=section('font'),chatContent=section('chatIgnoredUsers');
+ await setOpen(typography,false);await setOpen(chatContent,true);
+ await page.locator('#search-options').fill('Message text size');assert.equal(await isOpen(typography),true);
+ await page.locator('#search-options').fill('');assert.equal(await isOpen(typography),false,'clearing search restores collapsed preference');
+ await page.locator('#edit-wall').click();assert.equal(await isOpen(movement),false);assert.equal(await isOpen(content),true);
+ await page.locator('#inspector-test').click();await setOpen(page.locator('.preview-simulator'),true);
+ await page.reload();await movement.waitFor({state:'visible'});
+ assert.equal(await isOpen(movement),false,'reload preserves explicit collapse');assert.equal(await isOpen(content),true,'reload preserves expansion');
+ await page.locator('#inspector-test').click();assert.equal(await isOpen(page.locator('.preview-simulator')),true);
+ await page.locator('#inspector-design').click();await page.locator('#edit-chat').click();
+ assert.equal(await isOpen(typography),false);assert.equal(await isOpen(chatContent),true);
+ await page.locator('#search-options').fill('Message text size');assert.equal(await isOpen(typography),true);
+ await page.reload();await typography.waitFor({state:'visible'});assert.equal(await isOpen(typography),false,'reload during search does not save temporary expansion');
+ assert.deepEqual(errors,[]);console.log('PASS: independent workspace sections, search restoration, reload during search, and utility disclosure persistence.');
+}finally{await browser?.close();await server.close();rmSync(scratch,{recursive:true,force:true});}
