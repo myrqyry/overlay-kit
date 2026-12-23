@@ -1,0 +1,12 @@
+.wall-motion-dial[hidden]{display:none!important}
+.wall-motion-dial{min-width:0;display:grid;gap:9px;padding-top:4px}
+.wall-motion-dial-actions{display:flex;gap:8px;flex-wrap:wrap}
+.wall-motion-dial-actions button{flex:1;min-width:0;padding:6px;font-size:11px}
+.wall-motion-dial-actions #wall-motion-dial-apply:not(:disabled){background:color-mix(in srgb,var(--wall-accent) 25%,#203037);border-color:var(--wall-accent);color:var(--text)}
+.wall-dial-controls.dialkit-root{min-width:0;width:100%;padding:8px;border:1px solid var(--line-soft);border-radius:9px;background:var(--dial-glass-bg);box-sizing:border-box;--dial-glass-bg:#25282d;--dial-focus-ring:var(--wall-accent);--dial-row-height:32px}
+.wall-dial-variants{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:4px;margin-bottom:8px}
+.wall-dial-variants button{padding:6px 7px;min-width:0;font-size:11px}
+.wall-dial-fields{display:grid;gap:5px;min-width:0}
+.wall-dial-choice{display:grid;gap:4px;color:var(--dial-text-label);font-size:11px}
+.wall-dial-controls .dialkit-slider-wrapper{min-width:0}
+.wall-dial-controls .dialkit-slider-label-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

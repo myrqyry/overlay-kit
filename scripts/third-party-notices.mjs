@@ -12,9 +12,13 @@ const graph=JSON.parse(process.env.npm_execpath
  ?execFileSync(process.execPath,[process.env.npm_execpath,...args],{cwd:root,encoding:'utf8',maxBuffer:20*1024*1024})
  :execFileSync('pnpm',args,{cwd:root,encoding:'utf8',maxBuffer:20*1024*1024}));
 const packages=new Map();
-function walk(node){
+function walk(node,parent){
  for(const group of ['dependencies','optionalDependencies']){
-  for(const dep of Object.values(node[group]??{})){
+  for(const [name,dep] of Object.entries(node[group]??{})){
+   // DialKit vanilla controls are bundled, but its optional Vite writer
+   // peer is a build-only adapter and is not imported or distributed.
+   // pnpm list --prod includes that peer and absent platform-only binaries.
+   if(parent?.name==='dialkit'&&name==='vite'&&parent.peerDependenciesMeta?.vite?.optional===true)continue;
    if(!dep.path)throw Error('Missing installed package path in pnpm list');
    const p=resolve(dep.path),manifest=JSON.parse(read(join(p,'package.json')));
    const key=manifest.name+'@'+manifest.version;
@@ -24,7 +28,7 @@ function walk(node){
    const current={manifest,texts,path:p};
    if(prior&&JSON.stringify(prior.texts)!==JSON.stringify(texts))throw Error('Divergent notice files for '+key);
    if(!prior)packages.set(key,current);
-   walk(dep);
+   walk(dep,manifest);
   }
  }
 }

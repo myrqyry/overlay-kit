@@ -787,6 +787,65 @@ function cancelRangePreview(restore=true){
   }
 }
 
+// A DialKit session is an audition only: publishing, presets and undo all use
+// the same Studio settings transaction as the ordinary inspector controls.
+let wallDialEpoch=0;
+let wallDial:ReturnType<typeof import('./wall-motion-dial').mountWallMotionDial>|undefined;
+let wallDialOpen=false;
+const wallDialPanel=document.createElement('div');wallDialPanel.className='wall-motion-dial';wallDialPanel.hidden=true;
+const wallDialHost=document.createElement('div');wallDialHost.id='wall-motion-dial-host';
+const wallDialNote=document.createElement('small');wallDialNote.textContent='Preview only. Compare variations A and B (duplicate for more), then apply one to the Wall. Send a test emote to audition one-shot timing.';
+const wallDialActions=document.createElement('div');wallDialActions.className='wall-motion-dial-actions';
+const wallDialApply=document.createElement('button');wallDialApply.type='button';wallDialApply.textContent='Apply tuning';wallDialApply.id='wall-motion-dial-apply';wallDialApply.disabled=true;
+const wallDialCancel=document.createElement('button');wallDialCancel.type='button';wallDialCancel.textContent='Discard tuning';wallDialCancel.id='wall-motion-dial-cancel';
+const wallDialSample=document.createElement('button');wallDialSample.type='button';wallDialSample.textContent='Test emote';wallDialSample.id='wall-motion-dial-sample';wallDialSample.disabled=true;
+wallDialActions.append(wallDialSample,wallDialApply,wallDialCancel);wallDialPanel.append(wallDialNote,wallDialActions,wallDialHost);
+const wallDialButton=document.createElement('button');wallDialButton.type='button';wallDialButton.id='wall-motion-dial-open';wallDialButton.textContent='Tune and compare motion';wallDialButton.setAttribute('aria-expanded','false');wallDialPanel.id='wall-motion-dial';wallDialButton.setAttribute('aria-controls',wallDialPanel.id);
+function closeWallDial(restore=true){
+  if(!wallDialOpen)return;
+  wallDialOpen=false;++wallDialEpoch;wallDial?.destroy();wallDial=undefined;
+  wallDialHost.replaceChildren();wallDialPanel.hidden=true;wallDialApply.disabled=true;wallDialSample.disabled=true;
+  wallDialButton.disabled=false;wallDialButton.textContent='Tune and compare motion';wallDialButton.setAttribute('aria-expanded','false');
+  if(transientView==='wall')cancelRangePreview(restore);
+}
+wallDialButton.addEventListener('click',async()=>{
+  if(wallDialOpen){closeWallDial();return;}
+  if(selectedView!=='wall'||!enabledPreviews.wall||wall.dataset.previewReady!=='true'){
+    notify('Enable a ready Wall preview before tuning motion.');return;
+  }
+  cancelRangePreview();wallDialOpen=true;const epoch=++wallDialEpoch;
+  wallDialPanel.hidden=false;wallDialButton.disabled=true;wallDialButton.textContent='Close motion tuner';wallDialButton.setAttribute('aria-expanded','true');
+  const base=settings;
+  try{
+    const {mountWallMotionDial}=await import('./wall-motion-dial');
+    if(!wallDialOpen||epoch!==wallDialEpoch||selectedView!=='wall')return;
+    wallDial=mountWallMotionDial(wallDialHost,base,(draft,changed)=>{
+      if(!wallDialOpen||epoch!==wallDialEpoch)return;
+      wallDialApply.disabled=!changed;
+      transientView='wall';rangePreview.queue({view:'wall',settings:draft});
+    });
+    wallDialButton.disabled=false;wallDialSample.disabled=false;
+  }catch(error){
+    if(epoch===wallDialEpoch){closeWallDial();notify('Motion tuner could not load: '+(error instanceof Error?error.message:String(error)));}
+  }
+});
+wallDialCancel.addEventListener('click',()=>closeWallDial());
+wallDialSample.addEventListener('click',()=>{
+  if(!wallDial||selectedView!=='wall'||!enabledPreviews.wall||wall.dataset.previewReady!=='true')return;
+  // postMessage order matters: one-shot entrances use settings at admission.
+  rangePreview.cancel();transientView='wall';
+  wall.contentWindow?.postMessage({type:'overlay-kit-preview-settings',settings:resolvedPalette(wallDial.getDraft(),'wall')},location.origin);
+  const message=sampleMessage(sequence++,sampleAssets.profiles());message.sourceId='preview:simulator';
+  wall.contentWindow?.postMessage({type:'overlay-kit-simulated-chat',message},location.origin);
+  notify('Synthetic emote sent to the Wall preview only.');
+});
+wallDialApply.addEventListener('click',()=>{
+  if(!wallDial||selectedView!=='wall'||wallDialApply.disabled)return;
+  const draft=wallDial.getDraft();closeWallDial(false);settings=draft;
+  presetSelect.value='custom-current';syncPresetActions();syncControls();recordEdit('Wall motion tuning');persistCurrent();refresh('wall');
+  notify('Wall motion tuning applied. Save a preset to keep this variation.');
+});
+
 // Profile attachment is explicitly session-scoped. Reloading the editor
 // cannot silently overwrite a live profile using older localStorage state.
 const browserProfileAdapter=createBrowserProfileAdapter(),relayProfileAdapter=createRelayProfileAdapter();
@@ -1046,7 +1105,7 @@ for (const def of OPTION_DEFINITIONS) {
     picker.querySelector('select')!.setAttribute('aria-label','Motion recipe');
     picker.querySelector('button')!.textContent='Apply motion recipe';
     const hint=document.createElement('small');hint.textContent='Replaces motion, entrance and exit; disables interactive field. Keeps artwork, capacity and lifetime.';
-    row.append(picker,hint);
+    row.append(picker,hint,wallDialButton,wallDialPanel);
   }
 
   if(def.key==='wallShockwaveStrength'){
@@ -1232,6 +1291,7 @@ for (const def of OPTION_DEFINITIONS) {
   if(def.kind!=='font')control.addEventListener('change', commit);
   if (def.kind === 'range') {
     control.addEventListener('input', () => {
+      closeWallDial();
       output.textContent = format(def, control.value);
       syncRangeVisual(control as HTMLInputElement);
       if(isLiveRangePreview(def.key)&&enabledPreviews[selectedView]){
@@ -1259,6 +1319,7 @@ function syncRangeVisual(control:HTMLInputElement):void {
   control.style.setProperty('--range-progress',progress.toFixed(2)+'%');
 }
 function syncControls() {
+  closeWallDial();
   for (const def of OPTION_DEFINITIONS) {
     const control = controls.get(def.key)!;
     const value = settings[def.key];
@@ -2213,6 +2274,7 @@ for(const frame of Object.values(previewFrames))frame.addEventListener('load',()
   if(frame.src!=='about:blank'&&frame.contentDocument?.URL===frame.src){frame.dataset.previewReady='true';sendHostedSources(undefined,frame);if(frame===events){eventPlayback=null;syncEventPlayback();sendEventControl('state');}}
 });
 function refresh(only?: OverlayEditorView,forceReload=false,reveal?:LookReveal,revealViews:readonly OverlayEditorView[]=[]) {
+  closeWallDial(!!only&&only!=='wall');
   // Other settings, preset loads and source reloads supersede transient input.
   cancelRangePreview(!!only&&transientView!==only);
   const make = (path: string, view: OverlayEditorView, preview: boolean) => {
@@ -2253,6 +2315,7 @@ function filter() {
       const key=row.dataset.optionKey as keyof OverlayOptions;
       const matched = visible.has(key) && isOptionApplicable(key,settings);
       row.hidden = !matched;
+      if(key==='motion'&&!matched)closeWallDial();
       if(!matched)rulePreviewStops.get(key)?.();
       if (matched) any = true;
     }
@@ -2290,6 +2353,7 @@ function syncPreviewAvailability(){
   syncProfilePanel();
 }
 function setEditor(view: OverlayEditorView) {
+  closeWallDial();
   if(view!==selectedView)editHistories[selectedView].seal();
   cancelRangePreview();
   current[selectedView] = settings;
@@ -2615,6 +2679,7 @@ input<HTMLButtonElement>('send-burst').addEventListener('click', () => {
 const refreshSpeechVoices=()=>{const select=controls.get('eventSpeechVoice');if(select instanceof HTMLSelectElement)updateSpeechVoices(select,settings.eventSpeechVoice);};
 window.speechSynthesis?.addEventListener('voiceschanged',refreshSpeechVoices);
 window.addEventListener('pagehide', () => {
+  closeWallDial(false);
   disclosures.flush();
   stageSyncSession.stop();
   window.speechSynthesis?.removeEventListener('voiceschanged',refreshSpeechVoices);

@@ -9,6 +9,14 @@ Motion is scoped to each browser-source view. Each control is available in its o
 | Emote Wall | Existing entrances plus Blur Focus, Curtain Wipe, Glitch Split, Dissolve, Split Flap, Fold Collapse | Existing exits plus Blur Out, Curtain Close, Glitch Split, Dissolve, Split Flap, Fold Collapse, cinematic and color effects | Inner visual handles one-shot entrance/exit; outer entity handles looping path. Natural expiry and capacity eviction use exit; moderation/clear/dispose remove immediately |
 | Events | None, Rise, Pop, Sweep, Unfold, Flip, Spring, Blur Focus, Curtain Wipe, Glitch Split, Dissolve, Split Flap, Fold Collapse | None, Fade, Sink, Shrink, Flip, Spring, Blur Out, Curtain Close, Glitch Split, Dissolve, Split Flap, Fold Collapse | Entrance → display hold → exit → next queued alert, or transparent empty state |
 
+## Tune and compare Wall motion
+
+In Studio, open **Emote Wall → Movement → Tune and compare motion** with the Wall preview enabled. The tuner uses [DialKit](https://github.com/joshpuckett/dialkit) sliders and the existing motion option definitions, including their bounds, units and conditional controls. Select paths, trajectories, impact and easing directly, or adjust speed, distance, timing, optics, environmental forces and recursive trails where applicable. New controls appear when their owning mode is selected. Use **Test emote** in the tuner to send a synthetic sample to the Wall only for entrance and exit effects; continuous motion and applicable physical settings update the existing Wall objects.
+
+Variations A and B begin from the committed Wall settings. Switch between them in the variation menu, Duplicate the current variation (up to eight total), or Reset it to the committed starting point. All variations are temporary and in memory. No additional frame, screenshot of the editor, source writer, live connection or preference store is required.
+
+**Apply tuning** commits the selected variation to the ordinary Wall settings as one history entry. Undo and Redo work normally; save a regular Wall preset to keep a named result. **Discard tuning**, selecting another overlay, or changing other settings restores the committed preview and releases the tuner. Drafts never change the copied source URL or attached live profile. The normal source URL, preset format and portable HTML exports remain authoritative; the tuner code loads only in Studio on demand.
+
 ## Golden-ratio motion polish for primary Chat and Emote Wall (November 2026)
 
 The golden-ratio treatment initially applied only to **command/event trigger effects**. It now extends to the actual Chat/Emote Wall content motions, preserving all existing option names, saved durations, user-selected effects, live/preview message behavior and ChatBus transport.

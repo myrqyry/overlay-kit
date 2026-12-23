@@ -43,6 +43,10 @@ rewrite or a new output protocol.
 
 The browser remembers which settings groups and visual rule builders you open or close. This also applies to Source profiles, Event history, the Traffic simulator and the advanced choreography controls. Searching the Design inspector temporarily opens matching settings groups; clearing the search restores their preferred state. These preferences belong to the current browser and site. They do not travel with presets, source URLs or HTML downloads.
 
+## Wall motion variations
+
+In Design, open **Wall → Movement → Tune and compare motion**. Keep the existing Wall preview enabled. Switch between variations A and B, duplicate the selected variation up to eight total, or reset a draft. The panel uses the same motion definitions as the inspector and renders in the same Wall preview. **Test emote** sends a synthetic sample only to the Wall preview without broadcasting. Apply tuning records a single ordinary Wall edit; Discard leaves the committed settings and source link alone. To keep a variation, apply it and save an ordinary Wall preset. See [motion controls](motion.md#tune-and-compare-wall-motion).
+
 ## Stage layer stack
 
 Composite mode exposes a layer list in the inspector, ordered from front
