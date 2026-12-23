@@ -1,6 +1,6 @@
 /** Qualification-only adapter for already scoped, normalized OverlayLiveEvent streams.
  * No provider connection, timers, network, or replacement transport. */
-import {createLiveReplayBuffer} from '../../../server/live-replay';
+import {createLiveReplayBuffer} from '../../../src/shared/live-replay';
 import type {OverlayLiveEvent} from '../../../src/live';
 import type {DisplayMessage,DisplayBadge,MessagePart} from '../../../src/chatbus';
 import {renderSnapshot,type ArtworkLookup} from './snapshot';

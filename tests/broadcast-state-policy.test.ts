@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {widgetRetention,broadcastMembership,broadcastSourceRef,sourceConnectionState} from '../src/broadcast-state-policy';
-import {createBroadcastStateCache} from '../server/broadcast-state';
+import {createBroadcastStateCache} from '../src/shared/broadcast-state';
 import type {WireLiveSourceStatus} from '../src/live-client';
 import type {SocialSignalV1} from '@myrqyry/chatbus';
 const status=(platform:WireLiveSourceStatus['platform'],channel:string|null,state:WireLiveSourceStatus['state']):WireLiveSourceStatus=>({platform,channel,state,emotes:'idle',badges:'idle',error:null});

@@ -1,7 +1,7 @@
 /** Server-only bridge between a host-owned authenticated receiver and an
  * existing native source. No credentials or control routes are exposed. */
 import {createKickTransportArbiter,type KickTransportBinding,type KickTransportArbiter,type KickOfficialEventType,type ChatEvent} from '@myrqyry/chatbus';
-import type {LiveSource} from './live-hub';
+import type {LiveSource} from '../src/shared/live-hub';
 export function createKickCoordinatedSource(base:LiveSource,bindings:readonly KickTransportBinding[]){
  const configs=new Map<string,KickTransportBinding>();
  const coverage=new Map<string,readonly KickOfficialEventType[]>();

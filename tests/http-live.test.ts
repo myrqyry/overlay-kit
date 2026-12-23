@@ -167,7 +167,7 @@ describe('late Twitch badges through real HTTP and WebSocket clients',()=>{
   const globalData:any[]=[{set_id:'moderator',versions:[{id:'1',title:'Moderator',
    image_url_1x:'https://static-cdn.jtvnw.net/badges/v1/mod-uuid/1'}]}];
   let completeGlobal:(value:unknown)=>void=()=>{};
-  const { createTwitchBadgeCatalog } = await import('../server/twitch-badges');
+  const { createTwitchBadgeCatalog } = await import('../src/shared/twitch-badges');
   const server=await createLiveServer({port:0,restore:false,cosmetics:()=>({resolve:async()=>null}),root:resolve('dist-demo'),source,
     badgeCatalog:()=>createTwitchBadgeCatalog(url=>url.includes('global')
       ? new Promise(ok=>{completeGlobal=ok;}) : Promise.resolve([]))});

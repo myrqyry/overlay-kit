@@ -1,7 +1,7 @@
 import {describe,it,expect,vi} from 'vitest';
 import type {SocialSignalV1} from '@myrqyry/chatbus';
 import {createStreamStatusWidget} from '../src/stream-status';
-import {createBroadcastStateCache} from '../server/broadcast-state';
+import {createBroadcastStateCache} from '../src/shared/broadcast-state';
 import {createTriggerDirector} from '../src/overlay-triggers';
 const stream=(live:boolean,time=1000,id='101',origin:'live'|'replay'='live'):SocialSignalV1=>({schemaVersion:1,producer:'chatbus',source:{platform:'kick',channelName:'garden',channelId:'20',origin},event:{type:live?'stream-online':'stream-offline',occurredAtMs:time,receivedAtMs:time},stream:{live,id,...(live?{title:'Night stream'}:{})}});
 describe('stream status',()=>{

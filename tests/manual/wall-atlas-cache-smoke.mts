@@ -5,7 +5,7 @@ import {mkdtempSync,mkdirSync,readFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {createTwitchBadgeCatalog} from '../../server/twitch-badges';
+import {createTwitchBadgeCatalog} from '../../src/shared/twitch-badges';
 import {createLiveServer} from '../../server/http';
 import {parseMessageFragments,type ChatEvent} from '@myrqyry/chatbus';
 const root=resolve(import.meta.dirname,'../..');

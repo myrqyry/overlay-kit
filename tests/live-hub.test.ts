@@ -196,7 +196,7 @@ describe('badge resolution through the live hub',()=>{
   ];
   let finishGlobal:(data:unknown)=>void=()=>{};
   let finishChannel:(data:unknown)=>void=()=>{};
-  const {createTwitchBadgeCatalog}=await import('../server/twitch-badges');
+  const {createTwitchBadgeCatalog}=await import('../src/shared/twitch-badges');
   const badges=createTwitchBadgeCatalog(url=>new Promise(resolve=>{
    if(url.includes('global'))finishGlobal=resolve; else finishChannel=resolve;
   }));
@@ -233,7 +233,7 @@ describe('badge resolution through the live hub',()=>{
     connect:options=>{onEvent=options.onEvent;return {close:()=>{}};},
     emotes:async()=>({emotes:{},complete:true}),
   };
-  const {createTwitchBadgeCatalog}=await import('../server/twitch-badges');
+  const {createTwitchBadgeCatalog}=await import('../src/shared/twitch-badges');
   const badgeImage='https://static-cdn.jtvnw.net/badges/v1/high-density';
   const catalog=createTwitchBadgeCatalog(async()=>[
     {set_id:'moderator',versions:[{id:'1',
@@ -262,7 +262,7 @@ describe('badge resolution through the live hub',()=>{
  });
  it('never applies stale badge lookups after changing channels',async()=>{
   let oldDone:(data:unknown)=>void=()=>{};
-  const {createTwitchBadgeCatalog}=await import('../server/twitch-badges');
+  const {createTwitchBadgeCatalog}=await import('../src/shared/twitch-badges');
   const create=()=>createTwitchBadgeCatalog(()=>new Promise(resolve=>{oldDone=resolve;}));
   const callbacks:((event:ChatEvent)=>void)[]=[];
   const source:LiveSource={connect:opts=>{callbacks.push(opts.onEvent);return {close:()=>{}};},
@@ -283,7 +283,7 @@ describe('badge resolution through the live hub',()=>{
 
 describe('provider-agnostic identity enrichment through live message projection',()=>{
  it('keeps native role identity when FFZ requests a replacement, including late native catalog arrival',async()=>{
-  const {createTwitchBadgeCatalog}=await import('../server/twitch-badges');
+  const {createTwitchBadgeCatalog}=await import('../src/shared/twitch-badges');
   let deliver!:(event:ChatEvent)=>void,finishCatalog!:(v:unknown)=>void;
   const source:LiveSource={connect:opts=>{deliver=opts.onEvent;return {close(){}};},emotes:async()=>({emotes:{},complete:true})};
   const catalog=createTwitchBadgeCatalog(()=>new Promise(resolve=>{finishCatalog=resolve;}));

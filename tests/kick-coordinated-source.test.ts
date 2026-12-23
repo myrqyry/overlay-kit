@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {createKickCoordinatedSource} from '../server/kick-coordinated-source';
-import type {LiveSource} from '../server/live-hub';
+import type {LiveSource} from '../src/shared/live-hub';
 import {normalizeKickEvent,normalizeKickOfficialEvent,type ChatEvent} from '@myrqyry/chatbus';
 const binding={channelName:'garden',broadcasterId:'1',nativeChannelId:'20'};
 const nativeGift=()=>normalizeKickEvent({type:'GiftedSubscriptions',data:{gifter_username:'fox',gifted_usernames:['a','b']}},{channelName:'garden',channelId:'20'})!;

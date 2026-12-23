@@ -1,7 +1,7 @@
 /** Explicit local-only source selection. Never imported by hosted/browser entries. */
 import {connectStreamerbot} from '@myrqyry/chatbus/streamerbot';
 import {matchesStreamerbotRoom,parseCompanionStreamerbotConfig,validateCompanionStreamerbotConfig,type CompanionStreamerbotConfig} from '../vendor/chatbus/src/companion/streamerbot-config';
-import type {LiveSource} from './live-hub';
+import type {LiveSource} from '../src/shared/live-hub';
 
 export type {CompanionStreamerbotConfig};
 export const readLocalStreamerbotConfig=(env:NodeJS.ProcessEnv=process.env)=>

@@ -6,10 +6,10 @@ import {writeFileSync} from 'node:fs';
 import {WebSocket} from 'ws';
 import type {ChatEvent,ChatMessage,ChatPlatform} from '@myrqyry/chatbus';
 import {createLiveServer} from '../../../server/http';
-import type {LiveSource,ServerPacket} from '../../../server/live-hub';
+import type {LiveSource,ServerPacket} from '../../../src/shared/live-hub';
 import {createNativeEventAdapter,type NativeSnapshot} from './event-adapter';
 import {buildFixtureMessages} from './snapshot';
-import {createTwitchBadgeCatalog} from '../../../server/twitch-badges';
+import {createTwitchBadgeCatalog} from '../../../src/shared/twitch-badges';
 
 const work=resolve(process.argv[2]);
 writeFileSync(join(work,'google-fonts.json'),JSON.stringify({fonts:[]}));

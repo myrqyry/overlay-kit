@@ -4,8 +4,8 @@ import type {ViewerSource} from './channel-choice';
 import {normalizeViewerChannel} from './channel-choice';
 import type {OverlayLiveEvent} from './live';
 import type {WireLiveStatus,WireLiveSourceStatus} from './live-client';
-import {createLiveReplayBuffer,type LiveReplayBuffer} from '../server/live-replay';
-import {createBroadcastStateCache} from '../server/broadcast-state';
+import {createLiveReplayBuffer,type LiveReplayBuffer} from './shared/live-replay';
+import {createBroadcastStateCache} from './shared/broadcast-state';
 import {normalizeBrowserYouTubeApiKey} from './youtube-browser-key';
 import {sourceConnectionState} from './broadcast-state-policy';
 export type SharedPacket=

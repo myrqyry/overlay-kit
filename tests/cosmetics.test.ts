@@ -1,6 +1,6 @@
 import {describe,it,expect,vi} from 'vitest';
 import type {Badge, NamePaint, UserCosmetics} from '@myrqyry/chatbus';
-import {createUserCosmeticsResolver, type CosmeticSources} from '../server/cosmetics';
+import {createUserCosmeticsResolver, type CosmeticSources} from '../src/shared/cosmetics';
 
 const badge=(provider:'bttv'|'ffz'|'7tv'|'chatterino',id:string):Badge=>({
  provider,id,scope:'user',images:[{url:'https://example.net/'+provider+'.png'}],

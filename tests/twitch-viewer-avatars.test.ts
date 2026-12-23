@@ -1,6 +1,6 @@
 // @vitest-environment node
 import {describe,expect,it,vi} from 'vitest';
-import {createTwitchViewerAvatarLookup} from '../server/twitch-viewer-avatars';
+import {createTwitchViewerAvatarLookup} from '../src/shared/twitch-viewer-avatars';
 
 describe('bounded Twitch chatter avatar lookups',()=>{
  it('deduplicates normalized logins and caches successful lookups',async()=>{

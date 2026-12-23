@@ -1,5 +1,5 @@
-import type {DisplayMessage} from '../src/chatbus';
-import type {OverlayLiveEvent} from '../src/live';
+import type {DisplayMessage} from '../chatbus';
+import type {OverlayLiveEvent} from '../live';
 
 export interface LiveReplayBuffer {
   apply(event:OverlayLiveEvent):void;

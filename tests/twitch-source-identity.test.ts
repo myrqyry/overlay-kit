@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {loadTwitchSourcePortrait} from '../server/twitch-source-identity';
+import {loadTwitchSourcePortrait} from '../src/shared/twitch-source-identity';
 const url='https://static-cdn.jtvnw.net/jtv_user_pictures/alpha-profile_image-600x600.png';
 describe('source portrait profile projection',()=>{
  it('keeps the broadcaster color with their own avatar without a second fetch',async()=>{

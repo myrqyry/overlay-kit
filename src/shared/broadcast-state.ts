@@ -1,9 +1,9 @@
-import {broadcastMembership,broadcastSourceRef,widgetRetention} from '../src/broadcast-state-policy';
-import type {WireLiveSourceStatus} from '../src/live-client';
-import {liveSourceKey} from '../src/live-platform';
+import {broadcastMembership,broadcastSourceRef,widgetRetention} from '../broadcast-state-policy';
+import type {WireLiveSourceStatus} from '../live-client';
+import {liveSourceKey} from '../live-platform';
 import type {SocialSignalV1} from '@myrqyry/chatbus';
-import {createPinnedState} from '../src/pinned-state';
-import {createStreamState} from '../src/stream-status';
+import {createPinnedState} from '../pinned-state';
+import {createStreamState} from '../stream-state';
 type Reward={channel:string;id:string;title:string;cost?:number;bitsCost?:number;kind?:'custom-power-up';paused?:boolean;outOfStock?:boolean;enabled?:boolean;platform?:'kick';observed?:true};
 type RewardRecord=Reward&{observedAt?:number};
 type Entry={signal:SocialSignalV1;deadline:number;source:string};

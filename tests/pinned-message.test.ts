@@ -1,7 +1,7 @@
 import {describe,it,expect,vi} from 'vitest';
 import type {SocialSignalV1} from '@myrqyry/chatbus';
 import {createPinnedMessageWidget} from '../src/pinned-message';
-import {createBroadcastStateCache} from '../server/broadcast-state';
+import {createBroadcastStateCache} from '../src/shared/broadcast-state';
 const signal=(pin:NonNullable<SocialSignalV1['pin']>,time=1000):SocialSignalV1=>({schemaVersion:1,producer:'chatbus',source:{platform:'kick',channelName:'garden',channelId:'20',origin:'live'},event:{type:pin.phase==='set'?'message-pin':'message-unpin',occurredAtMs:time,receivedAtMs:time},pin});
 const set=(id='m1',time=1000)=>signal({phase:'set',messageId:id,text:'<b>Important</b>',username:'fox',expiresAtMs:time+5000},time);
 describe('pinned message lifecycle',()=>{

@@ -1,5 +1,5 @@
 import type {SocialSignalV1} from '@myrqyry/chatbus';
-import type {LiveHubStatus} from './live-hub';
+import type {LiveHubStatus} from '../src/shared/live-hub';
 import {normalizeLiveChannel} from '../src/live-platform';
 
 type Delivery={queued:number;filtered:number;failed:number};

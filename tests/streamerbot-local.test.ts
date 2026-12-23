@@ -4,7 +4,7 @@ import {once} from 'node:events';
 import {WebSocket,WebSocketServer} from 'ws';
 import {describe,it,expect,vi} from 'vitest';
 import {createLiveServer} from '../server/http';
-import type {LiveSource} from '../server/live-hub';
+import type {LiveSource} from '../src/shared/live-hub';
 
 const videoId='AbCdEfGhI12',channelId='UC1234567890123456789012';
 const password='fixture-only';

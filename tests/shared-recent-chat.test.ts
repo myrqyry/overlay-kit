@@ -1,7 +1,7 @@
 import {describe,it,expect,vi,afterEach} from 'vitest';
 import {createSharedBrowserTransport,type SharedPacket} from '../src/shared-browser-transport';
 import type {OverlayLiveEvent} from '../src/live';
-import {createLiveReplayBuffer} from '../server/live-replay';
+import {createLiveReplayBuffer} from '../src/shared/live-replay';
 const source={platform:'twitch',channel:'garden'} as const;
 const message=(id:string,user='viewer'):OverlayLiveEvent=>({type:'message',message:{id,sourceId:'twitch:garden',platform:'twitch',timestamp:Date.now(),user:{id:user,username:user,name:user,badges:[]},parts:[{type:'text',text:'!hype'}]}});
 function setup(){

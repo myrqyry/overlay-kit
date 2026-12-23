@@ -2,7 +2,7 @@ import {parseLiveTopics,eventTopic,signalTopic,acceptsTopic,type LiveTopic} from
 import {startRelayHeartbeat} from './relay-heartbeat';
 import {sendRelayPacket} from './relay-send';
 import {createKickBadgeCatalog,type KickBadgeCatalog} from '@myrqyry/chatbus';
-import {loadTwitchSourcePortrait} from './twitch-source-identity';
+import {loadTwitchSourcePortrait} from '../src/shared/twitch-source-identity';
 /** Bounded per-channel Chatbus WebSocket rooms for hosted Overlay Kit.
  * Each channel is owned by its listeners, not a mutable global channel.
  * No unauthenticated control packets; switching channels means connecting
@@ -15,9 +15,9 @@ import {chatbusLiveSource,createLiveMixer,type LiveSource,type ServerPacket} fro
 import {normalizeHostedChannel,normalizeHostedPlatform,hostedPlatforms} from './hosted-channel';
 export {normalizeHostedChannel,normalizeHostedPlatform} from './hosted-channel';
 import type {LivePlatform} from '../src/live-platform';
-import {createTwitchBadgeCatalog,type TwitchBadgeCatalog} from './twitch-badges';
+import {createTwitchBadgeCatalog,type TwitchBadgeCatalog} from '../src/shared/twitch-badges';
 import {fetchKickUserAvatar,fetchTwitchUserAvatar} from '@myrqyry/chatbus';
-import {createUserCosmeticsResolver,type CosmeticResolver} from './cosmetics';
+import {createUserCosmeticsResolver,type CosmeticResolver} from '../src/shared/cosmetics';
 
 type Cosmetics=Pick<CosmeticResolver,'resolve'> & Partial<Pick<CosmeticResolver,'close'>>;
 export interface HostedLiveOptions {

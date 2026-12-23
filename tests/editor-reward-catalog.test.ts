@@ -94,7 +94,7 @@ it('accepts only sanitized observed Kick catalog replay, never a replayed redemp
 });
 
 it('keeps custom Power-up definition prices in Bits across authenticated catalog replay',async()=>{
- const {createBroadcastStateCache}=await import('../server/broadcast-state');
+ const {createBroadcastStateCache}=await import('../src/shared/broadcast-state');
  const source={platform:'twitch' as const,channel:'garden'};
  const c=createBroadcastStateCache(()=>1000);c.retainSources(new Set(['twitch:garden']));
  const signal={schemaVersion:1 as const,producer:'chatbus' as const,source:{platform:'twitch' as const,channelName:'garden',origin:'replay' as const},event:{type:'reward-catalog' as const,occurredAtMs:1000,receivedAtMs:1000},reward:{id:'p1',title:'Spark',kind:'custom-power-up' as const,bitsCost:250,enabled:true,paused:true,status:'snapshot',input:'private'}};

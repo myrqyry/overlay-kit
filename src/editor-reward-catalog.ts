@@ -1,6 +1,6 @@
 import {liveSourceKey} from './live-platform';
 import type {SocialSignalV1} from '@myrqyry/chatbus';
-import {createBroadcastStateCache} from '../server/broadcast-state';
+import {createBroadcastStateCache} from './shared/broadcast-state';
 import type {ViewerSource} from './channel-choice';
 import {sourceKey} from './source-subscriptions';
 import type {WireLiveSourceStatus} from './live-client';

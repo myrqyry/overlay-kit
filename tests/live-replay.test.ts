@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {createLiveReplayBuffer} from '../server/live-replay';
+import {createLiveReplayBuffer} from '../src/shared/live-replay';
 import type {DisplayMessage} from '../src/chatbus';
 
 const message=(id:string,sourceId='kick:demo',user='viewer'):DisplayMessage=>({

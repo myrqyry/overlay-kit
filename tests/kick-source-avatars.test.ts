@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ChatEvent, EmoteSet } from '@myrqyry/chatbus';
 import { createLiveHub, createLiveMixer, type LiveSource } from '../server/hub';
-import { createLiveReplayBuffer } from '../server/live-replay';
+import { createLiveReplayBuffer } from '../src/shared/live-replay';
 import { createChatMessageElement } from '../src/renderers';
 import type { OverlayLiveEvent } from '../src/live';
 

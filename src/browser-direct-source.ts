@@ -3,11 +3,11 @@ import {loadBrowserKickRoles} from './kick-role-runtime';
 import {readBrowserYouTubeApiKey} from './youtube-browser-key';
 import {createBrowserChatSource,supportsBrowserPublicChat,connectBrowserTwitchBroadcaster} from '@myrqyry/chatbus/browser';
 import type {SocialSignalV1} from '@myrqyry/chatbus';
-import {createLiveMixer,type LiveSource} from '../server/live-hub';
-import {createUserCosmeticsResolver} from '../server/cosmetics';
-import {createTwitchBadgeCatalog} from '../server/twitch-badges';
+import {createLiveMixer,type LiveSource} from './shared/live-hub';
+import {createUserCosmeticsResolver} from './shared/cosmetics';
+import {createTwitchBadgeCatalog} from './shared/twitch-badges';
 import {fetchTwitchUserAvatar,fetchKickUserAvatar,createKickBadgeCatalog} from '@myrqyry/chatbus';
-import {loadTwitchSourcePortrait} from '../server/twitch-source-identity';
+import {loadTwitchSourcePortrait} from './shared/twitch-source-identity';
 import type {ViewerSource} from './channel-choice';
 import type {OverlayLiveEvent} from './live';
 
@@ -47,7 +47,7 @@ export function connectBrowserLiveSource(
   else if(packet.type==='signal')onSignal?.(packet.signal);
   else {
    const status=packet.status;
-   onStatus?.({...status,platform:status.platform??undefined,sources:'sources' in status?(status as import('../server/live-hub').LiveMixerStatus).sources.map(item=>({...item,platform:item.platform??undefined})):undefined});
+   onStatus?.({...status,platform:status.platform??undefined,sources:'sources' in status?(status as import('./shared/live-hub').LiveMixerStatus).sources.map(item=>({...item,platform:item.platform??undefined})):undefined});
   }
  },source?()=>createTwitchBadgeCatalog(async()=>[]):createTwitchBadgeCatalog,
  source?undefined:createUserCosmeticsResolver,source?()=>createKickBadgeCatalog(async()=>({})):()=>createKickBadgeCatalog(undefined,loadBrowserKickRoles),

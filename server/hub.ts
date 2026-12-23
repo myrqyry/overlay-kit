@@ -6,8 +6,8 @@ import {
 import {createBrowserChatSource} from '@myrqyry/chatbus/browser';
 import { connectYouTubeInnertubeChat } from '@myrqyry/chatbus/youtube-innertube';
 import type {LivePlatform} from '../src/live-platform';
-import type {LiveSource} from './live-hub';
-export * from './live-hub';
+import type {LiveSource} from '../src/shared/live-hub';
+export * from '../src/shared/live-hub';
 
 export const twitchChatbusSource:LiveSource=createBrowserChatSource();
 

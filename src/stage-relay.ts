@@ -1,6 +1,6 @@
 import type {SharedPacket} from './shared-browser-transport';
-import {createLiveReplayBuffer} from '../server/live-replay';
-import {createBroadcastStateCache} from '../server/broadcast-state';
+import {createLiveReplayBuffer} from './shared/live-replay';
+import {createBroadcastStateCache} from './shared/broadcast-state';
 import type {WireLiveStatus} from './live-client';
 type Handle={dispose():void};
 type Receive=(packet:SharedPacket)=>void;

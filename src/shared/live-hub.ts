@@ -1,14 +1,14 @@
-import {createPinInlineEvidence} from '../src/event-inline-evidence';
-import type {EventSubHealth} from '../src/live-client';
+import {createPinInlineEvidence} from '../event-inline-evidence';
+import type {EventSubHealth} from '../live-client';
 /** Transport-neutral live presentation/mixer core shared by Node relay and
  * static browser clients. No Node APIs or provider credentials. */
 import {mergeBadges,createKickBadgeCatalog,type KickBadgeCatalog,type Badge,type BadgeRef,type ChatConnectionState,type ChatEvent,type EmoteSet,type ProviderStatus,type SocialSignalV1} from '@myrqyry/chatbus';
-import { fromChatbusEvent,fromChatbusSignal, type OverlayLiveEvent } from '../src/live';
-import { projectDisplayBadges,projectNamePaint } from '../src/chatbus';
+import { fromChatbusEvent,fromChatbusSignal, type OverlayLiveEvent } from '../live';
+import { projectDisplayBadges,projectNamePaint } from '../chatbus';
 import type { ResolvedCosmetics, CosmeticResolver } from './cosmetics';
 import { createTwitchBadgeCatalog, type TwitchBadgeCatalog } from './twitch-badges';
 import {createTwitchViewerAvatarLookup} from './twitch-viewer-avatars';
-import {normalizeLiveChannel,type LivePlatform} from '../src/live-platform';
+import {normalizeLiveChannel,type LivePlatform} from '../live-platform';
 
 export type HubState = ChatConnectionState;
 export interface LiveHubStatus {

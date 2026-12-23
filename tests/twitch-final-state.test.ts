@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import type {SocialSignalV1} from '@myrqyry/chatbus';
-import {createBroadcastStateCache} from '../server/broadcast-state';
+import {createBroadcastStateCache} from '../src/shared/broadcast-state';
 import {formatSocialAlert,createEventQueue} from '../src/events';
 import {createEngagementWidget} from '../src/engagement-widget';
 import {fromChatbusEvent} from '../src/live';

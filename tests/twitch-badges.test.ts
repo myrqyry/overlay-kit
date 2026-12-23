@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { BadgeRef } from '@myrqyry/chatbus';
-import { createTwitchBadgeCatalog } from '../server/twitch-badges';
+import { createTwitchBadgeCatalog } from '../src/shared/twitch-badges';
 
 const raw = (set: string, version: string, suffix: string) =>
   ({set_id:set,versions:[{id:version,title:set+' '+version,

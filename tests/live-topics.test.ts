@@ -57,8 +57,8 @@ it('shares a worker room with scoped delivery and live demand',()=>{
 });
 
 it('does not queue either viewer enrichment until requested, and stops admitting new jobs when demand leaves',async()=>{
- const {createLiveHub}=await import('../server/live-hub');
- const {createTwitchBadgeCatalog}=await import('../server/twitch-badges');
+ const {createLiveHub}=await import('../src/shared/live-hub');
+ const {createTwitchBadgeCatalog}=await import('../src/shared/twitch-badges');
  let emit!:(e:ChatEvent)=>void;let wants=false;
  const portraits=vi.fn(async()=>null),cosmetics=vi.fn(async()=>null);
  const hub=createLiveHub({connect(options){emit=options.onEvent;return {close(){}};},emotes:async()=>({complete:true,emotes:{}})},()=>{},()=>createTwitchBadgeCatalog(async()=>[]),()=>({resolve:cosmetics}),undefined,undefined,undefined,portraits,()=>wants);
