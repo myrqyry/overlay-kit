@@ -1,4 +1,5 @@
 import {bindProductionMorph} from '../src/production-morph';
+import {bindSynapseLight} from '../src/synapse-browser';
 import {readPortableStage} from '../src/portable-stage';
 import {renderPortableOverlay} from '../src/portable-overlay';
 import {createStageRelay} from '../src/stage-relay';
@@ -50,3 +51,5 @@ function dispose(){for(const feed of feeds.values())feed.dispose();feeds.clear()
 window.addEventListener('pagehide',dispose,{once:true});
 
 if(window===window.top){const morphRoot=document.getElementById('stage-root');if(morphRoot)window.addEventListener('pagehide',bindProductionMorph(morphRoot),{once:true});}
+
+if(window===window.top){const target=document.getElementById('stage-root');if(target)window.addEventListener('pagehide',bindSynapseLight(target),{once:true});}

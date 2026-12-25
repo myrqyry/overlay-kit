@@ -108,6 +108,22 @@ configures the output URLs and exports without opening a chat connection.
 Enable **Live chat preview** when you want actual messages in the editor;
 the generated browser source connects independently of the preview switch.
 
+### Synapse Browser Link
+
+Use Timeline's **Tools → Synapse Browser Link** in OBS and select the Browser
+Sources that should react. Save once. Overlay Kit sources and composite stages
+listen automatically for the source-local Synapse v1 event, including portable
+HTML; no token, localhost port, Chatterino connection or background server is
+required. The link is independent of chat transport. Arm Timeline Crowd
+Conductor for audience levels or load and play a music-intent track for the
+eight authored cue lanes. Inactive, absent or stale data leaves the original
+presentation unchanged. The native signal applies a bounded alpha-aware glow
+to the overlay surface; reduced-motion preferences suppress it. The overlay
+never reconstructs music, starts actions, changes chat settings or sends
+telemetry elsewhere. A changed Browser Source URL or local file must be linked
+again. Use the Timeline link dialog for source selection and provider status.
+
+
 ### Native Chatterino event source
 
 With Chatterino12 installed, open the dock gear or **Tools → Chatterino12 Settings** in OBS.

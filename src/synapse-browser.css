@@ -1,0 +1,7 @@
+/* No filter at all without a fresh, nonzero native observation. */
+[data-synapse-effect="active"] {
+  filter: var(--synapse-light);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-synapse-effect="active"] { filter: none; }
+}

@@ -1,4 +1,6 @@
 import {bindProductionMorph} from '../src/production-morph';
+import {bindSynapseLight} from '../src/synapse-browser';
+import '../src/synapse-browser.css';
 import {normalizeRehearsalAction} from '../src/stage-rehearsal';
 import {rehearsalPackets} from './rehearsal-packets';
 import {readStageSnapshot,stageLayerURL,type StageRegion} from '../src/stage-source';
@@ -94,3 +96,5 @@ window.addEventListener('pagehide',()=>{subscription?.dispose();teardownRelay();
 mountStage();
 
 if(window===window.top){const morphRoot=document.getElementById('stage-root');if(morphRoot)window.addEventListener('pagehide',bindProductionMorph(morphRoot),{once:true});}
+
+if(window===window.top){const target=document.getElementById('stage-root');if(target)window.addEventListener('pagehide',bindSynapseLight(target),{once:true});}

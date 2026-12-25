@@ -4,6 +4,8 @@ import {stageSyncTarget,subscribeStageLayout} from '../src/stage-live-layout';
 import {connectLiveSource} from '../src/live-client';
 import {getPreferredLiveCapability} from '../src/browser-live-client';
 import {bindProductionMorph} from '../src/production-morph';
+import {bindSynapseLight} from '../src/synapse-browser';
+import '../src/synapse-browser.css';
 const root=document.getElementById('stage-root')!;
 let epoch=0,stage:ReturnType<typeof createFlatStage>|undefined,subscription:{dispose():void}|undefined;
 function clear(){epoch++;subscription?.dispose();subscription=undefined;stage?.dispose();stage=undefined;root.replaceChildren();}
@@ -30,3 +32,5 @@ window.addEventListener('hashchange',()=>void mount());
 const disposeMorph=bindProductionMorph(root);
 window.addEventListener('pagehide',()=>{clear();disposeMorph();},{once:true});
 void mount();
+
+if(window===window.top){const target=document.getElementById('stage-root');if(target)window.addEventListener('pagehide',bindSynapseLight(target),{once:true});}

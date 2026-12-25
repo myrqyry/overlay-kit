@@ -6,6 +6,8 @@ import {createExternalThemePlayback} from '../src/external-theme-playback';
 import {createWallAtlasPlayback} from '../src/wall-atlas-playback';
 import {topicsForView} from '../src/live-topics';
 import {bindProductionMorph} from '../src/production-morph';
+import {bindSynapseLight} from '../src/synapse-browser';
+import '../src/synapse-browser.css';
 import {createAudienceGlow} from '../src/audience-envelope';
 import {createLookReveal} from '../src/look-reveal';
 import {parentPortableStageTransport} from '../src/portable-stage-transport';
@@ -85,6 +87,7 @@ export function mountOverlaySource({root,surface,view,sourceSearch,managed}:Over
  let options=readOptions(sourceSearch,view);
 const preview = new URLSearchParams(sourceSearch).get('preview') === '1';
 const disposeProductionMorph=!managed&&!preview&&window===window.top?bindProductionMorph(root):()=>{};
+const disposeSynapse=!managed&&!preview&&window===window.top?bindSynapseLight(root):()=>{};
 const liveEnabled = new URLSearchParams(sourceSearch).get('live') !== '0';
 const isolatedRulePreview=preview&&!liveEnabled&&new URLSearchParams(sourceSearch).get('rulePreview')==='1';
 const rehearsal=isolatedRulePreview&&new URLSearchParams(sourceSearch).get('stageRehearsal')==='1'&&(()=>{try{return window.parent!==window&&window.parent.location.origin===location.origin&&window.parent.location.pathname.endsWith('/stage.html')&&new URLSearchParams(window.parent.location.search).get('rehearsal')==='1';}catch{return false;}})();
@@ -805,7 +808,7 @@ if(!managed&&!preview&&!portable&&import.meta.env.VITE_OVERLAY_BROWSER_ONLY!=='1
 
 const dispose=()=>{
   if(disposed)return;disposed=true;visualBuffer.clear();
-  disposeProductionMorph();audienceGlow?.dispose();lookReveal.cancel();diagnostics?.dispose();chatAnnouncements?.dispose();eventAnnouncements?.dispose();engagementAnnouncements?.dispose();
+  disposeProductionMorph();disposeSynapse();audienceGlow?.dispose();lookReveal.cancel();diagnostics?.dispose();chatAnnouncements?.dispose();eventAnnouncements?.dispose();engagementAnnouncements?.dispose();
   window.removeEventListener('message',onParentPacket);
   hostedFeeds?.dispose();window.removeEventListener('message',onPreviewSources);
   for(const feed of liveFeeds)feed.dispose(); bridge?.dispose();
