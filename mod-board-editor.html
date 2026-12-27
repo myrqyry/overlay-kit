@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Overlay Kit — Moderator Board Studio</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <div class="mb-app">
+    <header class="mb-topbar">
+      <div class="mb-brand">
+        <a class="mb-back" href="./index.html" title="Back to Overlay Kit Control Room">← Control Room</a>
+        <span class="mb-title">Mod Board</span>
+        <span id="mb-status-pill" class="mb-pill" data-state="idle" role="status">Not connected</span>
+      </div>
+      <div class="mb-mode-switch" role="tablist" aria-label="Board role">
+        <button id="tab-host" class="mb-tab" type="button" role="tab" aria-selected="true">Streamer Host</button>
+        <button id="tab-mod" class="mb-tab" type="button" role="tab" aria-selected="false">Moderator Join</button>
+      </div>
+      <div class="mb-topbar-meta">
+        <span id="mb-item-count" class="mb-meta">0 / 24 items</span>
+        <span id="mb-frozen-badge" class="mb-pill mb-pill-warn" hidden>Frozen</span>
+      </div>
+    </header>
+
+    <div class="mb-layout">
+      <aside class="mb-sidebar mb-left" aria-label="Room connection and controls">
+        <section id="panel-host" class="mb-card">
+          <h2>Host Session</h2>
+          <label class="mb-field">
+            <span>Transport</span>
+            <select id="host-transport">
+              <option value="local">Same-browser preview (zero backend)</option>
+              <option value="remote">Remote relay (Cloudflare Worker / WS)</option>
+            </select>
+          </label>
+          <label id="host-relay-wrap" class="mb-field" hidden>
+            <span>Relay URL</span>
+            <input id="host-relay-url" type="url" placeholder="https://your-worker.workers.dev" spellcheck="false" autocomplete="off">
+          </label>
+          <div class="mb-row">
+            <label class="mb-field mb-grow">
+              <span>Format</span>
+              <select id="host-format">
+                <option value="landscape">16:9 Landscape</option>
+                <option value="portrait">9:16 Portrait</option>
+              </select>
+            </label>
+            <label class="mb-field mb-grow">
+              <span>Channel (for emotes)</span>
+              <input id="host-channel" type="text" placeholder="twitch:channel" spellcheck="false" autocomplete="off">
+            </label>
+          </div>
+          <div class="mb-actions">
+            <button id="host-start" class="mb-btn mb-btn-primary" type="button">Start Board</button>
+            <button id="host-stop" class="mb-btn" type="button" hidden>Disconnect</button>
+          </div>
+
+          <div id="host-active-controls" class="mb-stack" hidden>
+            <div class="mb-code-box">
+              <div>
+                <div class="mb-label">Moderator Share Code</div>
+                <code id="host-mod-code" class="mb-code">----</code>
+              </div>
+              <div class="mb-actions">
+                <button id="copy-mod-code" class="mb-btn mb-btn-sm" type="button">Copy Code</button>
+                <button id="rotate-mod-code" class="mb-btn mb-btn-sm mb-btn-warn" type="button">Rotate</button>
+              </div>
+            </div>
+
+            <div class="mb-actions">
+              <button id="copy-obs-url" class="mb-btn mb-btn-sm" type="button">Copy OBS Source URL</button>
+              <a id="open-obs-url" class="mb-btn mb-btn-sm" href="./mod-board.html" target="_blank" rel="noopener">Open OBS View</a>
+            </div>
+            <div class="mb-actions">
+              <button id="copy-mod-url" class="mb-btn mb-btn-sm" type="button">Copy Mod Invite Link</button>
+            </div>
+
+            <div class="mb-divider"></div>
+            <label class="mb-check">
+              <input id="host-freeze" type="checkbox">
+              <span>Freeze board (pause mod edits)</span>
+            </label>
+            <label class="mb-check">
+              <input id="host-allow-external" type="checkbox">
+              <span>Allow external HTTPS image URLs (off = approved emotes only, protects OBS IP)</span>
+            </label>
+            <button id="host-panic-clear" class="mb-btn mb-btn-danger" type="button">Panic Clear Board</button>
+          </div>
+        </section>
+
+        <section id="panel-mod" class="mb-card" hidden>
+          <h2>Join Moderator Board</h2>
+          <label class="mb-field">
+            <span>Invite Link (optional paste)</span>
+            <input id="mod-invite-paste" type="text" placeholder="Paste invite URL or #join=..." spellcheck="false" autocomplete="off">
+          </label>
+          <div class="mb-row">
+            <label class="mb-field mb-grow">
+              <span>Room ID</span>
+              <input id="mod-room-id" type="text" placeholder="Room hex ID" spellcheck="false" autocomplete="off">
+            </label>
+            <label class="mb-field mb-grow">
+              <span>Share Code</span>
+              <input id="mod-share-code" type="text" placeholder="ABCD-EFGH" maxlength="12" spellcheck="false" autocomplete="off">
+            </label>
+          </div>
+          <label class="mb-field">
+            <span>Relay URL (leave empty for same-browser local mode)</span>
+            <input id="mod-relay-url" type="url" placeholder="https://your-worker.workers.dev" spellcheck="false" autocomplete="off">
+          </label>
+          <label class="mb-field">
+            <span>Display Name</span>
+            <input id="mod-author-name" type="text" value="Mod" maxlength="32" spellcheck="false" autocomplete="off">
+          </label>
+          <div class="mb-actions">
+            <button id="mod-join" class="mb-btn mb-btn-primary" type="button">Join Board</button>
+            <button id="mod-leave" class="mb-btn" type="button" hidden>Leave</button>
+          </div>
+        </section>
+
+        <section class="mb-card">
+          <h2>Canvas Preview</h2>
+          <div class="mb-row">
+            <label class="mb-field mb-grow">
+              <span>Backdrop</span>
+              <select id="canvas-backdrop">
+                <option value="checker">Checker</option>
+                <option value="dark">Dark</option>
+                <option value="green">Chroma Green</option>
+                <option value="light">Light</option>
+              </select>
+            </label>
+            <label class="mb-field mb-grow">
+              <span>Local Reference Image</span>
+              <input id="canvas-local-file" type="file" accept="image/png,image/jpeg,image/webp">
+            </label>
+          </div>
+          <button id="canvas-clear-file" class="mb-btn mb-btn-sm" type="button" hidden>Clear Reference Image</button>
+          <p class="mb-hint">Drag items on canvas, drag the bottom-right handle to resize, use Arrow keys to nudge, Delete to remove.</p>
+        </section>
+      </aside>
+
+      <main class="mb-stage-wrap" aria-label="Interactive overlay board canvas">
+        <div id="mb-canvas-viewport" class="mb-canvas-viewport">
+          <div id="mb-canvas-frame" class="mb-canvas-frame" data-backdrop="checker">
+            <img id="mb-backdrop-img" class="mb-backdrop-img" alt="" hidden>
+            <div id="mb-editor-root" class="mb-editor-root"></div>
+          </div>
+        </div>
+      </main>
+
+      <aside class="mb-sidebar mb-right" aria-label="Add and edit board items">
+        <section class="mb-card">
+          <h2>Add Text</h2>
+          <textarea id="add-text-input" rows="2" maxlength="280" placeholder="Overlay callout text..."></textarea>
+          <div class="mb-row">
+            <label class="mb-field mb-grow">
+              <span>Font</span>
+              <select id="add-text-font">
+                <option value="system">System</option>
+                <option value="rounded">Rounded</option>
+                <option value="mono">Mono</option>
+                <option value="serif">Serif</option>
+              </select>
+            </label>
+            <label class="mb-field">
+              <span>Color</span>
+              <input id="add-text-color" type="color" value="#ffffff">
+            </label>
+            <label class="mb-field">
+              <span>Bg</span>
+              <input id="add-text-bg" type="color" value="#1e1e2e">
+            </label>
+          </div>
+          <div class="mb-row mb-align-center">
+            <label class="mb-check mb-grow">
+              <input id="add-text-bg-enable" type="checkbox" checked>
+              <span>Pill background</span>
+            </label>
+            <button id="btn-add-text" class="mb-btn mb-btn-primary" type="button">+ Place Text</button>
+          </div>
+        </section>
+
+        <section class="mb-card">
+          <h2>Channel Emotes</h2>
+          <div class="mb-row">
+            <select id="emote-platform" aria-label="Emote platform">
+              <option value="twitch">Twitch</option>
+              <option value="kick">Kick</option>
+            </select>
+            <input id="emote-channel" class="mb-grow" type="text" placeholder="Channel name" spellcheck="false" autocomplete="off">
+            <button id="btn-load-emotes" class="mb-btn mb-btn-sm" type="button">Load</button>
+          </div>
+          <div class="mb-row">
+            <input id="emote-search" class="mb-grow" type="search" placeholder="Filter emotes..." aria-label="Filter emotes">
+            <select id="emote-safety" aria-label="Emote safety filter">
+              <option value="flagged">Hide flagged</option>
+              <option value="static-only">Static only</option>
+              <option value="off">All</option>
+            </select>
+          </div>
+          <div id="emote-status" class="mb-hint">Load a Twitch or Kick channel to place 7TV/BTTV/FFZ/channel emotes safely.</div>
+          <div id="emote-grid" class="mb-emote-grid" role="list" aria-label="Channel emotes"></div>
+        </section>
+
+        <section class="mb-card">
+          <h2>Image URL</h2>
+          <div id="external-policy-note" class="mb-hint">Approved emote CDN URLs only (streamer has external URLs off).</div>
+          <div class="mb-row">
+            <input id="add-image-url" class="mb-grow" type="url" placeholder="https://cdn.7tv.app/emote/..." spellcheck="false" autocomplete="off">
+            <button id="btn-add-image" class="mb-btn mb-btn-sm" type="button">+ Place</button>
+          </div>
+        </section>
+
+        <section id="selected-panel" class="mb-card" hidden>
+          <h2>Selected Item</h2>
+          <div id="selected-meta" class="mb-hint"></div>
+          <div id="selected-text-fields" class="mb-stack" hidden>
+            <textarea id="edit-text-input" rows="2" maxlength="280"></textarea>
+            <div class="mb-row">
+              <label class="mb-field mb-grow">
+                <span>Size</span>
+                <input id="edit-font-size" type="range" min="1.5" max="12" step="0.2" value="3.6">
+              </label>
+              <label class="mb-field">
+                <span>Color</span>
+                <input id="edit-text-color" type="color" value="#ffffff">
+              </label>
+            </div>
+          </div>
+          <div class="mb-row">
+            <label class="mb-field mb-grow">
+              <span>Rotation</span>
+              <input id="edit-rotation" type="range" min="-180" max="180" step="1" value="0">
+            </label>
+            <label class="mb-field mb-grow">
+              <span>Opacity</span>
+              <input id="edit-opacity" type="range" min="0.1" max="1" step="0.05" value="1">
+            </label>
+          </div>
+          <div class="mb-actions">
+            <button id="btn-bring-front" class="mb-btn mb-btn-sm" type="button">Bring Front</button>
+            <button id="btn-lock-item" class="mb-btn mb-btn-sm" type="button" hidden>Lock</button>
+            <button id="btn-delete-item" class="mb-btn mb-btn-sm mb-btn-danger" type="button">Delete</button>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </div>
+  <script type="module" src="/demo/mod-board-editor-entry.ts"></script>
+</body>
+</html>

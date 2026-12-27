@@ -1,0 +1,16 @@
+name = "overlay-kit-mod-board-relay"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+
+[durable_objects]
+bindings = [
+  { name = "MOD_BOARD_ROOM", class_name = "ModBoardRoom" }
+]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ModBoardRoom"]
+
+[vars]
+# Comma-separated browser origins permitted to create/rotate rooms and connect.
+ALLOWED_ORIGINS = "https://myrqyry.github.io,http://127.0.0.1:5173,http://localhost:5173"

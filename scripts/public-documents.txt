@@ -45,6 +45,7 @@ docs/media/README.md
 docs/media/chat-styled.webp
 docs/media/chat.webp
 docs/media/emote-wall.webp
+docs/mod-board.md
 docs/motion.md
 docs/name-paints.md
 docs/native-chat-source.md

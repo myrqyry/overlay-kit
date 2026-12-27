@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Overlay Kit — Moderator Board</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <style>
+    :root { color-scheme: dark; }
+    html, body, #mod-board-root {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      background: transparent;
+      overflow: hidden;
+    }
+    #mod-board-root { position: relative; }
+  </style>
+</head>
+<body>
+  <main id="mod-board-root" aria-label="Moderator overlay board"></main>
+  <script type="module" src="/demo/mod-board-entry.ts"></script>
+</body>
+</html>
