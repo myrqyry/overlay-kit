@@ -16,7 +16,7 @@ Set `ALLOWED_ORIGINS` in `wrangler.toml` (for example `https://myrqyry.github.io
 1. Open `mod-board-editor.html` on GitHub Pages.
 2. Switch **Sync mode** to **Remote relay (Cloudflare Worker / WS)**.
 3. Paste your deployed Worker URL into **Relay URL** (or set `VITE_MOD_BOARD_RELAY_URL` in your Pages build environment to pre-fill it).
-4. Click **Start room**, copy the **OBS source URL** into OBS Studio, and share the **Mod join link** or **Mod share code** with moderators.
+4. Click **Start Board**, copy the **OBS Source URL** into OBS Studio, and share the **Mod Invite Link** or room ID and share code with moderators.
 
 ## Architecture Notes
 

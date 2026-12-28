@@ -16,6 +16,7 @@ Start with the [project README](../README.md) for setup, supported providers and
 - [Static browser source profiles](browser-source-profiles.md)
 - [Local OBS scene-aware profiles](obs-scenes.md)
 - [Local control dock and action protocol](local-actions.md)
+- [Moderator Overlay Board setup and relay](mod-board.md)
 - [Composite Studio preview](composite-preview.md)
 - [Unified stage snapshot](stage-source.md)
 - [Preview cosmetics from prior Chatbus sessions](preview-cosmetic-cache.md)

@@ -101,6 +101,12 @@ Design alert cards and independent persistent widgets for the social events your
 
 See [Events guides](docs/index.md#events). Richer Twitch events require the appropriate read-only broadcaster authorization; provider capabilities vary. New creative controls default off unless documented otherwise.
 
+## Moderator Overlay Board
+
+Let a trusted moderator position text callouts and channel emotes on a separate transparent OBS Browser Source. Open the shield icon in the editor, choose **Streamer Host**, then **Start Board**. Copy the OBS source URL into OBS and share only the moderator invite link (or the room ID and share code) with moderators. Freeze, lock, rotate the code and clear the board from the host panel.
+
+Same-browser mode is for preview across tabs in the same browser profile. Moderators on other machines and a separate OBS browser profile need a configured remote relay. See the [board setup and credential separation guide](docs/mod-board.md) before sharing an invite. External image URLs are disabled by default.
+
 ## Get started
 
 For public Twitch or Kick, open the [browser-only editor](https://myrqyry.github.io/overlay-kit/), choose a source above the settings search, and copy the selected workspace’s browser-source link into OBS. No local server is required. Adding a channel in the browser-only editor
